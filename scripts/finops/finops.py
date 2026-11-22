@@ -16,17 +16,30 @@ Uwzględnia:
   * dwa reżimy: A - zbiór wgrany raz, potem nic nie przybywa (S3 + DynamoDB stoją),
                 B - ciągły miesięczny napływ plików.
 
-Cennik: AWS us-east-1, stan zweryfikowany 2026-10-25 (źródła w RAPORT_FINOPS.md).
+Cennik: dwa komplety stawek on-demand, eu-central-1 (domyślny, region bramy i Docker
+Compose) oraz us-east-1, pobrane z AWS Price List API 2026-11-22 (źródła i opis
+w raport_finops.md). Brama w estymacie metryk używa stałej stawki 0,023 USD/GB
+(us-east-1) - ten skrypt liczy według regionu wybranego flagą --region.
+
+Tryby dodatkowe:
+  --from-eval summary.json [...]  udziały X, Y, Z, średni rozmiar pliku i stosunek
+                                  rozmiarów przy podmianie z przebiegu eval_meta,
+  --sweep KATALOG                 analiza wrażliwości do CSV (R = X + Y + Z, koszt stały F),
+  --plot KATALOG                  wykresy W11 i W12 (PDF + PNG 300 DPI) rysowane z CSV.
 """
 
 from __future__ import annotations
 
 import argparse
+import csv
 import json
 import math
+import sys
 from dataclasses import dataclass, replace
+from pathlib import Path
 
-PRICING_DATE = "2026-10-25"
+PRICING_DATE = "2026-11-22"
+DEFAULT_REGION = "eu-central-1"
 GIB = 1024.0**3
 TIB = 1024.0**4
 HORIZONS = (1, 3, 6, 12, 24, 36)
@@ -45,6 +58,7 @@ BACKEND_NAMES = {
 # ---------------------------------------------------------------------------
 @dataclass(frozen=True)
 class Pricing:
+    region: str = "us-east-1"
     # Amazon S3 Standard: (szerokość progu w GB, $/GB-miesiąc)
     s3_tiers: tuple = ((50 * 1024.0, 0.023), (450 * 1024.0, 0.022), (math.inf, 0.021))
     s3_put_per_1k: float = 0.005  # PUT, COPY, POST, LIST
@@ -124,6 +138,48 @@ class Pricing:
             if left <= 0:
                 break
         return cost
+
+
+# Stawki on-demand z AWS Price List API (publikacja 2026-11-20/21, obowiązują od
+# 2026-11-01, dostęp 2026-11-22). Reguły niezależne od regionu (bezpłatne DELETE,
+# minimum 128 KB na PutVectors, 0,5 RRU na odczyt ostatecznie spójny, 100 B
+# narzutu na element DynamoDB) pozostają w wartościach domyślnych klasy Pricing.
+REGION_PRICES: dict[str, dict] = {
+    "us-east-1": {},  # wartości domyślne klasy Pricing (zweryfikowane ponownie)
+    "eu-central-1": {
+        "s3_tiers": ((50 * 1024.0, 0.0245), (450 * 1024.0, 0.0235), (math.inf, 0.0225)),
+        "s3_put_per_1k": 0.0054,
+        "s3_get_per_1k": 0.00043,
+        "ddb_wru_per_m": 0.7625,
+        "ddb_rru_per_m": 0.1525,
+        "ddb_storage_gb_month": 0.306,
+        "s3v_storage_gb_month": 0.064,
+        "s3v_put_per_gb": 0.214,
+        "s3v_query_per_m": 2.70,
+        "s3v_proc_tiers": (
+            (100_000, 0.004285),
+            (9_900_000, 0.002143),
+            (math.inf, 0.000429),
+        ),
+        "s3v_other_per_1k": 0.059,
+        "aurora_acu_hour": 0.14,
+        "aurora_storage_gb_month": 0.119,
+        "aurora_io_per_m": 0.22,
+        "rds_micro_hour": 0.019,
+        "rds_gp3_gb_month": 0.137,
+    },
+}
+
+
+def pricing_for(region: str = DEFAULT_REGION, strong_reads: bool = False) -> Pricing:
+    """Zwraca cennik regionu (eu-central-1 albo us-east-1)."""
+    if region not in REGION_PRICES:
+        raise ValueError(f"nieobsługiwany region {region}")
+    return Pricing(
+        region=region,
+        ddb_rru_per_read=1.0 if strong_reads else 0.5,
+        **REGION_PRICES[region],
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -257,6 +313,8 @@ class Workload:
     height: int = 3024
     similar_chunk_hit: float = 0.0
     name_lookup: bool = False
+    z_size_ratio: float = 1.0  # rozmiar nowej wersji / rozmiar zastępowanej (F4)
+    source: str = "scenariusz"  # "scenariusz" albo "zmierzone: <plik>"
 
     @property
     def w_new(self) -> float:
@@ -267,8 +325,16 @@ class Workload:
 
     @property
     def r_storage(self) -> float:
-        """Odsetek wolumenu, który nie zajmuje S3 (X + Y + Z; podmiana usuwa stary obraz)."""
-        return self.x_semantic + self.y_full + self.z_substituted
+        """Odsetek wolumenu wejściowego, który nie zajmuje S3.
+
+        X i Y nie są zapisywane. Plik podmieniający (Z, rozmiar s) jest zapisywany,
+        a usuwana jest wersja o rozmiarze s / z_size_ratio, więc względem zapisu
+        bez narzędzia oszczędza się Z / z_size_ratio. Przy równych rozmiarach
+        (z_size_ratio = 1) daje to X + Y + Z.
+        """
+        if self.z_size_ratio <= 0:
+            raise ValueError("z_size_ratio musi być dodatni")
+        return self.x_semantic + self.y_full + self.z_substituted / self.z_size_ratio
 
     @property
     def files_per_gb(self) -> float:
@@ -611,22 +677,24 @@ def print_report(args, wl: Workload, base_infra: Infra, p: Pricing) -> None:
     sub = "-" * 100
     print(line)
     print(
-        f" RAPORT KOŃCOWY FINOPS: s3-dedup-engine | cennik AWS us-east-1 z dnia {PRICING_DATE}"
+        f" RAPORT KOŃCOWY FINOPS: s3-dedup-engine | cennik AWS {p.region} z dnia {PRICING_DATE}"
     )
     print(line)
 
     # [1] Parametry
-    print("\n[1] PARAMETRY")
+    print(f"\n[1] PARAMETRY ({wl.source})")
     print(f"    X (semantyczne, odrzucone)   : {wl.x_semantic:.2%}")
     print(f"    Y (binarne 1:1, odrzucone)   : {wl.y_full:.2%}")
     print(f"    Z (podmiana lepszą jakością) : {wl.z_substituted:.2%}")
     print(f"    Nowe unikalne (1-X-Y-Z)      : {wl.w_new:.2%}")
-    print(f"    R_s = X+Y+Z (bez miejsca)    : {wl.r_storage:.2%}")
+    print(f"    Rozmiar nowej/starej przy Z  : {wl.z_size_ratio:.3f}")
+    print(f"    R_s = X+Y+Z/ratio (bez miejsca): {wl.r_storage:.2%}")
     print(
         f"    Średni plik                  : {wl.avg_file_mb:.2f} MB -> {wl.files_per_gb:,.1f} plików/GB"
     )
     print(
-        f"    Wyszukiwanie po nazwie       : {'tak' if wl.name_lookup else 'nie (etap wycofany)'}"
+        "    GetItem FILE#<nazwa> na plik : "
+        + ("tak" if wl.name_lookup else "nie liczony (flaga --with-name-lookup)")
     )
     print(
         f"    DynamoDB free tier 25 GB     : {'tak' if base_infra.ddb_free_tier else 'nie (wariant ostrożny)'}"
@@ -858,8 +926,414 @@ def print_report(args, wl: Workload, base_infra: Infra, p: Pricing) -> None:
     print(line)
 
 
+# ---------------------------------------------------------------------------
+# F2, F4 - parametry z przebiegu eval_meta
+# ---------------------------------------------------------------------------
+def load_eval_inputs(paths: list[str]) -> dict:
+    """Łączy ``finops_inputs`` z jednego lub kilku plików summary.json (wagi = liczba plików)."""
+    total = 0
+    acc = {"x_semantic": 0.0, "y_full": 0.0, "z_substituted": 0.0, "avg_file_mb": 0.0}
+    new_bytes = old_bytes = 0.0
+    for path in paths:
+        data = json.loads(Path(path).read_text(encoding="utf-8"))
+        inp = data.get("finops_inputs") or {}
+        n = int(inp.get("files") or 0)
+        if n <= 0:
+            raise ValueError(f"{path}: brak finops_inputs")
+        total += n
+        for key in acc:
+            acc[key] += float(inp[key]) * n
+        replaced = int(inp.get("replaced_files") or 0)
+        ratio = float(inp.get("z_size_ratio") or 1.0)
+        # stosunek sum: suma nowych / suma starych; odtwarzany z udziału i ratio
+        new_bytes += replaced * ratio
+        old_bytes += replaced
+    out = {key: value / total for key, value in acc.items()}
+    out["z_size_ratio"] = new_bytes / old_bytes if old_bytes > 0 else 1.0
+    out["files"] = total
+    out["source"] = "zmierzone: " + ", ".join(Path(p).parent.name for p in paths)
+    return out
+
+
+# ---------------------------------------------------------------------------
+# F3 - wrażliwość
+# ---------------------------------------------------------------------------
+SWEEP_R = [round(0.01 * i, 2) for i in range(1, 81)]
+SWEEP_LOCAL_FIXED = (0.0, 5.0, 10.0, 20.0)
+SWEEP_HORIZON = 12
+
+
+def _num(x: float) -> str:
+    return "inf" if math.isinf(x) else f"{x:.6f}"
+
+
+def sweep_r_rows(
+    wl: Workload, infra: Infra, p: Pricing, horizon: int = SWEEP_HORIZON
+) -> list[dict]:
+    """V_min, V_A(horizon) i T_A w funkcji R = X + Y + Z (X = Y = R/2, Z = 0) dla backendów.
+
+    Wariant ``local`` liczony jest dla kosztu stałego F z --local-fixed oraz,
+    osobno, dla F = 10 USD/mies. (scenariusz pokazujący wpływ kosztu obliczeń).
+    """
+    rows = []
+    variants = [(b, replace(infra, backend=b)) for b in BACKENDS]
+    if infra.local_fixed_month != 10.0:
+        variants.append(
+            ("local_F10", replace(infra, backend="local", local_fixed_month=10.0))
+        )
+    for r in SWEEP_R:
+        w = replace(wl, x_semantic=r / 2, y_full=r / 2, z_substituted=0.0)
+        for name, inf in variants:
+            led = simulate([wl_dataset_probe(w)] + [0.0] * 119, w, inf, p)
+            rows.append(
+                {
+                    "R": r,
+                    "backend": name,
+                    "F_usd_month": inf.local_fixed_month
+                    if inf.backend == "local"
+                    else "",
+                    "V_min_gb": _num(static_viability_volume(w, inf, p)),
+                    f"V_A_{horizon}_gb": _num(
+                        static_breakeven_volume(horizon, w, inf, p)
+                    ),
+                    "T_A_months_for_probe": _num(payback_months(led)),
+                }
+            )
+    return rows
+
+
+def wl_dataset_probe(_wl: Workload) -> float:
+    """Wolumen próbny (1000 GB) do czasu zwrotu w wierszach przeglądu R."""
+    return 1000.0
+
+
+def sweep_fixed_rows(
+    wl: Workload, infra: Infra, p: Pricing, dataset_gb: float, monthly_gb: float
+) -> list[dict]:
+    """Czas zwrotu wariantu local w funkcji kosztu stałego F (PostgreSQL + AI Worker)."""
+    rows = []
+    for fixed in SWEEP_LOCAL_FIXED:
+        inf = replace(infra, backend="local", local_fixed_month=fixed)
+        led_a = simulate([dataset_gb] + [0.0] * 119, wl, inf, p)
+        led_b = simulate([monthly_gb] * 120, wl, inf, p)
+        rows.append(
+            {
+                "F_usd_month": fixed,
+                "T_A_months": _num(payback_months(led_a)),
+                "T_B_months": _num(payback_months(led_b)),
+                "V_min_gb": _num(static_viability_volume(wl, inf, p)),
+                f"V_A_{SWEEP_HORIZON}_gb": _num(
+                    static_breakeven_volume(SWEEP_HORIZON, wl, inf, p)
+                ),
+                "dataset_gb": dataset_gb,
+                "monthly_gb": monthly_gb,
+            }
+        )
+    return rows
+
+
+def ledger_rows(
+    wl: Workload,
+    infra: Infra,
+    p: Pricing,
+    dataset_gb: float,
+    monthly_gb: float,
+    months: int = 24,
+) -> list[dict]:
+    """Skumulowany wynik netto miesiąc po miesiącu dla wariantów A i B (dane W11)."""
+    rows = []
+    for b in BACKENDS:
+        inf = replace(infra, backend=b)
+        for variant, volumes in (
+            ("A", [dataset_gb] + [0.0] * (months - 1)),
+            ("B", [monthly_gb] * months),
+        ):
+            led = simulate(volumes, wl, inf, p)
+            pb = payback_months(led)
+            rows.append(
+                {
+                    "variant": variant,
+                    "backend": b,
+                    "month": 0,
+                    "cum_usd": 0.0,
+                    "payback_months": _num(pb),
+                }
+            )
+            for row in led:
+                rows.append(
+                    {
+                        "variant": variant,
+                        "backend": b,
+                        "month": row["month"],
+                        "cum_usd": round(row["cum"], 6),
+                        "payback_months": _num(pb),
+                    }
+                )
+    return rows
+
+
+def write_csv(path: Path, rows: list[dict]) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fields: list[str] = []
+    for row in rows:
+        for key in row:
+            if key not in fields:
+                fields.append(key)
+    with path.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=fields)
+        writer.writeheader()
+        writer.writerows(rows)
+
+
+def read_csv(path: Path) -> list[dict]:
+    with path.open(encoding="utf-8", newline="") as handle:
+        return list(csv.DictReader(handle))
+
+
+# ---------------------------------------------------------------------------
+# F5 - wykresy W11 i W12 (rysowane z CSV)
+# ---------------------------------------------------------------------------
+PLOT_COLORS = {
+    "local": "#2a78d6",
+    "s3vectors": "#eb6834",
+    "aurora_pause": "#1baf7a",
+    "aurora_min": "#eda100",
+    "rds_micro": "#e87ba4",
+    "local_F10": "#2a78d6",
+}
+PLOT_STYLES = {
+    "local": "-",
+    "s3vectors": "--",
+    "aurora_pause": "-.",
+    "aurora_min": ":",
+    "rds_micro": (0, (5, 1, 1, 1)),
+    "local_F10": (0, (1, 1)),
+}
+PLOT_NAMES = {
+    "local": "PostgreSQL + pgvector lokalnie",
+    "s3vectors": "Amazon S3 Vectors",
+    "aurora_pause": "Aurora Serverless v2, min. 0 ACU",
+    "aurora_min": "Aurora Serverless v2, min. 0,5 ACU",
+    "rds_micro": "RDS db.t4g.micro",
+    "local_F10": "lokalnie, F = 10 USD/mies. (scenariusz)",
+}
+
+
+def _pl(x: float, digits: int | None = None) -> str:
+    text = f"{x:.{digits}f}" if digits is not None else f"{x:g}"
+    return text.replace(".", ",").replace("-", "−")
+
+
+def _pl_int(x: float) -> str:
+    """Liczba całkowita z odstępem tysięcy (konwencja polska)."""
+    return f"{x:,.0f}".replace(",", " ").replace("-", "−")
+
+
+def _plot_style() -> None:
+    import matplotlib.pyplot as plt
+
+    plt.rcParams.update(
+        {
+            "font.size": 9,
+            "axes.labelsize": 9,
+            "xtick.labelsize": 8.5,
+            "ytick.labelsize": 8.5,
+            "legend.fontsize": 8,
+            "axes.edgecolor": "#52514e",
+            "xtick.color": "#52514e",
+            "ytick.color": "#52514e",
+            "pdf.fonttype": 42,
+        }
+    )
+
+
+def plot_w11(
+    csv_path: Path,
+    out_dir: Path,
+    p: Pricing,
+    wl: Workload,
+    dataset_gb: float,
+    monthly_gb: float,
+) -> None:
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.ticker import FuncFormatter
+
+    _plot_style()
+    rows = read_csv(csv_path)
+    fig, axes = plt.subplots(1, 2, figsize=(155 / 25.4, 3.0), sharey=False)
+    titles = {
+        "A": f"wariant A: {_pl(dataset_gb, 0)} GB jednorazowo",
+        "B": f"wariant B: {_pl(monthly_gb, 0)} GB/mies.",
+    }
+    for ax, variant in zip(axes, ("A", "B")):
+        for b in BACKENDS:
+            pts = [r for r in rows if r["variant"] == variant and r["backend"] == b]
+            xs = [int(r["month"]) for r in pts]
+            ys = [float(r["cum_usd"]) for r in pts]
+            ax.plot(
+                xs,
+                ys,
+                color=PLOT_COLORS[b],
+                linestyle=PLOT_STYLES[b],
+                lw=1.5,
+                label=PLOT_NAMES[b],
+            )
+            pb = (
+                float(pts[0]["payback_months"])
+                if pts[0]["payback_months"] != "inf"
+                else math.inf
+            )
+            if math.isfinite(pb) and pb <= max(xs):
+                ax.plot(
+                    [pb],
+                    [0.0],
+                    marker="o",
+                    ms=5,
+                    color=PLOT_COLORS[b],
+                    mec="white",
+                    mew=1.0,
+                    zorder=5,
+                )
+        ax.axhline(0.0, color="#0b0b0b", lw=0.8)
+        ax.set_xlabel("miesiąc")
+        ax.set_title(titles[variant], fontsize=8.5, loc="left")
+        ax.grid(True, color="#d9d8d4", lw=0.6)
+        ax.spines[["top", "right"]].set_visible(False)
+        ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _p: _pl_int(v)))
+    axes[0].set_ylabel("skumulowany wynik netto [USD]")
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(
+        handles,
+        labels,
+        loc="lower center",
+        ncol=3,
+        fontsize=7.5,
+        frameon=False,
+        bbox_to_anchor=(0.5, -0.08),
+    )
+    fig.tight_layout(rect=(0, 0.1, 1, 1))
+    for ext in ("pdf", "png"):
+        fig.savefig(
+            out_dir / f"w11-wynik-skumulowany.{ext}",
+            dpi=300,
+            bbox_inches="tight",
+            facecolor="white",
+        )
+    plt.close(fig)
+
+
+def plot_w12(
+    csv_path: Path, out_dir: Path, measured_r: float | None, r_label: str
+) -> None:
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.ticker import FuncFormatter
+
+    _plot_style()
+    rows = read_csv(csv_path)
+    col = f"V_A_{SWEEP_HORIZON}_gb"
+    fig, ax = plt.subplots(figsize=(155 / 25.4, 3.3))
+    zero_from: dict[str, float] = {}
+    for b in [*BACKENDS, "local_F10"]:
+        pts = [r for r in rows if r["backend"] == b]
+        if not pts:
+            continue
+        xs, ys = [], []
+        for r in pts:
+            v = math.inf if r[col] == "inf" else float(r[col])
+            if v == 0.0 and b not in zero_from:
+                zero_from[b] = float(r["R"])
+            if 0.0 < v < math.inf:
+                xs.append(float(r["R"]))
+                ys.append(v)
+        if xs:
+            ax.plot(
+                xs,
+                ys,
+                color=PLOT_COLORS[b],
+                linestyle=PLOT_STYLES[b],
+                lw=1.5,
+                label=PLOT_NAMES[b],
+            )
+    for b, r0 in zero_from.items():
+        if b in ("local", "s3vectors", "aurora_pause"):
+            ax.axvline(
+                r0,
+                color=PLOT_COLORS[b],
+                linestyle=PLOT_STYLES[b],
+                lw=1.0,
+                alpha=0.9,
+                label=f"{PLOT_NAMES[b]}: każde V od R = {_pl(r0)}",
+            )
+    if measured_r is not None:
+        ax.axvline(measured_r, color="#0b0b0b", lw=1.0)
+        ax.annotate(
+            r_label,
+            (measured_r, 0.04),
+            xycoords=("data", "axes fraction"),
+            xytext=(4, 0),
+            textcoords="offset points",
+            va="bottom",
+            fontsize=8,
+        )
+    ax.set_yscale("log")
+    ax.set_xlim(0, 0.8)
+    ax.set_xlabel("łączny udział duplikatów R = X + Y + Z")
+    ax.set_ylabel("wolumen progowy V [GB]")
+    ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _p: _pl(round(v, 6))))
+    ax.yaxis.set_major_formatter(
+        FuncFormatter(lambda v, _p: _pl_int(v) if v >= 1 else "")
+    )
+    ax.grid(True, color="#d9d8d4", lw=0.6)
+    ax.spines[["top", "right"]].set_visible(False)
+    fig.legend(frameon=False, loc="lower center", ncol=2, bbox_to_anchor=(0.5, -0.02))
+    fig.tight_layout(rect=(0, 0.2, 1, 1))
+    for ext in ("pdf", "png"):
+        fig.savefig(
+            out_dir / f"w12-wolumen-progowy.{ext}",
+            dpi=300,
+            bbox_inches="tight",
+            facecolor="white",
+        )
+    plt.close(fig)
+    (out_dir / "w12_zero_from_R.json").write_text(
+        json.dumps(zero_from, indent=2) + "\n", encoding="utf-8"
+    )
+
+
 def main() -> None:
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     ap = argparse.ArgumentParser(description="FinOps break-even dla s3-dedup-engine")
+    ap.add_argument(
+        "--region",
+        choices=sorted(REGION_PRICES),
+        default=DEFAULT_REGION,
+        help="region cennika (domyślnie eu-central-1, jak w konfiguracji bramy)",
+    )
+    ap.add_argument(
+        "--from-eval",
+        nargs="+",
+        metavar="SUMMARY_JSON",
+        help="summary.json z eval_meta: X, Y, Z, średni rozmiar i stosunek rozmiarów przy podmianie",
+    )
+    ap.add_argument(
+        "--z-size-ratio",
+        type=float,
+        default=None,
+        help="stosunek rozmiaru nowej wersji do zastępowanej przy podmianie (domyślnie 1,0)",
+    )
+    ap.add_argument(
+        "--sweep", metavar="KATALOG", help="zapisz analizę wrażliwości do CSV"
+    )
+    ap.add_argument(
+        "--plot", metavar="KATALOG", help="zapisz wykresy W11 i W12 (PDF + PNG)"
+    )
     ap.add_argument(
         "-x",
         "--semantic-dups",
@@ -905,7 +1379,7 @@ def main() -> None:
     ap.add_argument(
         "--with-name-lookup",
         action="store_true",
-        help="dolicz wycofany GetItem FILE# na plik",
+        help="dolicz GetItem FILE#<nazwa> na plik (FileNameMatchPipeline)",
     )
     ap.add_argument(
         "--similar-chunk-hit",
@@ -944,7 +1418,7 @@ def main() -> None:
     )
     args = ap.parse_args()
 
-    p = Pricing(ddb_rru_per_read=1.0 if args.strong_reads else 0.5)
+    p = pricing_for(args.region, args.strong_reads)
     wl = Workload(
         x_semantic=args.semantic_dups,
         y_full=args.full_dups,
@@ -953,7 +1427,24 @@ def main() -> None:
         file_name_len=args.name_len,
         similar_chunk_hit=args.similar_chunk_hit,
         name_lookup=args.with_name_lookup,
+        z_size_ratio=args.z_size_ratio if args.z_size_ratio is not None else 1.0,
     )
+    measured = None
+    if args.from_eval:
+        measured = load_eval_inputs(args.from_eval)
+        wl = replace(
+            wl,
+            x_semantic=measured["x_semantic"],
+            y_full=measured["y_full"],
+            z_substituted=measured["z_substituted"],
+            avg_file_mb=measured["avg_file_mb"],
+            z_size_ratio=(
+                args.z_size_ratio
+                if args.z_size_ratio is not None
+                else measured["z_size_ratio"]
+            ),
+            source=measured["source"],
+        )
     infra = Infra(
         local_fixed_month=args.local_fixed,
         s3v_put_batch=args.s3v_batch,
@@ -963,6 +1454,48 @@ def main() -> None:
         ddb_free_tier=args.ddb_free_tier,
     )
     print_report(args, wl, infra, p)
+
+    if args.sweep or args.plot:
+        out = Path(args.sweep or args.plot)
+        out.mkdir(parents=True, exist_ok=True)
+        tag = f"{p.region}"
+        sweep_r_path = out / f"sweep_R_{tag}.csv"
+        write_csv(sweep_r_path, sweep_r_rows(wl, infra, p))
+        write_csv(
+            out / f"sweep_local_fixed_{tag}.csv",
+            sweep_fixed_rows(wl, infra, p, args.dataset_gb, args.monthly_gb),
+        )
+        ledger_path = out / f"w11_ledger_{tag}.csv"
+        write_csv(
+            ledger_path, ledger_rows(wl, infra, p, args.dataset_gb, args.monthly_gb)
+        )
+        meta = {
+            "region": p.region,
+            "pricing_date": PRICING_DATE,
+            "parameters_source": wl.source,
+            "x_semantic": wl.x_semantic,
+            "y_full": wl.y_full,
+            "z_substituted": wl.z_substituted,
+            "z_size_ratio": wl.z_size_ratio,
+            "r_storage": wl.r_storage,
+            "avg_file_mb": wl.avg_file_mb,
+            "dataset_gb": args.dataset_gb,
+            "monthly_gb": args.monthly_gb,
+            "local_fixed": args.local_fixed,
+            "horizon_months": SWEEP_HORIZON,
+            "measured_inputs": measured,
+        }
+        (out / f"finops_meta_{tag}.json").write_text(
+            json.dumps(meta, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
+        print(f"\nzapisano CSV w {out}")
+        if args.plot:
+            plot_w11(ledger_path, out, p, wl, args.dataset_gb, args.monthly_gb)
+            label = ("R zmierzone = " if measured else "R scenariusza = ") + _pl(
+                round(wl.r_storage, 3)
+            )
+            plot_w12(sweep_r_path, out, wl.r_storage, label)
+            print(f"zapisano wykresy W11 i W12 w {out}")
 
 
 if __name__ == "__main__":

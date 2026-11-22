@@ -1,0 +1,656 @@
+"""Thesis figures drawn only from the CSV files written by the notebooks.
+
+Common rules (thesis, section 9.2 of the work plan): PDF and 300 DPI PNG, white
+background, Polish axis labels with units, decimal comma, no title inside the
+image (the title goes into ``\\caption``), width designed for ``\\linewidth``
+(155 mm text block of the WUT template), fonts of at least 9 pt.
+
+Colours follow a validated categorical palette in a fixed order; one colour per
+series is used consistently across the thesis:
+
+* positive pairs / TPR - slot 1 (blue), negative pairs / FPR - slot 2 (orange);
+* single-series charts use slot 1;
+* figures with more than three categories use small multiples or a sequential
+  single-hue ramp instead of extra hues.
+"""
+
+from __future__ import annotations
+
+import math
+from pathlib import Path
+from typing import Iterable, Sequence
+
+import matplotlib
+
+matplotlib.use("Agg")
+
+import matplotlib.pyplot as plt  # noqa: E402
+import numpy as np  # noqa: E402
+import pandas as pd  # noqa: E402
+from matplotlib.ticker import FuncFormatter, LogLocator, NullFormatter  # noqa: E402
+
+TEXT_WIDTH_IN = 155 / 25.4  # WUT template: A4, 25 mm margins, 5 mm binding
+SERIES = ("#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4")
+INK = "#0b0b0b"
+INK_2 = "#52514e"
+GRID = "#d9d8d4"
+THRESHOLD_STYLE = {
+    0.10: {"color": "#8a8985", "linestyle": ":", "label": "0,10"},
+    0.25: {"color": "#52514e", "linestyle": "--", "label": "0,25"},
+    0.40: {"color": "#8a8985", "linestyle": "-.", "label": "0,40"},
+    0.60: {"color": INK, "linestyle": "-", "label": "0,60"},
+}
+COHORT_PL = {
+    "ref": "ref",
+    "exact_dup": "exact_dup",
+    "augmented": "augmented",
+    "distractor": "distractor",
+}
+STAGE_PL = {
+    "chunk": "chunk",
+    "full_hash": "full_hash",
+    "similarity": "similarity",
+    "upload": "upload",
+    "retire": "retire",
+}
+
+
+def setup_style() -> None:
+    """Applies the shared Matplotlib style (white, recessive grid, 9 pt)."""
+    plt.rcParams.update(
+        {
+            "figure.facecolor": "white",
+            "axes.facecolor": "white",
+            "savefig.facecolor": "white",
+            "font.size": 9,
+            "axes.labelsize": 9,
+            "xtick.labelsize": 8.5,
+            "ytick.labelsize": 8.5,
+            "legend.fontsize": 8.5,
+            "axes.edgecolor": INK_2,
+            "axes.labelcolor": INK,
+            "xtick.color": INK_2,
+            "ytick.color": INK_2,
+            "axes.grid": True,
+            "grid.color": GRID,
+            "grid.linewidth": 0.6,
+            "axes.axisbelow": True,
+            "axes.spines.top": False,
+            "axes.spines.right": False,
+            "lines.linewidth": 1.6,
+            "legend.frameon": False,
+            "pdf.fonttype": 42,
+        }
+    )
+
+
+def pl_number(value: float, decimals: int | None = None) -> str:
+    """Formats a number with a decimal comma (``0.6`` -> ``0,6``)."""
+    if value is None or (isinstance(value, float) and math.isnan(value)):
+        return "–"
+    text = f"{value:.{decimals}f}" if decimals is not None else f"{value:g}"
+    return text.replace(".", ",").replace("-", "−")
+
+
+def pl_percent(value: float, decimals: int = 1) -> str:
+    """Formats a fraction as a percentage with a decimal comma."""
+    return pl_number(value * 100, decimals) + "%"
+
+
+def comma_axis(axis, log: bool = False) -> None:
+    """Uses decimal commas on an axis (linear or logarithmic)."""
+
+    def fmt(x: float, _pos: int) -> str:
+        if log:
+            if x <= 0:
+                return ""
+            exponent = math.log10(x)
+            if abs(exponent - round(exponent)) > 1e-9:
+                return ""
+            k = int(round(exponent))
+            if -2 <= k <= 4:
+                return pl_number(10.0**k if k >= 0 else round(10.0**k, -k))
+            return f"$10^{{{k}}}$".replace("-", "−")
+        return pl_number(round(x, 10))
+
+    axis.set_major_formatter(FuncFormatter(fmt))
+    if log:
+        axis.set_major_locator(LogLocator(base=10))
+        axis.set_minor_formatter(NullFormatter())
+
+
+def save(fig, out_dir: Path, name: str) -> list[Path]:
+    """Writes ``name.pdf`` and ``name.png`` (300 DPI) and closes nothing."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    paths = []
+    for ext in ("pdf", "png"):
+        path = out_dir / f"{name}.{ext}"
+        fig.savefig(path, dpi=300, bbox_inches="tight", facecolor="white")
+        paths.append(path)
+    return paths
+
+
+def _threshold_lines(ax, thresholds: Iterable[float], vertical: bool = True) -> None:
+    for t in thresholds:
+        style = THRESHOLD_STYLE.get(round(t, 2), {"color": INK_2, "linestyle": "--"})
+        kwargs = {"color": style["color"], "linestyle": style["linestyle"], "lw": 1.0}
+        if vertical:
+            ax.axvline(t, **kwargs)
+        else:
+            ax.axhline(t, **kwargs)
+
+
+# ---------------------------------------------------------------------------
+# W1-W3 - pair-level threshold analysis
+# ---------------------------------------------------------------------------
+def plot_distance_hist(
+    panels: Sequence[tuple[str, pd.DataFrame]], thresholds=(0.25, 0.60)
+):
+    """W1: step histograms of d_cos for positive and negative pairs.
+
+    Each panel takes a frame with columns ``label`` (1 positive, 0 negative)
+    and ``d_cos``; densities are normalised separately per class.
+    """
+    setup_style()
+    fig, axes = plt.subplots(
+        1, len(panels), figsize=(TEXT_WIDTH_IN, 2.9), sharey=False, squeeze=False
+    )
+    bins = np.linspace(0.0, 1.2, 49)
+    for ax, (title, frame) in zip(axes[0], panels):
+        counts = []
+        for label, colour, name in (
+            (1, SERIES[0], "pary pozytywne"),
+            (0, SERIES[1], "pary negatywne"),
+        ):
+            values = frame.loc[frame["label"] == label, "d_cos"].to_numpy()
+            counts.append(f"{len(values):,}".replace(",", " "))
+            ax.hist(
+                values,
+                bins=bins,
+                density=True,
+                histtype="step",
+                linewidth=1.6,
+                color=colour,
+                label=name,
+            )
+        _threshold_lines(ax, thresholds)
+        ax.set_xlim(0, 1.2)
+        ax.set_xlabel(r"odległość kosinusowa $d_{\cos}$")
+        ax.set_ylabel("gęstość")
+        ax.set_title(
+            f"{title} (P = {counts[0]}, N = {counts[1]})",
+            loc="left",
+            fontsize=8.5,
+            color=INK,
+        )
+        comma_axis(ax.xaxis)
+        comma_axis(ax.yaxis)
+    handles, labels = axes[0][0].get_legend_handles_labels()
+    for t in thresholds:
+        style = THRESHOLD_STYLE[round(t, 2)]
+        handles.append(
+            plt.Line2D(
+                [], [], color=style["color"], linestyle=style["linestyle"], lw=1.0
+            )
+        )
+        labels.append(f"próg {style['label']}")
+    fig.legend(handles, labels, loc="lower center", ncol=4, bbox_to_anchor=(0.5, -0.02))
+    fig.tight_layout(rect=(0, 0.08, 1, 1))
+    return fig
+
+
+def plot_roc(panels: Sequence[tuple[str, pd.DataFrame, pd.DataFrame, float]]):
+    """W2: ROC curves with FPR on a log axis and the reported thresholds.
+
+    A panel is ``(title, roc_frame, points_frame, auc)``: ``roc_frame`` has
+    ``fpr``/``tpr`` columns, ``points_frame`` ``threshold``/``fpr``/``tpr``.
+    """
+    setup_style()
+    fig, axes = plt.subplots(
+        1, len(panels), figsize=(TEXT_WIDTH_IN, 2.8), squeeze=False
+    )
+    for ax, (title, roc, points, auc) in zip(axes[0], panels):
+        n_neg = int(points.attrs.get("n_neg", 0) or 0)
+        floor = 1.0 / n_neg / 2 if n_neg else 1e-6
+        fpr = np.clip(roc["fpr"].to_numpy(), floor, 1.0)
+        ax.step(fpr, roc["tpr"], where="post", color=SERIES[0])
+        for _, row in points.iterrows():
+            x = max(row["fpr"], floor)
+            ax.plot(
+                [x],
+                [row["tpr"]],
+                marker="o",
+                ms=5,
+                color=SERIES[0],
+                mec="white",
+                mew=1.2,
+                zorder=5,
+            )
+            ax.annotate(
+                "t = " + pl_number(row["threshold"], 2),
+                (x, row["tpr"]),
+                textcoords="offset points",
+                xytext=(
+                    7,
+                    (9 if row["tpr"] < 0.06 else 0) if row["fpr"] <= floor else -9,
+                ),
+                va="center",
+                fontsize=7.5,
+                color=INK_2,
+            )
+        ax.set_xscale("log")
+        ax.set_xlim(floor, 1.0)
+        ax.set_ylim(-0.02, 1.04)
+        ax.set_xlabel("FPR (skala logarytmiczna)")
+        ax.set_ylabel("TPR")
+        comma_axis(ax.xaxis, log=True)
+        comma_axis(ax.yaxis)
+        ax.set_title(
+            f"{title}, AUC = {pl_number(auc, 4)}", loc="left", fontsize=8.5, color=INK
+        )
+    fig.tight_layout()
+    return fig
+
+
+def plot_rates(panels: Sequence[tuple[str, pd.DataFrame]], marker: float = 0.60):
+    """W3: TPR(t) and FPR(t) with 95% Wilson bands."""
+    setup_style()
+    fig, axes = plt.subplots(
+        1, len(panels), figsize=(TEXT_WIDTH_IN, 2.6), squeeze=False
+    )
+    for ax, (title, sweep) in zip(axes[0], panels):
+        t = sweep["threshold"]
+        for col, colour, name in (("tpr", SERIES[0], "TPR"), ("fpr", SERIES[1], "FPR")):
+            ax.fill_between(
+                t,
+                sweep[f"{col}_low"],
+                sweep[f"{col}_high"],
+                color=colour,
+                alpha=0.18,
+                lw=0,
+            )
+            ax.plot(t, sweep[col], color=colour, label=name)
+        _threshold_lines(ax, [marker])
+        ax.set_xlim(0, 1.2)
+        ax.set_ylim(0, 1.02)
+        ax.set_xlabel(r"próg $t$ (maksymalna $d_{\cos}$)")
+        ax.set_ylabel("odsetek par uznanych za duplikat")
+        comma_axis(ax.xaxis)
+        comma_axis(ax.yaxis)
+        ax.set_title(title, loc="left", fontsize=8.5, color=INK)
+        ax.legend(loc="center right")
+    fig.tight_layout()
+    return fig
+
+
+# ---------------------------------------------------------------------------
+# W5-W10 - pipeline evaluation (eval_meta)
+# ---------------------------------------------------------------------------
+LABEL_ORDER = (
+    "TP_dedup",
+    "TP_substitute",
+    "FP_dedup",
+    "FP_substitute",
+    "FN",
+    "TN",
+    "failed",
+)
+COHORT_ORDER = ("ref", "exact_dup", "augmented", "distractor")
+
+
+def label_table(events: pd.DataFrame) -> pd.DataFrame:
+    """Cohort x label counts (the numeric table that accompanies W5)."""
+    table = pd.crosstab(events["cohort"], events["label"])
+    return table.reindex(index=COHORT_ORDER, columns=LABEL_ORDER, fill_value=0)
+
+
+def plot_label_matrix(events: pd.DataFrame):
+    """W5: matrix of pipeline verdicts (single-hue sequential ramp + numbers)."""
+    setup_style()
+    table = label_table(events)
+    fig, ax = plt.subplots(figsize=(TEXT_WIDTH_IN, 2.4))
+    values = table.to_numpy()
+    shown = np.where(values > 0, np.log1p(values), np.nan)
+    ax.imshow(
+        shown,
+        cmap="Blues",
+        aspect="auto",
+        vmin=0,
+        vmax=np.nanmax(shown) * 1.15 if np.isfinite(np.nanmax(shown)) else 1,
+    )
+    for i in range(values.shape[0]):
+        for j in range(values.shape[1]):
+            v = int(values[i, j])
+            dark = v > 0 and np.log1p(v) > 0.6 * np.nanmax(shown)
+            ax.text(
+                j,
+                i,
+                str(v),
+                ha="center",
+                va="center",
+                color="white" if dark else INK,
+                fontsize=9,
+            )
+    ax.set_xticks(range(len(LABEL_ORDER)), LABEL_ORDER)
+    ax.set_yticks(range(len(COHORT_ORDER)), COHORT_ORDER)
+    ax.tick_params(axis="x", labelrotation=0, labelsize=8)
+    ax.grid(False)
+    for spine in ax.spines.values():
+        spine.set_visible(False)
+    ax.set_xlabel("etykieta zdarzenia")
+    ax.set_ylabel("kohorta")
+    fig.tight_layout()
+    return fig
+
+
+def funnel_table(events: pd.DataFrame) -> pd.DataFrame:
+    """Files entering and finishing at each stage (the table for W6)."""
+    n = len(events)
+    ok = events[events["outcome"] != "failed"]
+    hash_dup = int((ok["outcome"] == "hash_duplicate").sum())
+    sem_dup = int((ok["outcome"] == "semantic_duplicate").sum())
+    stored = int(ok["outcome"].isin(["inserted", "replaced"]).sum())
+    retire = int(events["retire_ms"].notna().sum()) if "retire_ms" in events else 0
+    similarity_in = int(events["similarity_ms"].notna().sum())
+    rows = [
+        ("chunk", int(events["chunk_ms"].notna().sum()), 0),
+        ("full_hash", int(events["full_hash_ms"].notna().sum()), hash_dup),
+        ("similarity", similarity_in, sem_dup),
+        ("upload", int(events["upload_ms"].notna().sum()), stored),
+        ("retire", retire, 0),
+    ]
+    out = pd.DataFrame(rows, columns=["etap", "wchodzi", "konczy"])
+    out.attrs["total"] = n
+    out.attrs["before_ai_share"] = hash_dup / len(ok) if len(ok) else math.nan
+    return out
+
+
+def plot_funnel(events: pd.DataFrame):
+    """W6: number of files entering each stage and finishing on it."""
+    setup_style()
+    table = funnel_table(events)
+    fig, ax = plt.subplots(figsize=(TEXT_WIDTH_IN, 2.5))
+    y = np.arange(len(table))[::-1]
+    ax.barh(
+        y,
+        table["wchodzi"],
+        color=SERIES[0],
+        height=0.55,
+        label="pliki wchodzące do etapu",
+    )
+    ax.barh(
+        y,
+        table["konczy"],
+        color=SERIES[1],
+        height=0.55,
+        label="pliki, dla których etap kończy decyzję",
+    )
+    for yi, (_, row) in zip(y, table.iterrows()):
+        ax.text(
+            row["wchodzi"],
+            yi,
+            f" {row['wchodzi']}",
+            va="center",
+            ha="left",
+            color=INK,
+            fontsize=8.5,
+        )
+    ax.set_yticks(y, table["etap"])
+    ax.set_xlabel("liczba plików")
+    ax.set_xlim(0, table["wchodzi"].max() * 1.12)
+    comma_axis(ax.xaxis)
+    ax.legend(loc="lower right")
+    fig.tight_layout()
+    return fig
+
+
+def stage_long(events: pd.DataFrame) -> pd.DataFrame:
+    """Long table (stage, duration) of stages that actually did work."""
+    rows = []
+    for stage in ("chunk", "full_hash", "similarity", "upload", "retire"):
+        col = f"{stage}_ms"
+        if col not in events:
+            continue
+        values = events[col].dropna()
+        if stage == "full_hash":
+            # the stage returns at once when the first-chunk lookup missed
+            values = events.loc[events["outcome"] == "hash_duplicate", col].dropna()
+        rows.extend((stage, float(v)) for v in values if v > 0)
+    return pd.DataFrame(rows, columns=["stage", "ms"])
+
+
+def stage_stats(events: pd.DataFrame) -> pd.DataFrame:
+    """Median and p95 duration per stage (the table for W7)."""
+    long = stage_long(events)
+    stats = long.groupby("stage")["ms"].agg(
+        n="count", mediana="median", p95=lambda s: s.quantile(0.95)
+    )
+    return stats.reindex([s for s in STAGE_PL if s in stats.index])
+
+
+def plot_stage_box(events: pd.DataFrame):
+    """W7: box plot of per-file stage durations on a log axis."""
+    setup_style()
+    long = stage_long(events)
+    order = [s for s in STAGE_PL if s in set(long["stage"])]
+    data = [long.loc[long["stage"] == s, "ms"].to_numpy() for s in order]
+    fig, ax = plt.subplots(figsize=(TEXT_WIDTH_IN, 2.7))
+    box = ax.boxplot(
+        data,
+        vert=True,
+        widths=0.5,
+        patch_artist=True,
+        showfliers=True,
+        flierprops={
+            "marker": ".",
+            "markersize": 3,
+            "markerfacecolor": SERIES[0],
+            "markeredgecolor": "none",
+            "alpha": 0.5,
+        },
+        medianprops={"color": INK, "lw": 1.4},
+    )
+    for patch in box["boxes"]:
+        patch.set_facecolor("#cfe0f6")
+        patch.set_edgecolor(SERIES[0])
+    ax.set_xticks(range(1, len(order) + 1), order)
+    ax.set_yscale("log")
+    comma_axis(ax.yaxis, log=True)
+    ax.set_ylabel("czas etapu na plik [ms]")
+    ax.set_xlabel("etap potoku bramy")
+    fig.tight_layout()
+    return fig
+
+
+def plot_ai_times(events: pd.DataFrame):
+    """W8: distribution of the AI worker components per image."""
+    setup_style()
+    cols = [
+        ("score_ms", "ocena jakości\n(score_ms)"),
+        ("embed_ms", "wektor SSCD\n(embed_ms)"),
+        ("resolve_ms", "decyzja w PG\n(resolve_ms)"),
+    ]
+    data = [events[c].dropna().to_numpy() for c, _ in cols]
+    fig, ax = plt.subplots(figsize=(TEXT_WIDTH_IN, 2.6))
+    box = ax.boxplot(
+        data,
+        widths=0.5,
+        patch_artist=True,
+        flierprops={
+            "marker": ".",
+            "markersize": 3,
+            "markerfacecolor": SERIES[0],
+            "markeredgecolor": "none",
+            "alpha": 0.5,
+        },
+        medianprops={"color": INK, "lw": 1.4},
+    )
+    for patch in box["boxes"]:
+        patch.set_facecolor("#cfe0f6")
+        patch.set_edgecolor(SERIES[0])
+    ax.set_xticks(range(1, len(cols) + 1), [name for _, name in cols])
+    ax.set_yscale("log")
+    comma_axis(ax.yaxis, log=True)
+    ax.set_ylabel("czas na obraz [ms]")
+    fig.tight_layout()
+    return fig
+
+
+def plot_throughput(runs: pd.DataFrame, grpc_threads: int = 4):
+    """W9: images per second vs ``--workers`` (mean +- standard deviation)."""
+    setup_style()
+    stats = (
+        runs.groupby("workers")["images_per_second"]
+        .agg(["mean", "std", "count"])
+        .reset_index()
+    )
+    fig, ax = plt.subplots(figsize=(TEXT_WIDTH_IN, 2.6))
+    ax.errorbar(
+        stats["workers"],
+        stats["mean"],
+        yerr=stats["std"].fillna(0),
+        color=SERIES[0],
+        marker="o",
+        ms=5,
+        capsize=3,
+        lw=1.6,
+        label="średnia ± odch. std.",
+    )
+    ax.axvline(grpc_threads, color=INK_2, linestyle="--", lw=1.0)
+    ax.set_ylim(0, float((stats["mean"] + stats["std"].fillna(0)).max()) * 1.25)
+    ax.annotate(
+        f"{grpc_threads} wątki gRPC AI Workera",
+        (grpc_threads, 0.06),
+        xycoords=("data", "axes fraction"),
+        xytext=(4, 0),
+        textcoords="offset points",
+        va="bottom",
+        fontsize=8,
+        color=INK_2,
+    )
+    ax.set_xticks(stats["workers"])
+    ax.set_xlabel("liczba zadań bramy (--workers)")
+    ax.set_ylabel("przepustowość [obrazy/s]")
+    comma_axis(ax.yaxis)
+    ax.legend(loc="upper left")
+    fig.tight_layout()
+    return fig
+
+
+def plot_size_vs_time(events: pd.DataFrame):
+    """W10: total stage time vs file size, one small panel per outcome."""
+    setup_style()
+    outcomes = [
+        o
+        for o in ("inserted", "hash_duplicate", "semantic_duplicate", "replaced")
+        if (events["outcome"] == o).any()
+    ]
+    fig, axes = plt.subplots(
+        1,
+        len(outcomes),
+        figsize=(TEXT_WIDTH_IN, 2.4),
+        sharex=True,
+        sharey=True,
+        squeeze=False,
+    )
+    sizes = events["size_bytes"].clip(lower=1) / 1024
+    times = events["stages_total_ms"].clip(lower=1e-3)
+    for ax, outcome in zip(axes[0], outcomes):
+        mask = events["outcome"] == outcome
+        ax.scatter(sizes[~mask], times[~mask], s=3, color=GRID, lw=0)
+        ax.scatter(sizes[mask], times[mask], s=5, color=SERIES[0], lw=0)
+        ax.set_xscale("log")
+        ax.set_yscale("log")
+        comma_axis(ax.xaxis, log=True)
+        comma_axis(ax.yaxis, log=True)
+        ax.set_title(
+            f"{outcome} (n = {int(mask.sum())})", fontsize=8, loc="left", color=INK
+        )
+        ax.set_xlabel("rozmiar pliku [KiB]")
+    axes[0][0].set_ylabel("łączny czas etapów [ms]")
+    fig.tight_layout()
+    return fig
+
+
+# ---------------------------------------------------------------------------
+# R7 - InfoGain trade-off (equation eq:quality-tradeoff)
+# ---------------------------------------------------------------------------
+def plot_infogain_region():
+    """R7: advantage in sharpness/contrast required for a smaller version to win.
+
+    With q_res of the stored version equal to 1, the new version wins when
+    0.3 dq_sharp + 0.2 dq_con > 0.5 (1 - q_res_new). The left side cannot
+    exceed 0.5, so the shaded area is where a win is possible.
+    """
+    setup_style()
+    q = np.linspace(0, 1, 201)
+    need = 0.5 * (1 - q)
+    fig, ax = plt.subplots(figsize=(TEXT_WIDTH_IN, 3.1))
+    ax.fill_between(
+        q,
+        need,
+        0.5,
+        color=SERIES[0],
+        alpha=0.15,
+        lw=0,
+        label="obszar możliwej wygranej nowej wersji",
+    )
+    ax.plot(
+        q,
+        need,
+        color=SERIES[0],
+        label=r"wymagana przewaga $0{,}5\,(1-q^{n}_{\mathrm{res}})$",
+    )
+    ax.axhline(
+        0.5,
+        color=INK_2,
+        linestyle="--",
+        lw=1.0,
+        label=r"maksimum $0{,}3\,\Delta q_{\mathrm{sharp}}+0{,}2\,\Delta q_{\mathrm{con}}=0{,}5$",
+    )
+    qx = 1280 * 960 / (3840 * 2160)
+    ax.plot(
+        [qx],
+        [0.5 * (1 - qx)],
+        marker="o",
+        ms=6,
+        color=SERIES[1],
+        mec="white",
+        mew=1.2,
+        zorder=5,
+    )
+    ax.annotate(
+        "1280×960: "
+        + r"$q^{n}_{\mathrm{res}}\approx$"
+        + " "
+        + pl_number(qx, 3)
+        + "\nwymagana przewaga ≈ "
+        + pl_number(0.5 * (1 - qx), 3),
+        (qx, 0.5 * (1 - qx)),
+        xytext=(28, -42),
+        textcoords="offset points",
+        fontsize=8,
+        color=INK,
+        arrowprops={"arrowstyle": "-", "color": INK_2, "lw": 0.8},
+    )
+    ax.set_xlim(0, 1)
+    ax.set_ylim(0, 0.56)
+    ax.set_xlabel(
+        r"$q^{n}_{\mathrm{res}}$ nowej wersji (przy $q^{o}_{\mathrm{res}}=1$)"
+    )
+    ax.set_ylabel(r"$0{,}3\,\Delta q_{\mathrm{sharp}}+0{,}2\,\Delta q_{\mathrm{con}}$")
+    comma_axis(ax.xaxis)
+    comma_axis(ax.yaxis)
+    fig.legend(loc="lower center", ncol=2, fontsize=8, bbox_to_anchor=(0.5, -0.02))
+    fig.tight_layout(rect=(0, 0.12, 1, 1))
+    return fig
+
+
+def show(fig) -> None:
+    """Displays a saved figure in the notebook without ``plt.show()`` (E10)."""
+    try:
+        from IPython.display import display
+
+        display(fig)
+    finally:
+        plt.close(fig)

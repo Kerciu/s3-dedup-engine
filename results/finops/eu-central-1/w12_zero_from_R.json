@@ -1,0 +1,5 @@
+{
+  "local": 0.02,
+  "s3vectors": 0.06,
+  "aurora_pause": 0.08
+}
