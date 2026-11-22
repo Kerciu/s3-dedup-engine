@@ -1,0 +1,57 @@
+% R3: rozstrzygnięcie decyzji w EmbeddingRepository.resolve i mapowanie na decyzje bramy
+\begin{tikzpicture}[
+    every node/.style={font=\small},
+    box/.style={draw=black!70, line width=0.6pt, rounded corners=2pt, align=center,
+        fill=blue!8, inner sep=4pt, minimum height=0.85cm, text width=3.5cm},
+    decision/.style={diamond, aspect=2.4, draw=black!70, line width=0.6pt, fill=blue!8,
+        align=center, inner sep=1pt, text width=2.9cm},
+    status/.style={draw=black!70, line width=0.6pt, rounded corners=8pt, fill=white,
+        align=center, inner sep=4pt, minimum height=0.75cm, text width=3.6cm},
+    gw/.style={draw=black!70, line width=0.6pt, rounded corners=2pt, fill=white,
+        align=center, inner sep=4pt, minimum height=0.75cm, text width=3.5cm},
+    edge/.style={-{Stealth[length=2.2mm]}, line width=0.6pt, draw=black!80},
+    lbl/.style={font=\footnotesize, text=black!85},
+  ]
+  % przed transakcją
+  \node[box] (score) at (-2.1,0) {ocena InfoGain $Q_n$\\{\footnotesize\texttt{score\_ms}}};
+  \node[box] (embed) at (2.1,0) {wektor SSCD $\mathbf{e}$\\{\footnotesize\texttt{embed\_ms}}};
+  \node[lbl, above=1mm of score.north east, anchor=south] {po odebraniu całego strumienia, równolegle w 4 wątkach gRPC};
+
+  % transakcja
+  \node[box] (lock) at (0,-2.0) {{\scriptsize\texttt{pg\_advisory\_xact\_lock}}\\{\scriptsize\texttt{(74821001)}}};
+  \node[box] (nn) at (0,-3.45) {najbliższy sąsiad\\{\footnotesize\texttt{ORDER BY <=> LIMIT 1}, HNSW}};
+  \node[decision] (d1) at (0,-5.25) {brak sąsiada\\lub $d'>t$?};
+  \node[box] (ins) at (-4.3,-5.25) {\texttt{INSERT \ldots}\\\texttt{ON CONFLICT}};
+  \node[box] (lockrow) at (0,-7.05) {\texttt{SELECT \ldots}\\\texttt{FOR UPDATE}};
+  \node[decision] (d2) at (0,-8.75) {$Q_n>Q_o$?};
+  \node[box] (upd) at (4.3,-8.75) {\texttt{UPDATE \ldots}\\\texttt{WHERE id}};
+
+  % statusy i decyzje bramy
+  \node[status] (s1) at (-4.3,-10.9) {\texttt{inserted}};
+  \node[status] (s2) at (0,-10.9) {\texttt{duplicate\_rejected}};
+  \node[status] (s3) at (4.3,-10.9) {\texttt{replaced}};
+  \node[gw] (g1) at (-4.3,-12.35) {\texttt{accept\_full}};
+  \node[gw] (g2) at (0,-12.35) {\texttt{soft\_dedup}};
+  \node[gw] (g3) at (4.3,-12.35) {\texttt{accept\_full} +\\\texttt{ReplaceExisting}};
+
+  \draw[edge] (score.south) |- ($(lock.north)+(0,0.4)$) -- (lock.north);
+  \draw[edge] (embed.south) |- ($(lock.north)+(0,0.4)$) -- (lock.north);
+  \draw[edge] (lock) -- (nn);
+  \draw[edge] (nn) -- (d1);
+  \draw[edge] (d1) -- node[lbl, above] {tak} (ins);
+  \draw[edge] (d1) -- node[lbl, right] {nie} (lockrow);
+  \draw[edge] (lockrow) -- (d2);
+  \draw[edge] (d2) -- node[lbl, above] {tak} (upd);
+  \draw[edge] (d2) -- node[lbl, right] {nie ($Q_n\leq Q_o$)} (s2);
+  \draw[edge] (ins) -- (s1);
+  \draw[edge] (upd) -- (s3);
+  \foreach \s/\g in {s1/g1, s2/g2, s3/g3} {\draw[edge, dashed] (\s) -- (\g);}
+
+  \begin{scope}[on background layer]
+    \node[draw=black!55, dashed, line width=0.6pt, rounded corners=4pt, inner sep=7pt,
+        fit=(lock) (ins) (upd) (d2),
+        label={[font=\small\bfseries, anchor=south west]north west:Transakcja PostgreSQL}] {};
+  \end{scope}
+  \node[lbl, anchor=east] at ($(g1.west)+(-0.1,0)$) {brama:};
+  \node[lbl, anchor=east] at ($(s1.west)+(-0.1,0)$) {status:};
+\end{tikzpicture}

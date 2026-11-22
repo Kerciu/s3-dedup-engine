@@ -1,0 +1,58 @@
+% R4: diagram sekwencji przetwarzania jednego obrazu
+% Kolejność według processImage, uploadImage, retireReplaced (cmd/gateway/main.go)
+% i SimilarityPipeline.Process (internal/dedup/similarity.go).
+\begin{tikzpicture}[
+    every node/.style={font=\footnotesize},
+    head/.style={draw=black!70, line width=0.6pt, rounded corners=2pt, align=center,
+        inner sep=3pt, minimum width=2.0cm, minimum height=0.7cm, font=\small},
+    msg/.style={-{Stealth[length=2mm]}, line width=0.6pt, draw=black!80},
+    reply/.style={msg, dashed},
+    frame/.style={draw=black!55, line width=0.5pt, rounded corners=2pt},
+    tag/.style={draw=black!55, fill=white, line width=0.5pt, inner sep=1.5pt, font=\scriptsize,
+        anchor=south west},
+  ]
+  \def\xg{0} \def\xd{2.9} \def\xa{5.8} \def\xp{8.7} \def\xs{11.6}
+  \def\ybot{-15.4}
+  \foreach \x/\name/\fill in {\xg/Brama/white, \xd/DynamoDB/orange!12, \xa/AI Worker/blue!8,
+      \xp/PostgreSQL/blue!8, \xs/S3/orange!12} {
+    \node[head, fill=\fill] at (\x,0) {\name};
+    \draw[black!45, line width=0.5pt, dashed] (\x,-0.35) -- (\x,\ybot);
+  }
+
+  % detekcja duplikatu binarnego
+  \draw[msg] (\xg,-0.95) -- node[above] {\texttt{Query CHUNK\#c}} (\xd,-0.95);
+  \draw[frame] (-1.1,-1.35) rectangle (4.1,-2.6);
+  \draw[msg] (\xg,-1.95) -- node[above] {\texttt{GetItem CHUNK\#/FULL\#}} (\xd,-1.95);
+  \node[tag] at (-1.1,-2.6) {opt: trafienie};
+
+  % analiza podobieństwa
+  \draw[msg] (\xg,-3.2) -- node[above] {\texttt{ProcessImageStream}: $n\times$\texttt{ImageChunk}} (\xa,-3.2);
+  \draw[msg] (\xg,-3.8) -- node[above] {\texttt{CloseAndRecv}} (\xa,-3.8);
+  \fill[blue!8, draw=black!60] (\xp-0.12,-4.3) rectangle (\xp+0.12,-5.7);
+  \draw[msg] (\xa,-4.4) -- node[above] {blokada, sąsiad} (\xp-0.12,-4.4);
+  \draw[msg] (\xa,-5.05) -- node[above] {zapis decyzji} (\xp-0.12,-5.05);
+  \draw[msg] (\xa,-5.6) -- node[above] {\texttt{COMMIT}} (\xp-0.12,-5.6);
+  \node[anchor=west, align=left] at (\xp+0.2,-5.0) {transakcja\\PostgreSQL};
+  \draw[reply] (\xa,-6.3) -- node[above] {status, \texttt{quality\_score}, \texttt{distance}} (\xg,-6.3);
+
+  % zapisy po decyzji
+  \draw[frame] (-1.1,-6.7) rectangle (12.4,-8.0);
+  \draw[msg] (\xg,-7.3) -- node[above, pos=0.72] {\texttt{HeadObject} (rozmiar zastępowanego)} (\xs,-7.3);
+  \node[tag] at (-1.1,-8.0) {opt: \texttt{replaced}};
+  \draw[msg] (\xg,-8.55) -- node[above, pos=0.72] {\texttt{PutObject metadata/<file\_name>.json}} (\xs,-8.55);
+
+  \draw[frame] (-1.1,-9.0) rectangle (12.4,-11.75);
+  \draw[msg] (\xg,-9.6) -- node[above, pos=0.72] {\texttt{PutObject payloads/<file\_name>}} (\xs,-9.6);
+  \draw[msg] (\xg,-10.3) -- node[above] {\texttt{PutItem FILE\#}} (\xd,-10.3);
+  \draw[msg] (\xg,-11.0) -- node[above] {\texttt{PutItem CHUNK\#}} (\xd,-11.0);
+  \node[tag] at (-1.1,-11.75) {opt: zapis obrazu};
+
+  \draw[frame] (-1.1,-12.2) rectangle (12.4,-15.05);
+  \draw[msg] (\xg,-12.8) -- node[above] {\texttt{GetItem FILE\#} starego} (\xd,-12.8);
+  \draw[msg] (\xg,-13.55) -- node[above, pos=0.72] {\texttt{DeleteObject} $\times 2$ (obraz, JSON)} (\xs,-13.55);
+  \draw[msg] (\xg,-14.3) -- node[above] {\texttt{DeleteItem} $\times 2$} (\xd,-14.3);
+  \node[tag] at (-1.1,-15.05) {opt: \texttt{replaced}, inny klucz};
+
+  \draw[line width=0.6pt, black!70] (-1.25,-6.7) -- (-1.45,-6.7) -- (-1.45,-15.05) -- (-1.25,-15.05);
+  \node[rotate=90, anchor=south] at (-1.5,-10.9) {brak transakcji obejmującej S3 i DynamoDB};
+\end{tikzpicture}

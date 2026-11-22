@@ -12,6 +12,8 @@
 
 \graphicspath{{tex/img/}} % Katalog z obrazkami.
 \addbibresource{bibliografia.bib} % Plik .bib z bibliografią
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,shapes.multipart,fit,backgrounds,calc}
 
 %-------------------------------------------------------------
 % Wybór wydziału:
@@ -46,7 +48,7 @@
 
 \author{Kacper Górski}
 \album{331379}
-\promotor{dr. inż. Łukasz Lepak}
+\promotor{dr inż. Łukasz Lepak}
 \date{\the\year}
 \maketitle
 
@@ -58,9 +60,9 @@
 \abstract
 Chmurowe magazyny obiektowe, takie jak Amazon S3, pozwalają na niemal nieograniczoną skalowalność przechowywania danych. W systemach, do których trafia duża liczba plików graficznych, np. w serwisach e-commerce, mediach społecznościowych czy archiwach zdjęć, model rozliczeniowy Pay-As-You-Go sprawia jednak, że utrzymywanie redundantnych danych generuje wysokie koszty. Ten sam obraz jest często przesyłany wielokrotnie w różnych rozdzielczościach, formatach (np. PNG i silnie skompresowany JPEG) lub z drobnymi artefaktami kompresji. Klasyczne podejście do weryfikacji tożsamości danych, oparte na funkcjach skrótu (takich jak MD5 czy SHA-256), okazuje się w takiej sytuacji niewystarczające. Ze względu na tzw. efekt lawinowy zmiana choćby jednego bajtu pliku daje zupełnie inny skrót, przez co obrazy niemal identyczne wizualnie nie są rozpoznawane jako duplikaty, a przestrzeń dyskowa jest marnowana.
 
-W pracy przedstawiono koncepcję oraz implementację inteligentnej bramy deduplikacyjnej, która wykorzystuje modele sztucznej inteligencji do analizy semantycznej przesyłanych obrazów. Zamiast porównywać zawartość bajtową, system przekształca każdy obraz w wielowymiarowy wektor (ang. \emph{embedding}) za pomocą modelu SSCD, przeznaczonego do wykrywania kopii obrazów, a podobieństwo wektorów wyznacza miarą kosinusową (ang. \emph{cosine similarity}). Gdy zostanie wykryty obraz o wysokim stopniu podobieństwa do już przechowywanego, mechanizm porównuje jakość obu wersji na podstawie metryk bezreferencyjnych, m.in. BRISQUE oraz wariancji laplasjanu jako miary ostrości. Dzięki temu duplikaty gorszej jakości są odrzucane, a słabsze wersje obrazów mogą zostać zastąpione wersjami o lepszej jakości.
+W pracy przedstawiono koncepcję oraz implementację inteligentnej bramy deduplikacyjnej, która wykorzystuje modele sztucznej inteligencji do analizy semantycznej przesyłanych obrazów. Zamiast porównywać zawartość bajtową, system przekształca każdy obraz w wielowymiarowy wektor (ang. \emph{embedding}) za pomocą modelu SSCD, przeznaczonego do wykrywania kopii obrazów, a podobieństwo ocenia odległością kosinusową wyznaczaną w bazie PostgreSQL z rozszerzeniem pgvector. Gdy zostanie wykryty obraz bliski już przechowywanemu, mechanizm porównuje jakość obu wersji autorskim wskaźnikiem InfoGain, czyli ważoną sumą znormalizowanej rozdzielczości, wariancji laplasjanu jako miary ostrości oraz kontrastu RMS. Dzięki temu duplikaty gorszej jakości są odrzucane, a słabsze wersje obrazów mogą zostać zastąpione wersjami o lepszej jakości.
 
-Zaimplementowana architektura hybrydowa składa się z autorskiego narzędzia CLI napisanego w języku Go, które pośredniczy w operacjach zapisu, oraz połączonego z nim lokalnego mikroserwisu w języku Python, w którym uruchomiony jest model wektorowy. Logika przetwarzania działa w środowisku lokalnym i jest bezpośrednio zintegrowana z usługami chmury AWS. W celu zwiększenia wydajności proces podzielono na dwa etapy. W pierwszym dokładne duplikaty są wykrywane z użyciem bazy klucz-wartość Amazon DynamoDB, co pozwala odrzucić powtarzające się pliki w czasie $O(1)$. W drugim nowe dane poddawane są właściwej analizie semantycznej. Reprezentacje wektorowe przechowywane są w bazie PostgreSQL z rozszerzeniem pgvector, umożliwiającym wydajne wyszukiwanie najbliższych sąsiadów, natomiast zdeduplikowane pliki trafiają do standardowych zasobników Amazon S3. Część badawcza pracy osadzona jest w metodyce FinOps i ma na celu określenie, przy jakiej skali i charakterystyce danych wdrożenie takiego mechanizmu przynosi wymierne korzyści finansowe.
+Zaimplementowana architektura hybrydowa składa się z autorskiego narzędzia CLI napisanego w języku Go, które pośredniczy w operacjach zapisu, oraz połączonego z nim lokalnego mikroserwisu w języku Python, w którym uruchomiony jest model wektorowy. Logika przetwarzania działa w środowisku lokalnym i komunikuje się z usługami AWS przez oficjalne SDK. W celu zwiększenia wydajności proces podzielono na dwa etapy. W pierwszym dokładne duplikaty są wykrywane odczytem po kluczu w bazie klucz--wartość Amazon DynamoDB, bez uruchamiania modelu. W drugim nowe dane poddawane są właściwej analizie semantycznej. Reprezentacje wektorowe przechowywane są w bazie PostgreSQL z rozszerzeniem pgvector, umożliwiającym wydajne wyszukiwanie najbliższych sąsiadów, natomiast zdeduplikowane pliki trafiają do standardowych zasobników Amazon S3. Część badawcza pracy osadzona jest w metodyce FinOps i ma na celu określenie, przy jakiej skali i charakterystyce danych wdrożenie takiego mechanizmu przynosi wymierne korzyści finansowe. Przy domyślnym progu odległości 0,60 system uznał za duplikaty 97,8\% par zdjęć tego samego produktu przy 1,2\% fałszywych alarmów oraz 61\% kopii ze zbioru DISC2021 bez fałszywego alarmu wśród 400 trudnych par negatywnych, a w scenariuszu z połową duplikatów w strumieniu lokalny indeks wektorowy zwraca się w regionie eu-central-1 po ok. 3,6 dnia, natomiast stała instancja bazy RDS dopiero od ok. 1361~GB danych.
 
 \keywords Cloud Storage, Amazon S3, deduplikacja semantyczna, deduplikacja obrazów, embeddingi, SSCD, ocena jakości obrazu, Amazon DynamoDB, pgvector, FinOps
 %----------------------------------------
@@ -71,9 +73,9 @@ Zaimplementowana architektura hybrydowa składa się z autorskiego narzędzia CL
 \secondabstract
 Cloud object storage services such as Amazon S3 offer almost unlimited scalability. In systems that receive large numbers of image files, e.g. e-commerce platforms, social media or photo archives, the Pay-As-You-Go billing model makes storing redundant data expensive. The same image is often uploaded many times in different resolutions, formats (e.g. PNG and heavily compressed JPEG) or with minor compression artifacts. The classic approach to verifying data identity, based on hash functions such as MD5 or SHA-256, is not sufficient in this case. Because of the avalanche effect, changing even a single byte of a file produces a completely different hash, so visually near-identical images are not recognised as duplicates and storage space is wasted.
 
-This thesis presents the design and implementation of an intelligent deduplication gateway that uses artificial intelligence models to perform semantic analysis of uploaded images. Instead of comparing raw bytes, the system converts each image into a high-dimensional vector (embedding) using the SSCD copy detection model and measures similarity between vectors with cosine similarity. When an image highly similar to an already stored one is detected, the mechanism compares the quality of both versions using no-reference metrics, including BRISQUE and the variance of the Laplacian as a sharpness measure. As a result, lower-quality duplicates are rejected and weaker versions of images can be replaced with better ones.
+This thesis presents the design and implementation of an intelligent deduplication gateway that uses artificial intelligence models to perform semantic analysis of uploaded images. Instead of comparing raw bytes, the system converts each image into a high-dimensional vector (embedding) using the SSCD copy detection model and measures similarity with the cosine distance computed in PostgreSQL with the pgvector extension. When an image close to an already stored one is detected, the mechanism compares the quality of both versions with a custom InfoGain score, a weighted sum of normalised resolution, Laplacian variance and RMS contrast. As a result, lower-quality duplicates are rejected and weaker versions of images can be replaced with better ones.
 
-The implemented hybrid architecture consists of a custom CLI tool written in Go, which mediates write operations, and a connected local Python microservice that runs the embedding model. The processing logic runs locally and is directly integrated with AWS cloud services. To improve performance, the process is divided into two stages. First, exact duplicates are detected using the Amazon DynamoDB key-value database, which allows repeated files to be rejected in $O(1)$ time. Second, new data undergoes the actual semantic analysis. Vector representations are stored in PostgreSQL with the pgvector extension, which enables efficient nearest-neighbour search, while deduplicated files are stored in standard Amazon S3 buckets. The research part of the thesis follows the FinOps methodology and aims to determine at what scale and for which data characteristics deploying such a mechanism brings measurable financial benefits.
+The implemented hybrid architecture consists of a custom CLI tool written in Go, which mediates write operations, and a connected local Python microservice that runs the embedding model. The processing logic runs locally and communicates with AWS services through the official SDKs. To improve performance, the process is divided into two stages. First, exact duplicates are detected by a key lookup in the Amazon DynamoDB key-value database, without running the model. Second, new data undergoes the actual semantic analysis. Vector representations are stored in PostgreSQL with the pgvector extension, which enables efficient nearest-neighbour search, while deduplicated files are stored in standard Amazon S3 buckets. The research part of the thesis follows the FinOps methodology and aims to determine at what scale and for which data characteristics deploying such a mechanism brings measurable financial benefits. With the default distance threshold of 0.60 the system matched 97.8\% of photo pairs of the same product at a 1.2\% false positive rate and 61\% of DISC2021 copies with no false positive among 400 hard negative pairs; with half of the uploaded files being duplicates, the local vector index pays back in about 3.6 days in the eu-central-1 region, whereas a permanent RDS instance requires at least about 1361~GB of data.
 \secondkeywords Cloud Storage, Amazon S3, semantic deduplication, image deduplication, embeddings, SSCD, image quality assessment, Amazon DynamoDB, pgvector, FinOps
 
 \pagestyle{plain}
@@ -95,11 +97,7 @@ The implemented hybrid architecture consists of a custom CLI tool written in Go,
 \input{tex/3-architecture}
 \input{tex/4-ai-module}
 \input{tex/5-experiments-finops}
-
- % Można też pisać rozdziały w jednym pliku.
-\clearpage % Zawsze zaczynamy rozdział od nowej strony
-\section{Summatio}
-\lipsum[4-10]
+\input{tex/6-podsumowanie}
 
 %---------------
 % Bibliografia
@@ -115,9 +113,36 @@ The implemented hybrid architecture consists of a custom CLI tool written in Go,
 % Makro \acronym dodaje skrót/symbol do listy,
 % zapewniając podstawowe formatowanie.
 \acronymlist
+\acronym{ACU}{jednostka mocy obliczeniowej Aurora, ang. \emph{Aurora Capacity Unit}}
+\acronym{API}{interfejs programistyczny aplikacji, ang. \emph{Application Programming Interface}}
+\acronym{AUC}{pole pod krzywą ROC, ang. \emph{Area Under the Curve}}
+\acronym{AWS}{chmura obliczeniowa firmy Amazon, ang. \emph{Amazon Web Services}}
+\acronym{BLOB}{duży obiekt binarny, ang. \emph{Binary Large Object}}
+\acronym{CDC}{porcjowanie zależne od treści, ang. \emph{Content-Defined Chunking}}
+\acronym{CLI}{interfejs wiersza poleceń, ang. \emph{Command-Line Interface}}
+\acronym{CNN}{konwolucyjna sieć neuronowa, ang. \emph{Convolutional Neural Network}}
+\acronym{CPU}{procesor, ang. \emph{Central Processing Unit}}
+\acronym{DISC}{zbiór danych konkursu Image Similarity Challenge 2021, ang. \emph{Dataset for ISC 2021}}
 \acronym{EiTI}{Wydział Elektroniki i Technik Informacyjnych}
+\acronym{FPR}{odsetek fałszywych alarmów, ang. \emph{False Positive Rate}}
+\acronym{GeM}{uogólnione uśrednianie potęgowe, ang. \emph{Generalized Mean Pooling}}
+\acronym{gRPC}{szkielet zdalnego wywoływania procedur, ang. \emph{gRPC Remote Procedure Calls}}
+\acronym{HNSW}{hierarchiczny graf nawigowalnego małego świata, ang. \emph{Hierarchical Navigable Small World}}
+\acronym{HTTP}{protokół przesyłania hipertekstu, ang. \emph{Hypertext Transfer Protocol}}
+\acronym{IAM}{zarządzanie tożsamością i dostępem, ang. \emph{Identity and Access Management}}
+\acronym{JSON}{tekstowy format wymiany danych, ang. \emph{JavaScript Object Notation}}
+\acronym{NoSQL}{nierelacyjna baza danych, ang. \emph{Not only SQL}}
 \acronym{PW}{Politechnika Warszawska}
-\acronym{WEIRD}{ang. \emph{Western, Educated, Industrialized, Rich and Democratic}}
+\acronym{RMS}{średnia kwadratowa, ang. \emph{Root Mean Square}}
+\acronym{ROC}{charakterystyka operacyjna odbiornika, ang. \emph{Receiver Operating Characteristic}}
+\acronym{RPC}{zdalne wywołanie procedury, ang. \emph{Remote Procedure Call}}
+\acronym{RRU}{jednostka żądania odczytu, ang. \emph{Read Request Unit}}
+\acronym{S3}{usługa magazynu obiektowego Amazon, ang. \emph{Simple Storage Service}}
+\acronym{SDK}{zestaw narzędzi programistycznych, ang. \emph{Software Development Kit}}
+\acronym{SHA}{rodzina kryptograficznych funkcji skrótu, ang. \emph{Secure Hash Algorithm}}
+\acronym{SSCD}{samonadzorowany deskryptor do wykrywania kopii, ang. \emph{Self-Supervised Descriptor for Copy Detection}}
+\acronym{TPR}{odsetek wykrytych duplikatów (czułość), ang. \emph{True Positive Rate}}
+\acronym{WRU}{jednostka żądania zapisu, ang. \emph{Write Request Unit}}
 \vspace{0.8cm}
 
 %--------------------------------------
@@ -141,30 +166,68 @@ The implemented hybrid architecture consists of a custom CLI tool written in Go,
 
 % Załącznik 1
 \clearpage
-\appendix{Nazwa załącznika 1}
-\lipsum[1-3]
-\begin{figure}[!h]
-	\centering \includegraphics[width=0.5\linewidth]{logopw2.png}
-	\caption{Obrazek w załączniku.}
-\end{figure}
-\lipsum[4-7]
+\appendix{Instrukcja uruchomienia}
+\label{app:uruchomienie}
+
+Instrukcja dotyczy repozytorium \texttt{s3-dedup-engine} i odtwarza konfigurację użytą w badaniach: usługi pomocnicze działają w kontenerach Docker, a brama CLI na komputerze gospodarza. Wymagane są Docker z Docker Compose, Go w wersji 1.26 (zgodnie z \texttt{services/gateway/go.mod}), Python 3.12 oraz menedżer pakietów \texttt{uv}. Zbiory danych pobiera się ręcznie ze stron wydawców, ponieważ obie licencje wymagają akceptacji; skrypt \texttt{scripts/\allowbreak fetch\_\allowbreak dataset.py} sprawdza ich obecność i strukturę w katalogu \texttt{.datasets/}, zapisuje sumy SHA-256 archiwów w pliku \texttt{.datasets/\allowbreak MANIFEST.json} i podaje adresy stron, z których należy pobrać brakujące części.
+
+\paragraph{Usługi pomocnicze.} Polecenie uruchamia LocalStack (S3, DynamoDB), PostgreSQL z \texttt{pgvector} i AI Workera. Skrypt inicjalizacyjny tworzy zasobnik \texttt{raw-tickets-bucket} i tabelę \texttt{ticket-hashes}, a AI Worker przy starcie tworzy tabelę \texttt{image\_\allowbreak embeddings} z indeksem HNSW i ładuje model SSCD.
+\begin{lstlisting}[language={}, basicstyle=\ttfamily\footnotesize, breaklines=true, xleftmargin=0pt]
+docker compose -f infra/docker/docker-compose.yml up --build -d \
+    localstack localstack-init postgres ai_worker
+\end{lstlisting}
+
+\paragraph{Brama.} Bramę uruchamia się z katalogu \texttt{services/\allowbreak gateway}, np. dla katalogu zdjęć. Flagi \texttt{-{}-image} i \texttt{-{}-list} przyjmują odpowiednio pojedynczy plik i plik z listą ścieżek, a \texttt{-{}-verbose} włącza szczegółowy dziennik. Wyniki przebiegu trafiają do podkatalogu oznaczonego datą i godziną w katalogu \texttt{dedup-log}, w plikach \texttt{events.jsonl}, \texttt{summary.json}, \texttt{metrics.yaml} i \texttt{saved.log}.
+\begin{lstlisting}[language={}, basicstyle=\ttfamily\footnotesize, breaklines=true, xleftmargin=0pt]
+go run ./cmd/gateway --dir <katalog> --threshold 0.60 --workers 10
+\end{lstlisting}
+
+\paragraph{Notatniki.} Notatniki ewaluacyjne uruchamia się w środowisku AI Workera. Notatnik \texttt{tune\_\allowbreak threshold.ipynb} nie wymaga kontenerów, a \texttt{eval\_\allowbreak meta.ipynb} wymaga usług pomocniczych i przed każdym przebiegiem czyści zasobnik, tabelę DynamoDB oraz tabelę \texttt{image\_\allowbreak embeddings}.
+\begin{lstlisting}[language={}, basicstyle=\ttfamily\footnotesize, breaklines=true, xleftmargin=0pt]
+cd services/ai_worker
+uv run --with-requirements ../../scripts/requirements-tune.txt \
+    jupyter lab ../../scripts/tune_threshold.ipynb
+\end{lstlisting}
+
+\paragraph{Koszty i testy.} Model kosztów liczy się dla regionu domyślnego \texttt{eu-central-1}; opcje \texttt{-{}-from-eval}, \texttt{-{}-sweep} i \texttt{-{}-plot} wczytują wyniki ewaluacji, zapisują analizę wrażliwości i rysują wykresy. Drugie polecenie uruchamia testy jednostkowe kodu ewaluacyjnego.
+\begin{lstlisting}[language={}, basicstyle=\ttfamily\footnotesize, breaklines=true, xleftmargin=0pt]
+python scripts/finops/finops.py --sweep results/finops/eu-central-1
+python -m pytest scripts/tests scripts/finops/test_finops.py
+\end{lstlisting}
 
 % Załącznik 2
 \clearpage
-\appendix{Nazwa załącznika 2}
-\lipsum[1-2]
+\appendix{Parametry przebiegów i wersje oprogramowania}
+\label{app:parametry}
+
+Tabela~\ref{tab:app-wersje} zestawia wersje oprogramowania odczytane z plików konfiguracyjnych repozytorium oraz z pliku \texttt{results/tune\_threshold/run\_meta.json}, zapisanego przez notatnik \texttt{tune\_threshold.ipynb} 22.11.2026. Tabela~\ref{tab:app-parametry} podaje parametry przebiegów notatników i modelu kosztów.
+
 \begin{table}[!h] \centering
-    \caption{Tabela w załączniku.}
-    \begin{tabular} {| c | c | r |} \hline
-        Kolumna 1       & Kolumna 2 & Liczba \\ \hline\hline
-        cell1           & cell2     & 60     \\ \hline
-        \multicolumn{2}{|r|}{Suma:} & 123,45 \\ \hline
+    \caption{Wersje oprogramowania i sprzęt. Opracowanie własne na podstawie plików \texttt{docker-compose.yml}, \texttt{Dockerfile}, \texttt{go.mod} i \texttt{run\_meta.json}.}
+    \label{tab:app-wersje}
+    \begin{tabular}{|p{0.36\textwidth}|p{0.54\textwidth}|} \hline
+        \textbf{Element} & \textbf{Wersja} \\ \hline
+        LocalStack & obraz \texttt{localstack/localstack:3.7} \\ \hline
+        PostgreSQL z \texttt{pgvector} & obraz \texttt{pgvector/pgvector:pg16} \\ \hline
+        AI Worker (kontener) & \texttt{python:3.12-slim}, \texttt{torch 2.9.1+cpu} \\ \hline
+        Brama & Go 1.26.0, \texttt{aws-sdk-go-v2} 1.47.1, \texttt{grpc} 1.84.0, \texttt{restic/chunker} 0.5.0 \\ \hline
+        Środowisko notatników & Python 3.12.6, \texttt{torch 2.14.1+cpu}, NumPy 2.5.3, SciPy 1.18.1, pandas 3.1.1, Matplotlib 3.11.2, Pillow 12.3.0 \\ \hline
+        Wagi SSCD & \texttt{m3/sscd-copy-detection}, \texttt{sscd\_disc\_mixup.torchscript.pt}, SHA-256 \texttt{9f26bd4c\ldots e6a6db56} \\ \hline
+        Sprzęt & AMD Ryzen 5 4600H (6 rdzeni, 12 wątków), 16~GB RAM, Windows 11 \\ \hline
     \end{tabular}
 \end{table}
-\lipsum[3-4]
 
-% Używając powyższych spisów jako szablonu,
-% możesz dodać również swój własny wykaz,
-% np. spis algorytmów.
+\begin{table}[!h] \centering
+    \caption{Parametry przebiegów. Opracowanie własne na podstawie notatników \texttt{tune\_threshold.ipynb}, \texttt{eval\_meta.ipynb} i skryptu \texttt{finops.py}.}
+    \label{tab:app-parametry}
+    \begin{tabular}{|p{0.36\textwidth}|p{0.54\textwidth}|} \hline
+        \textbf{Przebieg} & \textbf{Parametry} \\ \hline
+        \texttt{tune\_threshold}, Near Duplicate & wszystkie pary: 2113 pozytywnych, 101\,627 negatywnych; progi 0,10, 0,25, 0,40, 0,60; siatka progów od 0 do 1,5 co 0,01; wariant porównawczy 200 + 200 par, ziarno 7 \\ \hline
+        \texttt{tune\_threshold}, DISC2021 & próba \texttt{eval\_meta} z ziarnem 7; 200 par pozytywnych, 400 par negatywnych (najbliższa referencja) \\ \hline
+        \texttt{eval\_meta}, tryb A & \texttt{N\_POS} = 200, \texttt{N\_REF\_EXTRA} = 800, \texttt{N\_DISTRACT} = 200, \texttt{DUP\_FRACTION} = 0,20, \texttt{BATCH\_SIZE} = 400, ziarna 7, 11, 13, \texttt{-{}-threshold 0.60}, \texttt{-{}-workers 10} \\ \hline
+        \texttt{eval\_meta}, tryb B & ta sama próba (ziarno 7), \texttt{-{}-workers} 1, 2, 4, 8, 10, 16, po trzy powtórzenia \\ \hline
+        \texttt{finops.py} & region \texttt{eu-central-1}, cennik z 22.11.2026; X = Y = 0,25, Z = 0; plik 2,5~MB; wariant A 1000~GB, wariant B 100~GB/mies. \\ \hline
+    \end{tabular}
+\end{table}
 
 \end{document} % Dobranoc.

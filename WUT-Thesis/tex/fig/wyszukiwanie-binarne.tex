@@ -1,0 +1,33 @@
+% R2: dwuetapowe wyszukiwanie duplikatu binarnego i ścieżki kontynuacji
+\begin{tikzpicture}[
+    node distance=7mm and 9mm,
+    every node/.style={font=\small},
+    box/.style={draw=black!70, line width=0.6pt, rounded corners=2pt, align=center,
+        fill=white, inner sep=4pt, minimum height=0.9cm, text width=4.6cm},
+    aws/.style={box, fill=orange!12},
+    ai/.style={box, fill=blue!8, text width=4.0cm},
+    decision/.style={diamond, aspect=2.6, draw=black!70, line width=0.6pt, fill=orange!12,
+        align=center, inner sep=1pt, text width=3.9cm},
+    term/.style={draw=black!70, line width=0.6pt, rounded corners=9pt, fill=white,
+        align=center, inner sep=4pt, minimum height=0.8cm},
+    edge/.style={-{Stealth[length=2.2mm]}, line width=0.6pt, draw=black!80},
+    lbl/.style={font=\footnotesize, text=black!85},
+  ]
+  \node[term] (start) {plik obrazu po odczycie nagłówka};
+  \node[box, below=of start] (c) {$c=\mathrm{SHA256}(C_1(f))$\\{\footnotesize pierwszy fragment CDC (\texttt{ChunkPipeline})}};
+  \node[decision, below=of c] (q) {\texttt{Query} \texttt{CHUNK\#}$c$,\\\texttt{Limit = 1}: trafienie?};
+  \node[ai, right=12mm of q] (sim1) {analiza podobieństwa\\{\footnotesize $h$ liczone dopiero przy zapisie}};
+  \node[box, below=of q] (h) {$h=\mathrm{SHA256}(f)$\\{\footnotesize cały plik (\texttt{FullHashPipeline})}};
+  \node[decision, below=of h] (g) {\texttt{GetItem} \texttt{CHUNK\#}$c$ /\\\texttt{FULL\#}$h$: trafienie?};
+  \node[ai, right=12mm of g] (sim2) {analiza podobieństwa\\{\footnotesize $h$ już obliczone}};
+  \node[term, below=of g, fill=orange!12] (soft) {\texttt{soft\_dedup}: zapis tylko JSON};
+
+  \draw[edge] (start) -- (c);
+  \draw[edge] (c) -- (q);
+  \draw[edge] (q) -- node[lbl, above] {nie} (sim1);
+  \draw[edge] (q) -- node[lbl, left] {tak} (h);
+  \draw[edge] (h) -- (g);
+  \draw[edge] (g) -- node[lbl, above] {nie} (sim2);
+  \draw[edge] (g) -- node[lbl, left] {tak} (soft);
+  \node[lbl, left=3mm of q, align=right, text width=2.6cm] {odczyt ostatecznie spójny};
+\end{tikzpicture}

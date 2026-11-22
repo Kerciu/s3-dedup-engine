@@ -1,0 +1,45 @@
+% R6: warstwy grafu HNSW i zachłanne zejście od punktu wejścia do najbliższego sąsiada
+\begin{tikzpicture}[
+    every node/.style={font=\small},
+    pt/.style={circle, fill=black!55, inner sep=0pt, minimum size=4pt},
+    hit/.style={circle, fill=blue!70!black, inner sep=0pt, minimum size=6pt},
+    query/.style={circle, draw=orange!80!black, line width=1pt, fill=white, inner sep=0pt, minimum size=6pt},
+    link/.style={black!35, line width=0.5pt},
+    path/.style={-{Stealth[length=2mm]}, line width=0.9pt, draw=blue!70!black},
+    down/.style={-{Stealth[length=2mm]}, line width=0.6pt, draw=blue!70!black, dashed},
+  ]
+  % trzy równoległe warstwy w rzucie ukośnym
+  \foreach \y/\name in {0/warstwa 0, 2.2/warstwa 1, 4.4/warstwa 2} {
+    \draw[black!50, line width=0.5pt, fill=black!3] (0,\y) -- (8.4,\y) -- (9.6,\y+1.4) -- (1.2,\y+1.4) -- cycle;
+    \node[anchor=west, font=\footnotesize] at (9.7,\y+0.7) {\name};
+  }
+  % warstwa 2
+  \node[pt] (a2) at (2.0,5.0) {}; \node[pt] (b2) at (5.2,5.4) {}; \node[pt] (c2) at (7.6,5.0) {};
+  \draw[link] (a2) -- (b2) -- (c2);
+  % warstwa 1
+  \node[pt] (a1) at (2.0,2.8) {}; \node[pt] (b1) at (3.5,3.2) {}; \node[pt] (c1) at (5.2,3.2) {};
+  \node[pt] (d1) at (6.3,2.6) {}; \node[pt] (e1) at (7.6,2.8) {}; \node[pt] (f1) at (4.3,2.5) {};
+  \node[pt] (g1) at (8.4,3.3) {};
+  \draw[link] (a1) -- (b1) -- (c1) -- (d1) -- (e1) -- (g1); \draw[link] (b1) -- (f1) -- (d1); \draw[link] (c1) -- (e1);
+  % warstwa 0
+  \foreach \n/\x/\y in {a/1.6/0.5, b/2.4/0.9, c/3.1/0.4, d/3.8/1.0, e/4.4/0.6, f/5.0/1.1,
+      g/5.6/0.5, h/6.2/0.9, i/6.8/0.4, j/7.4/1.0, k/8.0/0.6, l/2.9/1.2, m/6.5/1.2} {
+    \node[pt] (\n0) at (\x,\y) {};
+  }
+  \draw[link] (a0) -- (b0) -- (c0) -- (d0) -- (e0) -- (f0) -- (g0) -- (h0) -- (i0) -- (j0) -- (k0);
+  \draw[link] (b0) -- (l0) -- (d0); \draw[link] (h0) -- (m0) -- (j0); \draw[link] (e0) -- (g0);
+  \node[hit] (nn) at (h0) {};
+  \node[query] (q) at (6.75,0.65) {};
+  \node[font=\footnotesize, anchor=north] at (q.south) {$\mathbf{q}$};
+  \node[font=\footnotesize, anchor=south east, text=blue!70!black] at (nn.north west) {sąsiad};
+  % ścieżka wyszukiwania
+  \node[font=\footnotesize, anchor=south, text=blue!70!black] at (a2.north) {punkt wejścia};
+  \draw[path] (a2) -- (b2);
+  \draw[down] (b2) -- (c1);
+  \draw[path] (c1) -- (d1);
+  \draw[down] (d1) -- (h0);
+  % parametry
+  \node[draw=black!50, line width=0.5pt, rounded corners=2pt, anchor=north, align=center,
+      font=\footnotesize, inner sep=4pt] at (4.8,-0.35)
+      {parametry domyślne \texttt{pgvector}: $m=16$, $\mathit{ef\_construction}=64$, $\mathit{ef\_search}=40$};
+\end{tikzpicture}

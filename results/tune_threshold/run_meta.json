@@ -1,0 +1,38 @@
+{
+  "date": "2026-11-22T22:11:52+01:00",
+  "commit": "b1fe036edadcdf2d492810db467bfd4e8d057a53",
+  "params": {
+    "thresholds": [
+      0.1,
+      0.25,
+      0.4,
+      0.6
+    ],
+    "max_pairs_legacy": 200,
+    "seed": 7,
+    "grid": [
+      0.0,
+      1.5,
+      0.01
+    ]
+  },
+  "python": "3.12.6",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "cpu": "AMD Ryzen 5 4600H with Radeon Graphics",
+  "logical_cpus": 12,
+  "ram_bytes": 17042837504,
+  "torch": "2.14.1+cpu",
+  "torch_threads": 6,
+  "libraries": {
+    "numpy": "2.5.3",
+    "scipy": "1.18.1",
+    "pandas": "3.1.1",
+    "matplotlib": "3.11.2",
+    "pillow": "12.3.0"
+  },
+  "sscd_weights": {
+    "repo": "m3/sscd-copy-detection",
+    "file": "sscd_disc_mixup.torchscript.pt",
+    "sha256": "9f26bd4c848cc19b73d2ae92eea6e04886f61a7b764ceb7a13aeee62e6a6db56"
+  }
+}

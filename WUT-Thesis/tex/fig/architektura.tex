@@ -1,0 +1,40 @@
+% R1: architektura systemu (zastępuje HybridArchitectureDiagram.drawio.png)
+\begin{tikzpicture}[
+    every node/.style={font=\small},
+    box/.style={draw=black!70, line width=0.6pt, rounded corners=2pt, align=center,
+        fill=white, inner sep=5pt, minimum height=1.1cm, text width=3.5cm},
+    ai/.style={box, fill=blue!8},
+    aws/.style={box, fill=orange!12, text width=4.4cm},
+    zone/.style={draw=black!45, line width=0.6pt, dashed, rounded corners=4pt, inner sep=8pt},
+    edge/.style={-{Stealth[length=2.2mm]}, line width=0.6pt, draw=black!80},
+    reply/.style={edge, dashed},
+    lbl/.style={font=\footnotesize, text=black!85},
+  ]
+  \node[box] (user) at (0,0) {Użytkownik\\{\footnotesize pliki JPEG i PNG}};
+  \node[box] (gw) at (0,-2.4) {Brama CLI w Go\\{\footnotesize\texttt{-{}-image}, \texttt{-{}-dir}, \texttt{-{}-list}}};
+  \node[ai] (ai) at (0,-5.6) {AI Worker w Pythonie\\{\footnotesize\texttt{ProcessImageStream}}\\{\footnotesize SSCD, InfoGain}};
+  \node[ai] (pg) at (0,-8.4) {PostgreSQL z \texttt{pgvector}\\{\footnotesize\texttt{image\_embeddings}}};
+
+  \node[aws] (s3) at (9.75,-1.0) {Amazon S3\\{\scriptsize\texttt{payloads/<file\_name>}}\\{\scriptsize\texttt{metadata/<file\_name>.json}}};
+  \node[aws] (ddb) at (9.75,-4.6) {Amazon DynamoDB\\{\scriptsize\texttt{CHUNK\#<c>} / \texttt{FULL\#<h>}}\\{\scriptsize\texttt{FILE\#<file\_name>} / \texttt{META}}};
+
+  \draw[edge] (user) -- (gw);
+  \draw[edge] ([xshift=-7mm]gw.south) -- node[lbl, left, align=right] (lg)
+      {gRPC,\\strumień\\klienta} ([xshift=-7mm]ai.north);
+  \draw[reply] ([xshift=7mm]ai.north) -- node[lbl, right, align=left] (lr)
+      {status,\\jakość,\\odległość} ([xshift=7mm]gw.south);
+  \draw[edge] (ai) -- node[lbl, right] (lp) {psycopg, transakcja} (pg);
+  \coordinate (fork) at (2.75,-2.4);
+  \draw[line width=0.6pt, draw=black!80] (gw.east) -- (fork);
+  \draw[edge] (fork) |- node[lbl, above, pos=0.69, align=center]
+      {AWS SDK: \texttt{PutObject},\\\texttt{HeadObject}, \texttt{DeleteObject}} (s3.west);
+  \draw[edge] (fork) |- node[lbl, below, pos=0.69, align=center]
+      {AWS SDK: \texttt{Query}, \texttt{GetItem},\\\texttt{PutItem}, \texttt{DeleteItem}} (ddb.west);
+
+  \begin{scope}[on background layer]
+    \node[zone, fit=(user) (gw) (ai) (pg) (lg) (lr) (lp),
+        label={[font=\small\bfseries, anchor=south west]north west:Środowisko lokalne}] {};
+    \node[zone, fit=(s3) (ddb),
+        label={[font=\small\bfseries, anchor=south east]north east:AWS (w badaniach: LocalStack)}] {};
+  \end{scope}
+\end{tikzpicture}

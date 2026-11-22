@@ -496,6 +496,61 @@ def plot_ai_times(events: pd.DataFrame):
     return fig
 
 
+def plot_ai_host_times(frame: pd.DataFrame):
+    """W8 (host variant): InfoGain score and SSCD embedding time per image.
+
+    Left: box plots of both steps; right: time against the number of pixels of
+    the original image (log axes), one colour per step.
+    """
+    setup_style()
+    fig, (ax1, ax2) = plt.subplots(
+        1, 2, figsize=(TEXT_WIDTH_IN, 2.7), gridspec_kw={"width_ratios": [1, 1.6]}
+    )
+    cols = [
+        ("score_ms", "ocena jakości\n(score_ms)"),
+        ("embed_ms", "wektor SSCD\n(embed_ms)"),
+    ]
+    box = ax1.boxplot(
+        [frame[c].to_numpy() for c, _ in cols],
+        widths=0.5,
+        patch_artist=True,
+        flierprops={
+            "marker": ".",
+            "markersize": 3,
+            "markerfacecolor": INK_2,
+            "markeredgecolor": "none",
+        },
+        medianprops={"color": INK, "lw": 1.4},
+    )
+    for patch, colour in zip(box["boxes"], SERIES[:2]):
+        patch.set_facecolor(colour)
+        patch.set_alpha(0.35)
+        patch.set_edgecolor(colour)
+    ax1.set_xticks([1, 2], [name for _, name in cols])
+    ax1.set_yscale("log")
+    comma_axis(ax1.yaxis, log=True)
+    ax1.set_ylabel("czas na obraz [ms]")
+    for (col, name), colour in zip(cols, SERIES[:2]):
+        ax2.scatter(
+            frame["pixels"],
+            frame[col],
+            s=4,
+            color=colour,
+            lw=0,
+            alpha=0.7,
+            label=name.split("\n")[0],
+        )
+    ax2.set_xscale("log")
+    ax2.set_yscale("log")
+    comma_axis(ax2.xaxis, log=True)
+    comma_axis(ax2.yaxis, log=True)
+    ax2.set_xlabel("liczba pikseli oryginału")
+    ax2.set_ylabel("czas na obraz [ms]")
+    ax2.legend(loc="upper left", markerscale=3)
+    fig.tight_layout()
+    return fig
+
+
 def plot_throughput(runs: pd.DataFrame, grpc_threads: int = 4):
     """W9: images per second vs ``--workers`` (mean +- standard deviation)."""
     setup_style()
