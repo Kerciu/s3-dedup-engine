@@ -25,7 +25,7 @@ RUN uv sync --frozen --no-dev --no-install-project
 
 # Download the pinned SSCD weights at build time; load() checks their SHA-256.
 COPY const ./const
-COPY logger.py ./
+COPY logger.py imaging.py ./
 COPY embeddings ./embeddings
 RUN python -c "from embeddings.sscd import get_embedder; get_embedder().load()"
 

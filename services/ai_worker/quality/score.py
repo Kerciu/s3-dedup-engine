@@ -19,6 +19,7 @@ from const.quality import (
     QUALITY_SHARPNESS_REFERENCE,
     QUALITY_SHARPNESS_WEIGHT,
 )
+from imaging import check_size, flatten
 
 GrayImage = npt.NDArray[np.uint8]
 
@@ -68,9 +69,10 @@ class QualityScorer:
         """Returns the pre-downscale pixel count and a fixed-size grayscale canvas."""
         file_obj.seek(0)
         with Image.open(file_obj) as image:
+            check_size(image)
             width, height = image.size
             image.draft("L", (cls.ANALYSIS_CANVAS_PX, cls.ANALYSIS_CANVAS_PX))
-            gray_image = image.convert("L")
+            gray_image = flatten(image, "L")
 
         canvas = gray_image.resize(
             _canvas_size(gray_image.size), Image.Resampling.BILINEAR

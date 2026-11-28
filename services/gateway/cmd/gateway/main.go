@@ -356,6 +356,11 @@ func loadImageRecord(path string) (*domain.ImageRecord, error) {
 	if err != nil {
 		return nil, fmt.Errorf("decode image config: %w", err)
 	}
+	// The header is enough to refuse a decompression bomb before any stage
+	// reads the file or the AI worker decodes it.
+	if pixels := int64(cfg.Width) * int64(cfg.Height); pixels > constants.MaxImagePixels {
+		return nil, fmt.Errorf("image has %d pixels, limit is %d", pixels, constants.MaxImagePixels)
+	}
 
 	fileName := filepath.Base(path)
 	return &domain.ImageRecord{

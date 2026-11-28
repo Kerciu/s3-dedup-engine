@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"hash/crc32"
 	"image"
 	"image/png"
 	"io"
@@ -14,6 +16,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"s3-dedup-engine/services/gateway/internal/dedup"
@@ -310,4 +313,40 @@ type keptCopy struct{}
 func (keptCopy) Process(_ context.Context, img *domain.ImageRecord) (dedup.DedupDecision, error) {
 	img.ExistingS3Key = "payloads/original.png"
 	return dedup.DecisionSoftDedup, nil
+}
+
+// pngWithHeaderSize returns a valid 1x1 PNG whose IHDR claims width x height;
+// image.DecodeConfig reads only the header, so no large buffer is needed.
+func pngWithHeaderSize(t *testing.T, width, height uint32) []byte {
+	t.Helper()
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewGray(image.Rect(0, 0, 1, 1))); err != nil {
+		t.Fatal(err)
+	}
+	data := buf.Bytes()
+	// signature (8) | length (4) | "IHDR" (4) | width (4) | height (4) | ... | CRC
+	binary.BigEndian.PutUint32(data[16:20], width)
+	binary.BigEndian.PutUint32(data[20:24], height)
+	binary.BigEndian.PutUint32(data[29:33], crc32.ChecksumIEEE(data[12:29]))
+	return data
+}
+
+// K8: a header above the pixel limit fails before any stage runs.
+func TestLoadImageRecordRejectsOversizedHeader(t *testing.T) {
+	dir := t.TempDir()
+	big := filepath.Join(dir, "bomb.png")
+	if err := os.WriteFile(big, pngWithHeaderSize(t, 10000, 6000), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := loadImageRecord(big); err == nil || !strings.Contains(err.Error(), "limit") {
+		t.Fatalf("err = %v, want pixel-limit error", err)
+	}
+	ok := filepath.Join(dir, "ok.png")
+	if err := os.WriteFile(ok, pngWithHeaderSize(t, 5000, 5000), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	img, err := loadImageRecord(ok)
+	if err != nil || img.Width != 5000 || img.Height != 5000 {
+		t.Fatalf("25 Mpx header: img = %+v, err = %v", img, err)
+	}
 }

@@ -5,7 +5,9 @@ from __future__ import annotations
 import io
 from typing import Callable, Tuple
 
+import numpy as np
 import pytest
+from PIL import Image
 
 from const.quality import (
     QUALITY_ANALYSIS_CANVAS_PX,
@@ -138,3 +140,29 @@ def test_score_totals_match_the_weighted_sum(
         + QUALITY_CONTRAST_WEIGHT * score.contrast
     )
     assert score.total == pytest.approx(expected)
+
+
+def _png(image: Image.Image) -> io.BytesIO:
+    buffer = io.BytesIO()
+    image.save(buffer, format="PNG")
+    buffer.seek(0)
+    return buffer
+
+
+def test_transparent_background_scores_like_white(scorer: QualityScorer) -> None:
+    # K8: before, the transparent half was analysed as black
+    content = Image.effect_noise((640, 480), 50).convert("L")
+    rgba = Image.new("RGBA", (1280, 480), (0, 0, 0, 0))
+    rgba.paste(content.convert("RGBA"), (0, 0))
+    on_white = Image.new("RGB", (1280, 480), (255, 255, 255))
+    on_white.paste(content.convert("RGB"), (0, 0))
+    assert scorer.score(_png(rgba)) == scorer.score(_png(on_white))
+
+
+def test_16bit_png_contrast_is_not_saturated(scorer: QualityScorer) -> None:
+    ramp16 = np.linspace(0, 65535, 512 * 512).astype(np.uint16).reshape(512, 512)
+    ramp8 = (ramp16 >> 8).astype(np.uint8)
+    wide = scorer.score(_png(Image.fromarray(ramp16)))
+    narrow = scorer.score(_png(Image.fromarray(ramp8)))
+    assert wide.contrast == pytest.approx(narrow.contrast, abs=0.01)
+    assert wide.contrast > 0.8  # a plain convert("L") gave about 0.11

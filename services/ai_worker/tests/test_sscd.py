@@ -10,11 +10,14 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 import pytest
 import torch
+from PIL import Image
 
 from const.sscd import (
     EMBEDDING_DIMENSIONS,
     SSCD_INPUT_SHORTEST_SIDE,
     SSCD_MODEL_FILENAME,
+    SSCD_NORMALIZE_MEAN,
+    SSCD_NORMALIZE_STD,
     SSCD_REPO_ID,
     SSCD_REVISION,
     SSCD_THREADS_ENV,
@@ -213,3 +216,16 @@ def test_configure_threads_applies_the_override(
         assert current_threads() == 2
     finally:
         torch.set_num_threads(before)
+
+
+def test_preprocess_puts_transparent_pixels_on_white(
+    fake_embedder: FakeEmbedder,
+) -> None:
+    embedder, _ = fake_embedder
+    buffer = io.BytesIO()
+    Image.new("RGBA", (300, 300), (0, 0, 0, 0)).save(buffer, format="PNG")
+    batch = embedder._preprocess(buffer)
+    white = [(1.0 - m) / s for m, s in zip(SSCD_NORMALIZE_MEAN, SSCD_NORMALIZE_STD)]
+    for channel, expected in enumerate(white):
+        assert float(batch[0, channel].min()) == pytest.approx(expected, abs=1e-5)
+        assert float(batch[0, channel].max()) == pytest.approx(expected, abs=1e-5)

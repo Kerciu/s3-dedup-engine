@@ -130,6 +130,10 @@ The score decides which of two near-duplicates survives. It is a weighted sum of
 
 Sharpness must be measured on a fixed canvas: Laplacian variance is not scale-invariant and *rises* as an image shrinks, so a native-resolution measurement would reward thumbnails over their own originals.
 
+## Image Decoding Limits
+
+Both the scorer and the embedder decode through `services/ai_worker/imaging.py`. Transparent pixels are composited on white, and 16/32-bit samples are scaled to 8 bits. A plain `convert` would turn them black and clip them to 255. Every other mode, including all JPEGs, takes the plain conversion, so the descriptors are unchanged. Images over 50 Mpx are refused twice: by the gateway from the header (`MaxImagePixels`) and by the worker (`MAX_IMAGE_PIXELS`). Undecodable, truncated or oversized streams return `INVALID_ARGUMENT` instead of `UNKNOWN`, and so does a stream shorter than its declared `total_size`.
+
 ## Regenerate Protobuf Stubs
 
 ```bash

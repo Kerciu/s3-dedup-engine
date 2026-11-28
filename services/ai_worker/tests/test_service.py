@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
+import io
 import json
+import struct
+import warnings
+import zlib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Iterator, List, Tuple, cast
 
 import grpc
 import pytest
+from PIL import Image
 
 from const.grpc import AI_EVENTS_PATH_ENV
 from const.pg import STATUS_DUPLICATE_REJECTED
@@ -180,3 +185,73 @@ def test_stream_over_a_real_grpc_channel(
     assert cast(grpc.Call, failed.value).code() == grpc.StatusCode.INVALID_ARGUMENT
     received: List[str] = [key for key, _, _ in fake_repository.resolved]
     assert received == ["a.jpg"]
+
+
+def png_with_header_size(width: int, height: int) -> bytes:
+    """A 1x1 PNG whose IHDR claims width x height."""
+    buffer = io.BytesIO()
+    Image.new("L", (1, 1)).save(buffer, format="PNG")
+    data = bytearray(buffer.getvalue())
+    data[16:24] = struct.pack(">II", width, height)
+    data[29:33] = struct.pack(">I", zlib.crc32(bytes(data[12:29])))
+    return bytes(data)
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [
+        b"definitely not an image" * 10,  # unidentified
+        png_with_header_size(8000, 7000),  # over the limit: InvalidImage
+        png_with_header_size(20000, 20000),  # Pillow's DecompressionBombError
+    ],
+    ids=["garbage", "over-limit", "bomb"],
+)
+def test_undecodable_image_aborts_invalid_argument(
+    fake_repository: FakeRepository,
+    fake_embedder: FakeEmbedder,
+    scorer: QualityScorer,
+    payload: bytes,
+) -> None:
+    embedder, _ = fake_embedder
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", Image.DecompressionBombWarning)
+        with pytest.raises(Aborted) as aborted:
+            call(service(fake_repository, embedder, scorer), chunks("a.png", payload))
+    assert aborted.value.code == grpc.StatusCode.INVALID_ARGUMENT
+    assert fake_repository.resolved == []
+
+
+def test_truncated_jpeg_aborts_invalid_argument(
+    fake_repository: FakeRepository,
+    fake_embedder: FakeEmbedder,
+    scorer: QualityScorer,
+    jpeg: NamedJpeg,
+) -> None:
+    embedder, _ = fake_embedder
+    payload = jpeg("hd").getvalue()
+    cut = payload[: len(payload) // 2]
+    with pytest.raises(Aborted) as aborted:
+        call(service(fake_repository, embedder, scorer), chunks("a.jpg", cut))
+    assert aborted.value.code == grpc.StatusCode.INVALID_ARGUMENT
+
+
+def test_stream_shorter_than_declared_aborts_invalid_argument(
+    fake_repository: FakeRepository,
+    fake_embedder: FakeEmbedder,
+    scorer: QualityScorer,
+    jpeg: NamedJpeg,
+) -> None:
+    embedder, _ = fake_embedder
+    payload = jpeg("sd").getvalue()
+    stream = [
+        dedup_pb2.ImageChunk(
+            image_key="a.jpg",
+            total_size=len(payload) + 100,
+            threshold=THRESHOLD,
+            data=payload,
+        )
+    ]
+    with pytest.raises(Aborted) as aborted:
+        call(service(fake_repository, embedder, scorer), iter(stream))
+    assert aborted.value.code == grpc.StatusCode.INVALID_ARGUMENT
+    assert "declared" in aborted.value.details

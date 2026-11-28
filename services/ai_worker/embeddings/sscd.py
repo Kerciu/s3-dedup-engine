@@ -25,6 +25,7 @@ from const.sscd import (
     SSCD_THREADS_ENV,
     SSCD_WEIGHTS_SHA256,
 )
+from imaging import check_size, flatten
 from logger import get_logger
 
 log = get_logger()
@@ -91,7 +92,8 @@ class SscdEmbedder:
         """Builds a normalized NCHW batch resized to the SSCD shortest side."""
         file_obj.seek(0)
         with Image.open(file_obj) as image:
-            rgb = image.convert("RGB")
+            check_size(image)
+            rgb = flatten(image, "RGB")
 
         resized = rgb.resize(self._target_size(rgb.size), Image.Resampling.BILINEAR)
         pixels = np.asarray(resized, dtype=np.float32) / 255.0

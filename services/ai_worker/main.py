@@ -13,6 +13,7 @@ from types import FrameType, TracebackType
 from typing import IO, ClassVar, Iterator, Optional, Sequence, Tuple, Type
 
 import grpc
+from PIL import Image
 
 from const.grpc import (
     GRPC_MAX_MESSAGE_BYTES,
@@ -29,6 +30,7 @@ from embeddings.sscd import (
     get_embedder,
 )
 from events import append_event
+from imaging import InvalidImage
 from logger import get_logger, setup_logging
 from pb import dedup_pb2, dedup_pb2_grpc
 from quality.score import QualityScorer, get_scorer
@@ -36,6 +38,13 @@ from quality.score import QualityScorer, get_scorer
 log = get_logger()
 
 ServerOptions = Sequence[Tuple[str, int]]
+# Errors that mean the streamed bytes are not an acceptable image. OSError
+# covers UnidentifiedImageError and truncated files.
+DECODE_ERRORS: Tuple[Type[BaseException], ...] = (
+    OSError,
+    InvalidImage,
+    Image.DecompressionBombError,
+)
 
 
 class SpooledImage:
@@ -111,12 +120,21 @@ class ImageDedupService(dedup_pb2_grpc.ImageDedupServiceServicer):
                 image.declared_size,
                 image.spilled_to_disk,
             )
-            score_started = time.perf_counter()
-            quality = self.scorer.score(image.reader())
-            score_ms = (time.perf_counter() - score_started) * 1000
-            embed_started = time.perf_counter()
-            embedding = self.embedder.embed(image.reader())
-            embed_ms = (time.perf_counter() - embed_started) * 1000
+            try:
+                score_started = time.perf_counter()
+                quality = self.scorer.score(image.reader())
+                score_ms = (time.perf_counter() - score_started) * 1000
+                embed_started = time.perf_counter()
+                embedding = self.embedder.embed(image.reader())
+                embed_ms = (time.perf_counter() - embed_started) * 1000
+            except DECODE_ERRORS as exc:
+                # The client's bytes are at fault (not an image, truncated, too
+                # large): INVALID_ARGUMENT instead of the default UNKNOWN.
+                log.warning("cannot decode %s: %s", image.image_key, exc)
+                context.abort(
+                    grpc.StatusCode.INVALID_ARGUMENT,
+                    f"cannot decode image {image.image_key}: {exc}",
+                )
 
         log.info(
             "quality key=%s total=%.4f resolution=%.4f sharpness=%.4f contrast=%.4f",
@@ -168,6 +186,12 @@ class ImageDedupService(dedup_pb2_grpc.ImageDedupServiceServicer):
         if image.received_bytes == 0:
             context.abort(
                 grpc.StatusCode.INVALID_ARGUMENT, "image stream contained no data"
+            )
+        if image.declared_size and image.received_bytes != image.declared_size:
+            context.abort(
+                grpc.StatusCode.INVALID_ARGUMENT,
+                f"stream carried {image.received_bytes} of "
+                f"{image.declared_size} declared bytes",
             )
 
 
