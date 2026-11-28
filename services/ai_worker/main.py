@@ -22,7 +22,12 @@ from const.grpc import (
     SPOOL_MAX_BYTES,
 )
 from db import EmbeddingRepository
-from embeddings.sscd import SscdEmbedder, get_embedder
+from embeddings.sscd import (
+    SscdEmbedder,
+    configure_threads,
+    current_threads,
+    get_embedder,
+)
 from events import append_event
 from logger import get_logger, setup_logging
 from pb import dedup_pb2, dedup_pb2_grpc
@@ -144,6 +149,7 @@ class ImageDedupService(dedup_pb2_grpc.ImageDedupServiceServicer):
                 "score_ms": round(score_ms, 3),
                 "embed_ms": round(embed_ms, 3),
                 "resolve_ms": round(resolve_ms, 3),
+                "torch_threads": current_threads(),
             }
         )
         return dedup_pb2.ProcessImageResponse(
@@ -257,6 +263,12 @@ def install_shutdown_signals(event: threading.Event) -> None:
 def main() -> None:
     """Runs the worker until a signal requests a graceful shutdown."""
     setup_logging()
+    threads = configure_threads(GRPC_MAX_WORKERS)
+    log.info(
+        "torch intra-op threads=%d for %d concurrent requests",
+        threads,
+        GRPC_MAX_WORKERS,
+    )
     shutdown = threading.Event()
     install_shutdown_signals(shutdown)
 

@@ -378,10 +378,25 @@ def run_meta(paths: Paths, params: dict[str, Any]) -> dict[str, Any]:
             "python",
             "-c",
             "import hashlib,torch;from huggingface_hub import hf_hub_download as d;"
-            "p=d('m3/sscd-copy-detection','sscd_disc_mixup.torchscript.pt');"
+            "from const.sscd import SSCD_REPO_ID as r,SSCD_MODEL_FILENAME as f,"
+            "SSCD_REVISION as v;p=d(r,f,revision=v);"
             "print(torch.__version__, hashlib.sha256(open(p,'rb').read()).hexdigest())",
         ],
         timeout=120,
+    )
+    pgvector = _cmd(
+        [
+            "docker",
+            "exec",
+            "s3-dedup-postgres",
+            "psql",
+            "-U",
+            "dedup",
+            "-d",
+            "dedup",
+            "-tAc",
+            "SELECT extversion FROM pg_extension WHERE extname = 'vector'",
+        ]
     )
     return {
         "date": dt.datetime.now().astimezone().isoformat(timespec="seconds"),
@@ -398,6 +413,7 @@ def run_meta(paths: Paths, params: dict[str, Any]) -> dict[str, Any]:
             ["numpy", "pandas", "matplotlib", "boto3", "psycopg", "PyYAML"]
         ),
         "ai_worker_torch_and_weights_sha256": weights,
+        "pgvector_extversion": pgvector,
         "docker_info": _cmd(
             [
                 "docker",
@@ -536,6 +552,10 @@ def execute_run(
     }
     ek.dump_json(out_dir / "summary.json", summary)
     meta["finished"] = dt.datetime.now().astimezone().isoformat(timespec="seconds")
+    # intra-op threads the worker actually used (K11), one value per request
+    meta["ai_worker_torch_threads"] = sorted(
+        {int(r["torch_threads"]) for r in ai_rows if "torch_threads" in r}
+    )
     ek.dump_json(out_dir / "run_meta.json", meta)
     return summary
 
