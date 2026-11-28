@@ -402,14 +402,15 @@ func uploadImage(ctx context.Context, clients *storage.Clients, img *domain.Imag
 		return fmt.Errorf("upload payload: %w", err)
 	}
 
-	if err := clients.Dynamo.PutFileByName(ctx, img.FileName, storage.FileMeta{
+	prior, overwritten, err := clients.Dynamo.PutFileByName(ctx, img.FileName, storage.FileMeta{
 		S3Key:     s3Key,
 		Width:     img.Width,
 		Height:    img.Height,
 		SizeBytes: img.SizeBytes,
 		ChunkHash: img.ChunkHash,
 		FullHash:  img.FullHash,
-	}); err != nil {
+	})
+	if err != nil {
 		return fmt.Errorf("index file name: %w", err)
 	}
 	slog.Debug("indexed file name in dynamodb", "file", img.FileName, "s3_key", s3Key)
@@ -423,7 +424,30 @@ func uploadImage(ctx context.Context, clients *storage.Clients, img *domain.Imag
 			"full_hash", img.FullHash,
 		)
 	}
+
+	// The upload replaced the object under this name. If its content differs,
+	// the old CHUNK#/FULL# record still points at this key and would mark a
+	// later copy of the old content as a duplicate of the new one.
+	if overwritten && staleContentIndex(prior, img) {
+		if err := clients.Dynamo.DeleteChunkFull(ctx, prior.ChunkHash, prior.FullHash); err != nil {
+			return fmt.Errorf("delete overwritten chunk index: %w", err)
+		}
+		slog.Info("removed content index of overwritten object",
+			"file", img.FileName,
+			"chunk_hash", prior.ChunkHash,
+			"full_hash", prior.FullHash,
+		)
+	}
 	return nil
+}
+
+// staleContentIndex reports whether the overwritten FILE# record names a
+// CHUNK#/FULL# entry other than the one just written for img.
+func staleContentIndex(prior storage.FileMeta, img *domain.ImageRecord) bool {
+	if prior.ChunkHash == "" || prior.FullHash == "" {
+		return false
+	}
+	return prior.ChunkHash != img.ChunkHash || prior.FullHash != img.FullHash
 }
 
 func readChunkForIndex(r io.ReadSeeker) ([]byte, error) {

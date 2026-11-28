@@ -26,7 +26,8 @@ type FileMeta struct {
 // retired, and the chunk/full-hash index probed by the dedup chain.
 type DynamoClient interface {
 	GetFileByName(ctx context.Context, fileName string) (FileMeta, bool, error)
-	PutFileByName(ctx context.Context, fileName string, meta FileMeta) error
+	// PutFileByName stores the record and returns the one it overwrote, if any.
+	PutFileByName(ctx context.Context, fileName string, meta FileMeta) (FileMeta, bool, error)
 	DeleteFileByName(ctx context.Context, fileName string) error
 	QueryChunkCandidates(ctx context.Context, chunkHash string) (bool, error)
 	GetByChunkAndFull(ctx context.Context, chunkHash, fullHash string) (string, bool, error)
@@ -61,8 +62,10 @@ func (d *DynamoStore) GetFileByName(ctx context.Context, fileName string) (FileM
 	return fileMetaFromItem(out.Item), true, nil
 }
 
-func (d *DynamoStore) PutFileByName(ctx context.Context, fileName string, meta FileMeta) error {
-	_, err := d.client.PutItem(ctx, &dynamodb.PutItemInput{
+// PutFileByName returns the previous item through ReturnValues ALL_OLD, which
+// costs no read capacity beyond the write itself.
+func (d *DynamoStore) PutFileByName(ctx context.Context, fileName string, meta FileMeta) (FileMeta, bool, error) {
+	out, err := d.client.PutItem(ctx, &dynamodb.PutItemInput{
 		TableName: aws.String(d.table),
 		Item: map[string]types.AttributeValue{
 			constants.DynamoPKAttr:        &types.AttributeValueMemberS{Value: constants.PrefixFile + fileName},
@@ -74,11 +77,15 @@ func (d *DynamoStore) PutFileByName(ctx context.Context, fileName string, meta F
 			constants.DynamoChunkHashAttr: &types.AttributeValueMemberS{Value: meta.ChunkHash},
 			constants.DynamoFullHashAttr:  &types.AttributeValueMemberS{Value: meta.FullHash},
 		},
+		ReturnValues: types.ReturnValueAllOld,
 	})
 	if err != nil {
-		return fmt.Errorf("dynamodb put file by name: %w", err)
+		return FileMeta{}, false, fmt.Errorf("dynamodb put file by name: %w", err)
 	}
-	return nil
+	if len(out.Attributes) == 0 {
+		return FileMeta{}, false, nil
+	}
+	return fileMetaFromItem(out.Attributes), true, nil
 }
 
 func (d *DynamoStore) DeleteFileByName(ctx context.Context, fileName string) error {

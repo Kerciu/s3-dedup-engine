@@ -56,14 +56,15 @@ func (d *Dynamo) GetFileByName(_ context.Context, fileName string) (storage.File
 	return meta, ok, nil
 }
 
-func (d *Dynamo) PutFileByName(_ context.Context, fileName string, meta storage.FileMeta) error {
+func (d *Dynamo) PutFileByName(_ context.Context, fileName string, meta storage.FileMeta) (storage.FileMeta, bool, error) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	if err := d.call("PutFileByName"); err != nil {
-		return err
+		return storage.FileMeta{}, false, err
 	}
+	prior, existed := d.files[fileName]
 	d.files[fileName] = meta
-	return nil
+	return prior, existed, nil
 }
 
 func (d *Dynamo) DeleteFileByName(_ context.Context, fileName string) error {
