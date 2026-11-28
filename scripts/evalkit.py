@@ -7,7 +7,9 @@ unit-tested without the gateway, Docker or the SSCD model:
 * labelling of gateway events through equivalence groups (E3, E4),
 * aggregation of per-batch gateway snapshots (E5),
 * reading only the new lines of the AI worker event log (E8),
-* system-level and pair-level rates with Wilson intervals (E9, T3).
+* system-level and pair-level rates with Wilson intervals (E9, T3),
+* nearest-neighbour error rates, group-bootstrap intervals and threshold
+  cross-validation over groups (X1, X2).
 
 Nothing here talks to S3, DynamoDB, PostgreSQL or gRPC; the runner lives in
 ``evalrun.py`` and the figures in ``evalplots.py``.
@@ -916,6 +918,332 @@ def sweep(
             }
         )
     return rows
+
+
+# ---------------------------------------------------------------------------
+# X1 - errors at the level of the nearest neighbour (what the gateway decides on)
+# ---------------------------------------------------------------------------
+# The gateway compares a new image only with its nearest stored vector. A pair
+# rate (FPR over all pairs of different groups) therefore understates the risk:
+# what matters is whether *any* image of another group lies within t.
+BOOTSTRAP_REPS = 2000
+BOOTSTRAP_SEED = 7
+
+
+@dataclass(frozen=True)
+class NearestByGroup:
+    """Per-item nearest distances split by group relation (rows of ``dist``)."""
+
+    groups: tuple[str, ...]
+    d_other: tuple[float, ...]  # nearest item of another group
+    d_own: tuple[float, ...]  # nearest other item of the same group (inf if alone)
+
+    @property
+    def d_nn(self) -> tuple[float, ...]:
+        return tuple(min(a, b) for a, b in zip(self.d_other, self.d_own))
+
+    @property
+    def nn_same(self) -> tuple[bool, ...]:
+        """Whether the overall nearest neighbour is from the own group (ties: no)."""
+        return tuple(own < other for own, other in zip(self.d_own, self.d_other))
+
+
+def nearest_by_group(dist: Any, groups: Sequence[str]) -> NearestByGroup:
+    """Nearest distance to another group and within the own group, per item.
+
+    ``dist`` is a square distance matrix (array-like); its diagonal is ignored.
+    """
+    import numpy as np
+
+    d = np.asarray(dist, dtype=float)
+    g = np.asarray([str(x) for x in groups])
+    if d.ndim != 2 or d.shape[0] != d.shape[1] or d.shape[0] != len(g):
+        raise ValueError("dist must be a square matrix matching groups")
+    same = g[:, None] == g[None, :]
+    own = same & ~np.eye(len(g), dtype=bool)
+    d_other = np.where(same, np.inf, d).min(axis=1)
+    d_own = np.where(own, d, np.inf).min(axis=1)
+    return NearestByGroup(
+        tuple(g.tolist()),
+        tuple(float(x) for x in d_other),
+        tuple(float(x) for x in d_own),
+    )
+
+
+def nn_indicators(nb: NearestByGroup, t: float) -> dict[str, list[int]]:
+    """0/1 indicators per item for the rule ``d <= t`` on the nearest neighbour.
+
+    * ``new_false`` - the item is the first of its group and every other group
+      is stored: the nearest stored item is of another group and within t, so
+      the gateway rejects or replaces a new image (all items count);
+    * ``cat_correct`` / ``cat_wrong`` - every other item is stored: the nearest
+      one is of the own group / of another group and within t (only items that
+      have another item in their group count; ``-1`` marks the rest).
+    """
+    new_false, correct, wrong = [], [], []
+    for other, own, same, nn in zip(nb.d_other, nb.d_own, nb.nn_same, nb.d_nn):
+        new_false.append(int(other <= t))
+        if own == math.inf:
+            correct.append(-1)
+            wrong.append(-1)
+            continue
+        correct.append(int(same and nn <= t))
+        wrong.append(int((not same) and nn <= t))
+    return {"new_false": new_false, "cat_correct": correct, "cat_wrong": wrong}
+
+
+def _multinomial_weights(n_groups: int, reps: int, seed: int) -> Any:
+    """Group multiplicities of ``reps`` bootstrap draws of ``n_groups`` groups."""
+    import numpy as np
+
+    rng = np.random.default_rng(seed)
+    return rng.multinomial(n_groups, [1.0 / n_groups] * n_groups, size=reps)
+
+
+def group_bootstrap_rate(
+    indicators: Sequence[int],
+    groups: Sequence[str],
+    reps: int = BOOTSTRAP_REPS,
+    seed: int = BOOTSTRAP_SEED,
+) -> dict[str, float]:
+    """Proportion of ones with a 95% percentile interval from resampling groups.
+
+    Items marked ``-1`` are left out. Each replicate draws the groups with
+    replacement and weights every item by its group's multiplicity, so the
+    interval reflects how much the rate varies between objects, not between
+    the strongly dependent images of one object.
+    """
+    import numpy as np
+
+    keys = sorted(set(groups))
+    pos = {g: i for i, g in enumerate(keys)}
+    hits = np.zeros(len(keys))
+    counts = np.zeros(len(keys))
+    for value, group in zip(indicators, groups):
+        if value < 0:
+            continue
+        hits[pos[group]] += value
+        counts[pos[group]] += 1
+    n = int(counts.sum())
+    k = int(hits.sum())
+    out = {"k": k, "n": n, "value": k / n if n else math.nan}
+    weights = _multinomial_weights(len(keys), reps, seed)
+    den = weights @ counts
+    with np.errstate(invalid="ignore", divide="ignore"):
+        boot = (weights @ hits) / den
+    boot = boot[den > 0]
+    out["ci_low"] = float(np.percentile(boot, 2.5)) if boot.size else math.nan
+    out["ci_high"] = float(np.percentile(boot, 97.5)) if boot.size else math.nan
+    return out
+
+
+def nn_rates(
+    nb: NearestByGroup,
+    thresholds: Sequence[float],
+    reps: int = BOOTSTRAP_REPS,
+    seed: int = BOOTSTRAP_SEED,
+) -> list[dict[str, Any]]:
+    """Nearest-neighbour rates with group-bootstrap intervals at each threshold."""
+    rows = []
+    for t in thresholds:
+        ind = nn_indicators(nb, t)
+        row: dict[str, Any] = {"threshold": t}
+        for name, values in ind.items():
+            row[name] = group_bootstrap_rate(values, nb.groups, reps, seed)
+        rows.append(row)
+    return rows
+
+
+# ---------------------------------------------------------------------------
+# X2 - pair rates with group-bootstrap bands; cross-validation over groups
+# ---------------------------------------------------------------------------
+def pair_group_bootstrap(
+    pairs: Sequence[tuple[str, str, int, float]],
+    thresholds: Sequence[float],
+    reps: int = BOOTSTRAP_REPS,
+    seed: int = BOOTSTRAP_SEED,
+) -> list[dict[str, float]]:
+    """TPR(t), FPR(t) of ``d <= t`` with 95% group-bootstrap intervals.
+
+    ``pairs`` holds ``(group_left, group_right, label, distance)``; positives
+    lie within one group, negatives across two. A replicate weights a positive
+    pair by its group's multiplicity m_g and a negative pair by m_a * m_b,
+    which is the pair set of the resampled catalog.
+    """
+    import numpy as np
+
+    keys = sorted({p[0] for p in pairs} | {p[1] for p in pairs})
+    pos = {g: i for i, g in enumerate(keys)}
+    G, T = len(keys), len(thresholds)
+    th = np.asarray(thresholds, dtype=float)
+    p_hit = np.zeros((G, T))
+    p_tot = np.zeros(G)
+    n_hit = np.zeros((T, G, G))
+    n_tot = np.zeros((G, G))
+    for gl, gr, label, d in pairs:
+        a, b = pos[gl], pos[gr]
+        below = (d <= th).astype(float)
+        if label:
+            if a != b:
+                raise ValueError(f"positive pair across groups {gl} and {gr}")
+            p_hit[a] += below
+            p_tot[a] += 1
+        else:
+            if a == b:
+                raise ValueError(f"negative pair within group {gl}")
+            n_hit[:, a, b] += below
+            n_hit[:, b, a] += below
+            n_tot[a, b] += 1
+            n_tot[b, a] += 1
+    w = _multinomial_weights(G, reps, seed).astype(float)
+    # replicates without any positive (or negative) pair have no rate: skip them
+    p_den = w @ p_tot
+    n_den = np.einsum("bi,ij,bj->b", w, n_tot, w)
+    p_ok, n_ok = p_den > 0, n_den > 0
+    tpr_boot = (w[p_ok] @ p_hit) / p_den[p_ok][:, None]
+
+    def pct(values: Any, q: float) -> float:
+        return float(np.percentile(values, q)) if len(values) else math.nan
+
+    rows = []
+    for j, t in enumerate(thresholds):
+        fpr_boot = np.einsum("bi,ij,bj->b", w[n_ok], n_hit[j], w[n_ok]) / n_den[n_ok]
+        tp, fp = float(p_hit[:, j].sum()), float(n_hit[j].sum() / 2)
+        rows.append(
+            {
+                "threshold": t,
+                "tpr": tp / p_tot.sum(),
+                "tpr_boot_low": pct(tpr_boot[:, j], 2.5),
+                "tpr_boot_high": pct(tpr_boot[:, j], 97.5),
+                "fpr": fp / (n_tot.sum() / 2),
+                "fpr_boot_low": pct(fpr_boot, 2.5),
+                "fpr_boot_high": pct(fpr_boot, 97.5),
+            }
+        )
+    return rows
+
+
+def group_kfold(groups: Sequence[str], k: int = 5) -> dict[str, int]:
+    """Assigns whole groups to k folds of similar size (GroupKFold's rule).
+
+    Groups go, largest first (ties by name), to the fold with the fewest items
+    so far (ties to the lower index). Deterministic, no random seed.
+    """
+    sizes = Counter(str(g) for g in groups)
+    if len(sizes) < k:
+        raise ValueError(f"need at least {k} groups, got {len(sizes)}")
+    load = [0] * k
+    fold: dict[str, int] = {}
+    for group, size in sorted(sizes.items(), key=lambda kv: (-kv[1], kv[0])):
+        target = min(range(k), key=lambda i: (load[i], i))
+        fold[group] = target
+        load[target] += size
+    return fold
+
+
+def cv_pair_rule(
+    pairs: Sequence[tuple[str, str, int, float]],
+    fold_of: Mapping[str, int],
+    grid: Sequence[float],
+    max_fpr: float,
+) -> dict[str, Any]:
+    """Cross-validates "largest grid t with pair FPR <= max_fpr" over groups.
+
+    Train pairs have both groups outside the test fold, test pairs both inside;
+    pairs that straddle the two are used by neither.
+    """
+    folds = sorted(set(fold_of.values()))
+    per_fold = []
+    sums = {"tp": 0, "pos": 0, "fp": 0, "neg": 0}
+    for f in folds:
+
+        def part(train: bool) -> tuple[list[float], list[float]]:
+            pos_d, neg_d = [], []
+            for gl, gr, label, d in pairs:
+                inside = (fold_of[gl] == f, fold_of[gr] == f)
+                if (not train and all(inside)) or (train and not any(inside)):
+                    (pos_d if label else neg_d).append(d)
+            return pos_d, neg_d
+
+        train_pos, train_neg = part(True)
+        test_pos, test_neg = part(False)
+        t = max_threshold_for_fpr(train_neg, max_fpr, grid)
+        at = tpr_fpr_at(test_pos, test_neg, t)
+        per_fold.append(
+            {
+                "fold": f,
+                "threshold": t,
+                "train_fpr": tpr_fpr_at(train_pos, train_neg, t)["fpr"]["value"],
+                "test_tpr": at["tpr"],
+                "test_fpr": at["fpr"],
+            }
+        )
+        sums["tp"] += at["tpr"]["k"]
+        sums["pos"] += at["tpr"]["n"]
+        sums["fp"] += at["fpr"]["k"]
+        sums["neg"] += at["fpr"]["n"]
+    thresholds = [r["threshold"] for r in per_fold]
+    return {
+        "max_fpr": max_fpr,
+        "folds": per_fold,
+        "threshold_min": min(thresholds),
+        "threshold_max": max(thresholds),
+        "pooled_test_tpr": rate(sums["tp"], sums["pos"]),
+        "pooled_test_fpr": rate(sums["fp"], sums["neg"]),
+    }
+
+
+def cv_nn_rule(
+    nb: NearestByGroup,
+    fold_of: Mapping[str, int],
+    grid: Sequence[float],
+    max_rate: float,
+) -> dict[str, Any]:
+    """Cross-validates "largest grid t whose new-product false-match rate is at
+    most ``max_rate``": t is chosen on the items of k-1 folds and evaluated on
+    the items of the held-out fold. Distances to other groups are taken over
+    the whole catalog, i.e. for an image arriving at a catalog of full size.
+    """
+    folds = sorted(set(fold_of.values()))
+    per_fold = []
+    sums = {"new": 0, "new_n": 0, "ok": 0, "wrong": 0, "cat_n": 0}
+    for f in folds:
+        train = [i for i, g in enumerate(nb.groups) if fold_of[g] != f]
+        test = [i for i, g in enumerate(nb.groups) if fold_of[g] == f]
+        t = math.nan
+        for cand in grid:
+            hits = sum(1 for i in train if nb.d_other[i] <= cand)
+            if hits / len(train) <= max_rate:
+                t = cand
+        ind = nn_indicators(nb, t)
+        new = [ind["new_false"][i] for i in test]
+        cat = [i for i in test if ind["cat_correct"][i] >= 0]
+        ok = sum(ind["cat_correct"][i] for i in cat)
+        wrong = sum(ind["cat_wrong"][i] for i in cat)
+        per_fold.append(
+            {
+                "fold": f,
+                "threshold": t,
+                "test_new_false": rate(sum(new), len(new)),
+                "test_cat_correct": rate(ok, len(cat)),
+                "test_cat_wrong": rate(wrong, len(cat)),
+            }
+        )
+        sums["new"] += sum(new)
+        sums["new_n"] += len(new)
+        sums["ok"] += ok
+        sums["wrong"] += wrong
+        sums["cat_n"] += len(cat)
+    thresholds = [r["threshold"] for r in per_fold]
+    return {
+        "max_rate": max_rate,
+        "folds": per_fold,
+        "threshold_min": min(thresholds),
+        "threshold_max": max(thresholds),
+        "pooled_test_new_false": rate(sums["new"], sums["new_n"]),
+        "pooled_test_cat_correct": rate(sums["ok"], sums["cat_n"]),
+        "pooled_test_cat_wrong": rate(sums["wrong"], sums["cat_n"]),
+    }
 
 
 def describe(values: Sequence[float]) -> dict[str, float]:

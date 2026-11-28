@@ -393,3 +393,130 @@ def test_finops_inputs_from_rows():
 def test_describe_percentiles():
     stats = ek.describe([1, 2, 3, 4, 5])
     assert stats["median"] == 3 and stats["p90"] == pytest.approx(4.6)
+
+
+# ---------------------------------------------------------------- X1, X2
+# Five photos in three groups; c1 is alone and a2 lies closer to c1 than to a1.
+NB_GROUPS = ["A", "A", "B", "B", "C"]
+NB_DIST = [
+    # a1    a2    b1    b2    c1
+    [0.0, 0.2, 0.5, 0.9, 0.8],
+    [0.2, 0.0, 0.7, 0.9, 0.1],
+    [0.5, 0.7, 0.0, 0.4, 0.9],
+    [0.9, 0.9, 0.4, 0.0, 0.95],
+    [0.8, 0.1, 0.9, 0.95, 0.0],
+]
+
+
+def nb_example():
+    return ek.nearest_by_group(NB_DIST, NB_GROUPS)
+
+
+def test_nearest_by_group_splits_own_and_other_groups():
+    nb = nb_example()
+    assert nb.d_other == (0.5, 0.1, 0.5, 0.9, 0.1)
+    assert nb.d_own == (0.2, 0.2, 0.4, 0.4, math.inf)
+    assert nb.nn_same == (True, False, True, True, False)
+    assert nb.d_nn == (0.2, 0.1, 0.4, 0.4, 0.1)
+
+
+def test_nearest_by_group_rejects_a_non_square_matrix():
+    with pytest.raises(ValueError):
+        ek.nearest_by_group([[0.0, 1.0]], ["A", "B"])
+
+
+def test_nn_indicators_at_threshold():
+    ind = ek.nn_indicators(nb_example(), 0.35)
+    assert ind["new_false"] == [0, 1, 0, 0, 1]
+    assert ind["cat_correct"] == [1, 0, 0, 0, -1]
+    assert ind["cat_wrong"] == [0, 1, 0, 0, -1]
+
+
+def test_group_bootstrap_rate_is_degenerate_when_groups_agree():
+    # every group has rate 1/2, so every resampled catalog has rate 1/2
+    out = ek.group_bootstrap_rate([1, 0, 0, 1, 1, 0], ["A", "A", "B", "B", "C", "C"])
+    assert (out["k"], out["n"], out["value"]) == (3, 6, 0.5)
+    assert out["ci_low"] == pytest.approx(0.5) and out["ci_high"] == pytest.approx(0.5)
+
+
+def test_group_bootstrap_rate_skips_marked_items_and_brackets_value():
+    groups = ["A", "A", "B", "B", "C", "D"]
+    out = ek.group_bootstrap_rate([1, 1, 0, 0, -1, 1], groups, reps=500, seed=1)
+    assert (out["k"], out["n"]) == (3, 5)
+    assert out["ci_low"] <= out["value"] <= out["ci_high"]
+    assert out["ci_low"] < out["ci_high"]
+
+
+def nb_pairs():
+    rows = []
+    for i in range(5):
+        for j in range(i + 1, 5):
+            label = int(NB_GROUPS[i] == NB_GROUPS[j])
+            rows.append((NB_GROUPS[i], NB_GROUPS[j], label, NB_DIST[i][j]))
+    return rows
+
+
+def test_pair_group_bootstrap_point_estimates_match_tpr_fpr_at():
+    pairs = nb_pairs()
+    pos = [d for _, _, lab, d in pairs if lab]
+    neg = [d for _, _, lab, d in pairs if not lab]
+    rows = ek.pair_group_bootstrap(pairs, [0.3, 0.6], reps=300)
+    for row in rows:
+        ref = ek.tpr_fpr_at(pos, neg, row["threshold"])
+        assert row["tpr"] == pytest.approx(ref["tpr"]["value"])
+        assert row["fpr"] == pytest.approx(ref["fpr"]["value"])
+        assert row["fpr_boot_low"] <= row["fpr"] <= row["fpr_boot_high"]
+
+
+def test_pair_group_bootstrap_rejects_mislabelled_pairs():
+    with pytest.raises(ValueError):
+        ek.pair_group_bootstrap([("A", "B", 1, 0.1)], [0.5])
+    with pytest.raises(ValueError):
+        ek.pair_group_bootstrap([("A", "A", 0, 0.1)], [0.5])
+
+
+def test_group_kfold_balances_sizes_and_keeps_groups_whole():
+    groups = ["a"] * 5 + ["b"] * 4 + ["c"] * 3 + ["d"] * 2 + ["e", "f"]
+    assert ek.group_kfold(groups, k=3) == {
+        "a": 0,
+        "b": 1,
+        "c": 2,
+        "d": 2,
+        "e": 1,
+        "f": 0,
+    }
+    with pytest.raises(ValueError):
+        ek.group_kfold(["a", "b"], k=3)
+
+
+def test_cv_pair_rule_chooses_on_train_and_scores_on_test():
+    pairs = [
+        ("A", "A", 1, 0.2),
+        ("B", "B", 1, 0.3),
+        ("C", "C", 1, 0.25),
+        ("D", "D", 1, 0.5),
+        ("A", "B", 0, 0.4),
+        ("C", "D", 0, 0.6),
+        ("A", "C", 0, 0.1),  # straddles the folds: used by neither side
+    ]
+    fold_of = {"A": 0, "B": 0, "C": 1, "D": 1}
+    out = ek.cv_pair_rule(pairs, fold_of, ek.threshold_grid(0.1, 0.7, 0.1), 0.0)
+    assert [f["threshold"] for f in out["folds"]] == [0.5, 0.3]
+    assert (out["pooled_test_tpr"]["k"], out["pooled_test_tpr"]["n"]) == (3, 4)
+    assert (out["pooled_test_fpr"]["k"], out["pooled_test_fpr"]["n"]) == (1, 2)
+    assert (out["threshold_min"], out["threshold_max"]) == (0.3, 0.5)
+
+
+def test_cv_nn_rule_chooses_on_train_items_and_scores_held_out_items():
+    fold_of = {"A": 0, "B": 1, "C": 1}
+    out = ek.cv_nn_rule(nb_example(), fold_of, ek.threshold_grid(0.1, 1.0, 0.1), 0.5)
+    assert [f["threshold"] for f in out["folds"]] == [0.4, 0.4]
+    assert (out["pooled_test_new_false"]["k"], out["pooled_test_new_false"]["n"]) == (
+        2,
+        5,
+    )
+    assert (
+        out["pooled_test_cat_correct"]["k"],
+        out["pooled_test_cat_correct"]["n"],
+    ) == (3, 4)
+    assert out["pooled_test_cat_wrong"]["k"] == 1
