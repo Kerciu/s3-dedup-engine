@@ -1,10 +1,15 @@
-FROM python:3.12-slim
+FROM python:3.12.16-slim-bookworm
+
+COPY --from=ghcr.io/astral-sh/uv:0.10.11 /uv /bin/uv
 
 WORKDIR /app
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
-    PIP_NO_CACHE_DIR=1 \
+    UV_LINK_MODE=copy \
+    UV_PYTHON_DOWNLOADS=never \
+    UV_PROJECT_ENVIRONMENT=/opt/venv \
+    PATH="/opt/venv/bin:$PATH" \
     HF_HOME=/opt/huggingface \
     HF_HUB_DISABLE_TELEMETRY=1 \
     HF_HUB_DISABLE_SYMLINKS_WARNING=1
@@ -13,19 +18,12 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
-RUN pip install --extra-index-url https://download.pytorch.org/whl/cpu "torch==2.9.1+cpu"
+# Install exactly the versions pinned in uv.lock, the same ones the host
+# notebooks use; torch comes from the CPU index declared in pyproject.toml.
+COPY pyproject.toml uv.lock ./
+RUN uv sync --frozen --no-dev --no-install-project
 
-RUN pip install \
-    "grpcio>=1.78.0" \
-    "grpcio-tools>=1.78.0" \
-    "huggingface-hub>=0.35.0" \
-    "numpy>=2.1.0" \
-    "opencv-python-headless>=4.10.0" \
-    "pillow>=11.0.0" \
-    "psycopg[binary]>=3.2.0" \
-    "pypika>=0.51.1" \
-    "rich>=14.0.0"
-
+# Download the pinned SSCD weights at build time; load() checks their SHA-256.
 COPY const ./const
 COPY logger.py ./
 COPY embeddings ./embeddings

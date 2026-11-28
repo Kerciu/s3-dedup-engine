@@ -1,0 +1,126 @@
+{
+  "n_images": 20,
+  "max_abs_diff": 0.0,
+  "min_cosine_similarity": 0.9999999999999998,
+  "max_cosine_distance": 2.220446049250313e-16,
+  "tolerance": 1e-05,
+  "within_tolerance": true,
+  "a": {
+    "platform": "Windows-11-10.0.26200-SP0",
+    "python": "3.12.6",
+    "torch": "2.14.1+cpu",
+    "torch_threads": 6,
+    "numpy": "2.5.3",
+    "pillow": "12.3.0"
+  },
+  "b": {
+    "platform": "Windows-11-10.0.26200-SP0",
+    "python": "3.12.6",
+    "torch": "2.14.1+cpu",
+    "torch_threads": 6,
+    "numpy": "2.5.3",
+    "pillow": "12.3.0"
+  },
+  "per_file": [
+    {
+      "file": "12 (3).jpg",
+      "max_abs_diff": 0.0,
+      "cosine_similarity": 0.9999999999999999
+    },
+    {
+      "file": "13 (7).jpg",
+      "max_abs_diff": 0.0,
+      "cosine_similarity": 1.0000000000000002
+    },
+    {
+      "file": "15 (1).jpg",
+      "max_abs_diff": 0.0,
+      "cosine_similarity": 1.0000000000000002
+    },
+    {
+      "file": "18 (1).jpg",
+      "max_abs_diff": 0.0,
+      "cosine_similarity": 1.0
+    },
+    {
+      "file": "19 (1).jpg",
+      "max_abs_diff": 0.0,
+      "cosine_similarity": 1.0
+    },
+    {
+      "file": "19 (7).jpg",
+      "max_abs_diff": 0.0,
+      "cosine_similarity": 1.0
+    },
+    {
+      "file": "2 (2).jpg",
+      "max_abs_diff": 0.0,
+      "cosine_similarity": 1.0
+    },
+    {
+      "file": "24 (5).jpg",
+      "max_abs_diff": 0.0,
+      "cosine_similarity": 1.0
+    },
+    {
+      "file": "28 (2).jpg",
+      "max_abs_diff": 0.0,
+      "cosine_similarity": 0.9999999999999998
+    },
+    {
+      "file": "30 (11).jpg",
+      "max_abs_diff": 0.0,
+      "cosine_similarity": 1.0
+    },
+    {
+      "file": "33 (15).jpg",
+      "max_abs_diff": 0.0,
+      "cosine_similarity": 0.9999999999999998
+    },
+    {
+      "file": "36 (10).jpg",
+      "max_abs_diff": 0.0,
+      "cosine_similarity": 1.0
+    },
+    {
+      "file": "37 (6).jpg",
+      "max_abs_diff": 0.0,
+      "cosine_similarity": 1.0
+    },
+    {
+      "file": "39 (5).jpg",
+      "max_abs_diff": 0.0,
+      "cosine_similarity": 1.0
+    },
+    {
+      "file": "40 (2).jpg",
+      "max_abs_diff": 0.0,
+      "cosine_similarity": 0.9999999999999998
+    },
+    {
+      "file": "44 (5).jpg",
+      "max_abs_diff": 0.0,
+      "cosine_similarity": 1.0000000000000002
+    },
+    {
+      "file": "45 (9).jpg",
+      "max_abs_diff": 0.0,
+      "cosine_similarity": 1.0000000000000002
+    },
+    {
+      "file": "47 (9).jpg",
+      "max_abs_diff": 0.0,
+      "cosine_similarity": 1.0000000000000002
+    },
+    {
+      "file": "54 (10).jpg",
+      "max_abs_diff": 0.0,
+      "cosine_similarity": 1.0000000000000002
+    },
+    {
+      "file": "61 (4).jpg",
+      "max_abs_diff": 0.0,
+      "cosine_similarity": 0.9999999999999999
+    }
+  ]
+}
