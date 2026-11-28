@@ -54,19 +54,18 @@ Regenerating protobuf stubs: see README. After regenerating, change the import i
 ## Architecture
 
 **Gateway chain** (`internal/dedup`): `DedupChain` runs `DedupPipeline` stages in order until one returns something other than `DecisionContinue`. `cmd/gateway/main.go` wires the chain:
-1. `FileNameMatchPipeline`: DynamoDB `PK=FILE#<name>, SK=META`. Only records the collision and always continues.
-2. `ChunkPipeline`: SHA-256 of the first CDC chunk (restic chunker). Probes `PK=CHUNK#<c>`.
-3. `FullHashPipeline`: runs only when there are chunk candidates. Full SHA-256 against `SK=FULL#<h>`. A bit-identical match returns `soft_dedup` and the AI worker is never called.
-4. `SimilarityPipeline` (terminal): streams the file over gRPC in 2 MiB chunks and maps the worker's status to a decision.
+1. `ChunkPipeline`: SHA-256 of the first CDC chunk (restic chunker). Probes `PK=CHUNK#<c>`.
+2. `FullHashPipeline`: runs only when there are chunk candidates. Full SHA-256 against `SK=FULL#<h>`. A bit-identical match returns `soft_dedup` and the AI worker is never called.
+3. `SimilarityPipeline` (terminal): streams the file over gRPC in 2 MiB chunks and maps the worker's status to a decision.
 
-The thesis text describes only stages 2–4.
+The `PK=FILE#<name>, SK=META` record is not a stage. `uploadImage` writes it, and only `retireReplaced` reads it (`GetFileByName`) to delete the incumbent's `CHUNK#/FULL#` entry, so it must stay. Unit tests use the in-memory fakes in `internal/storage/storagetest`.
 
 **Worker verdict** (`services/ai_worker/db.py::resolve`): one Postgres transaction under a global advisory lock. It finds the nearest neighbour by cosine distance (`<=>`, HNSW, `vector_cosine_ops`):
 - no neighbour, or `distance > threshold` → `inserted`
 - the new quality score is ≤ the incumbent's (ties reject) → `duplicate_rejected` → gateway `soft_dedup`
 - the new quality score is higher → `replaced` → gateway `accept_full` with `ReplaceExisting`. After the upload, `retireReplaced` deletes the incumbent's S3 objects if its key differs.
 
-The threshold is the gateway's `--threshold` value (default `0.60`, the maximum cosine distance) and is sent in each `ImageChunk.threshold`. The `0.10` in the README's table is stale.
+The threshold is the gateway's `--threshold` value (default `0.60`, the maximum cosine distance) and is sent in each `ImageChunk.threshold`.
 
 Model: SSCD `sscd_disc_mixup` (ResNet-50, 512-d, L2-normalised) loaded as TorchScript from HF `m3/sscd-copy-detection`, CPU only. Quality is `Q = 0.5·resolution + 0.3·sharpness + 0.2·contrast` (`quality/score.py`). It is not CLIP, ViT or BRISQUE, and the thesis must never call it that.
 

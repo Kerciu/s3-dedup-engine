@@ -98,20 +98,21 @@ One wart worth knowing: `PostgreSQLQuery.into()` is annotated as returning the *
 
 ## Visual Soft-Deduplication Flow
 
-1. `FileNameMatchPipeline` — DynamoDB `FILE#` lookup; record the existing S3 key
-2. `ChunkPipeline` — CDC first chunk SHA-256; probe `CHUNK#`
-3. `FullHashPipeline` — if chunk candidates exist, full SHA-256; bit-identical hit → soft-dedup (skips the AI worker entirely)
-4. `SimilarityPipeline` — terminal stage; streams the image to the AI worker in 2 MiB chunks and maps the returned status
+1. `ChunkPipeline` — CDC first chunk SHA-256; probe `CHUNK#`
+2. `FullHashPipeline` — if chunk candidates exist, full SHA-256; bit-identical hit → soft-dedup (skips the AI worker entirely)
+3. `SimilarityPipeline` — terminal stage; streams the image to the AI worker in 2 MiB chunks and maps the returned status
+
+The `FILE#<name>/META` record is not a stage. It is written after each upload and read only when a replacement retires the incumbent, to find and delete the incumbent's `CHUNK#/FULL#` entry.
 
 The AI worker spools the stream to disk past 20 MiB, computes a 512-dim SSCD descriptor and a quality score, then resolves the verdict inside one pgvector transaction:
 
 | status | condition | gateway action |
 | --- | --- | --- |
-| `inserted` | nearest cosine distance > 0.10 | upload payload |
-| `replaced` | near-duplicate with a higher quality score | upload payload, overwrite the incumbent |
+| `inserted` | no stored vector, or nearest cosine distance > `--threshold` (default 0.60) | upload payload |
+| `replaced` | near-duplicate with a higher quality score | upload payload, then retire the incumbent |
 | `duplicate_rejected` | near-duplicate with an equal or lower quality score | metadata only |
 
-Upload rules: always write metadata JSON; stream the image only when `SoftDedup == false` (overwrites the S3 key when `ReplaceExisting`).
+Upload rules: always write metadata JSON; stream the image only when `SoftDedup == false`. The image goes under its own key, `payloads/<file_name>`. On `replaced`, `retireReplaced` then deletes the incumbent's payload, metadata JSON and DynamoDB records, unless the incumbent has the same key.
 
 ## Quality Score (Information Gain)
 
