@@ -12,3 +12,4 @@ pytest>=8.0.0
 ipykernel>=6.29.0
 nbconvert>=7.16.0
 jupyterlab>=4.2.0
+imagehash>=4.3.1
