@@ -102,7 +102,6 @@ func run(ctx context.Context) (err error) {
 	defer dedupClient.Close()
 
 	chain := dedup.NewDedupChain(
-		dedup.NewFileNameMatchPipeline(clients.Dynamo),
 		dedup.NewChunkPipeline(clients.Dynamo),
 		dedup.NewFullHashPipeline(clients.Dynamo),
 		dedup.NewSimilarityPipeline(dedupClient, clients.S3, *threshold),

@@ -18,11 +18,9 @@ type ImageRecord struct {
 	SizeBytes        int64         `json:"size_bytes"`
 	ChunkHash        string        `json:"chunk_hash,omitempty"`
 	FullHash         string        `json:"full_hash,omitempty"`
-	NameMatched      bool          `json:"-"`
 	ChunkMatched     bool          `json:"-"`
 	SoftDedup        bool          `json:"soft_dedup"`
 	ReplaceExisting  bool          `json:"replace_existing"`
-	ExistingS3Key    string        `json:"-"`
 	QualityScore     float32       `json:"quality_score,omitempty"`
 	SemanticDistance float32       `json:"semantic_distance,omitempty"`
 	ExistingImageKey string        `json:"existing_image_key,omitempty"`

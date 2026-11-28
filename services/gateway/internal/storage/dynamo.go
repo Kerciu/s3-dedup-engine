@@ -22,7 +22,8 @@ type FileMeta struct {
 	FullHash  string
 }
 
-// DynamoClient indexes file-name and chunk/full-hash records for visual dedup.
+// DynamoClient stores the per-file records read when a replaced image is
+// retired, and the chunk/full-hash index probed by the dedup chain.
 type DynamoClient interface {
 	GetFileByName(ctx context.Context, fileName string) (FileMeta, bool, error)
 	PutFileByName(ctx context.Context, fileName string, meta FileMeta) error

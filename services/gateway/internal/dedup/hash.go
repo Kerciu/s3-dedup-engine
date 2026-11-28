@@ -54,9 +54,6 @@ func (p *FullHashPipeline) Process(ctx context.Context, img *domain.ImageRecord)
 	}
 
 	img.SoftDedup = true
-	if s3Key != "" {
-		img.ExistingS3Key = s3Key
-	}
 	slog.Info("bit-identical duplicate; soft-dedup",
 		"file", img.FileName,
 		"existing_s3_key", s3Key,
