@@ -75,7 +75,7 @@ def dump(paths: list[Path], out: Path) -> None:
         "vectors": vectors,
     }
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(payload), encoding="utf-8")
+    out.write_text(json.dumps(payload) + "\n", encoding="utf-8")
     print(f"wrote {len(vectors)} vectors to {out}")
 
 
