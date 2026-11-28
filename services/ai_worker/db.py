@@ -98,6 +98,14 @@ class EmbeddingRepository:
                     )
                     return DedupOutcome(STATUS_INSERTED, distance, "")
 
+                if neighbor.image_key == image_key:
+                    # The nearest row is this key's own earlier vector: a retry
+                    # after a failed S3/DynamoDB write, or a new version under
+                    # the same name. Comparing the file with itself would reject
+                    # it for good, so the key's row is overwritten instead.
+                    self._insert(cur, image_key, vector, quality_score)
+                    return DedupOutcome(STATUS_INSERTED, neighbor.distance, "")
+
                 incumbent_quality = self._lock_quality(cur, neighbor.row_id)
                 if quality_score <= incumbent_quality:
                     return DedupOutcome(

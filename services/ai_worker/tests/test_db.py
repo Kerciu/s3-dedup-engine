@@ -196,3 +196,32 @@ def test_nearest_query_orders_by_cosine_distance(
         "new.jpg", unit_embedding, 0.5, THRESHOLD
     )
     assert cursor.executed(ClosestStoredEmbeddingQuery().sql)
+
+
+@pytest.mark.parametrize(
+    ("candidate_quality", "distance"),
+    [
+        (0.5, 0.0),  # retry of the same file after a failed upload
+        (0.2, NEAR),  # lower-quality new version under the same name
+        (0.9, NEAR),  # higher-quality new version under the same name
+    ],
+)
+def test_neighbor_with_the_same_key_is_overwritten_not_compared(
+    fake_db: InstallDb,
+    unit_embedding: List[float],
+    candidate_quality: float,
+    distance: float,
+) -> None:
+    rows: List[Row] = [(7, "photo.jpg", 0.5, distance)]
+    cursor = fake_db(rows)
+    outcome = EmbeddingRepository(dsn="postgresql://fake/db").resolve(
+        "photo.jpg", unit_embedding, candidate_quality, THRESHOLD
+    )
+    assert outcome.status == STATUS_INSERTED
+    assert outcome.distance == pytest.approx(distance)
+    assert outcome.existing_image_key == ""
+    upserts = cursor.executed(UpsertEmbeddingQuery().sql)
+    assert upserts and upserts[0].positional()[0] == "photo.jpg"
+    assert upserts[0].positional()[2] == candidate_quality
+    assert not cursor.executed(LockQualityScoreQuery().sql)
+    assert not cursor.executed(PromoteEmbeddingQuery().sql)
