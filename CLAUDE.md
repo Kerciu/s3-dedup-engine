@@ -19,7 +19,7 @@ Local stack (LocalStack S3+DynamoDB, pgvector Postgres, AI worker on :50051):
 docker compose -f infra/docker/docker-compose.yml up --build -d
 docker compose -f infra/docker/docker-compose.yml down -v   # reset state; volumes persist the indexes between runs
 ```
-The `redis` and `gateway` containers are unused. The gateway runs on the host:
+Compose has only `localstack`, `localstack-init`, `postgres` and `ai_worker` (tags pinned). The worker image is built from `uv.lock` (torch from the CPU index via `[tool.uv.sources]`). After `uv lock`, check that no `nvidia-*` package appears and that torch stays at the version the results were computed with (`uv lock -P torch==<v>`). The gateway runs on the host:
 ```bash
 cd services/gateway
 go run ./cmd/gateway --image photo.jpg [--verbose]
@@ -67,11 +67,11 @@ The `PK=FILE#<name>, SK=META` record is not a stage. `uploadImage` writes it, an
 
 The threshold is the gateway's `--threshold` value (default `0.60`, the maximum cosine distance) and is sent in each `ImageChunk.threshold`.
 
-Model: SSCD `sscd_disc_mixup` (ResNet-50, 512-d, L2-normalised) loaded as TorchScript from HF `m3/sscd-copy-detection`, CPU only. Quality is `Q = 0.5·resolution + 0.3·sharpness + 0.2·contrast` (`quality/score.py`). It is not CLIP, ViT or BRISQUE, and the thesis must never call it that.
+Model: SSCD `sscd_disc_mixup` (ResNet-50, 512-d, L2-normalised) loaded as TorchScript from HF `m3/sscd-copy-detection` at a pinned revision with a SHA-256 check (`const/sscd.py`), CPU only. Quality is `Q = 0.5·resolution + 0.3·sharpness + 0.2·contrast` (`quality/score.py`). It is not CLIP, ViT or BRISQUE, and the thesis must never call it that.
 
 **Outputs:** soft-dedup always writes `metadata/<file>.json`. `payloads/<file>` is uploaded only when `SoftDedup == false`. Gateway event `outcome` values: `inserted`, `hash_duplicate`, `semantic_duplicate`, `replaced`, `failed`. The worker also appends to `AI_EVENTS_PATH`, which compose mounts at `services/gateway/dedup-log/ai-events.jsonl`.
 
-**Config:** the gateway reads env vars and falls back to the LocalStack defaults in `internal/constants/const.go` (region `eu-central-1`, bucket `raw-tickets-bucket`, table `ticket-hashes`, endpoint `localhost:4566`). The worker uses `PG_DSN`, `LOG_LEVEL`, `LOG_FORCE_COLOR` and `LOG_TRACEBACK_LOCALS`. Worker constants live in `const/`, split by domain. Classes bind them as `ClassVar`s, and SQL is built through frozen PyPika dataclasses in `sql.py`, never by inlining strings.
+**Config:** the gateway reads env vars and falls back to the LocalStack defaults in `internal/constants/const.go` (region `eu-central-1`, bucket `raw-tickets-bucket`, table `ticket-hashes`, endpoint `localhost:4566`). The worker uses `PG_DSN`, `AI_EVENTS_PATH`, `AI_WORKER_TORCH_THREADS` (default CPUs // 4), `LOG_LEVEL`, `LOG_FORCE_COLOR` and `LOG_TRACEBACK_LOCALS`. Worker constants live in `const/`, split by domain. Classes bind them as `ClassVar`s, and SQL is built through frozen PyPika dataclasses in `sql.py`, never by inlining strings.
 
 **Evaluation code** (`scripts/`): `evalkit.py` holds the pure, unit-tested logic (DISC2021 sampling with seed 7, labelling events by equivalence group, Wilson intervals). `evalrun.py` drives the external systems: it clears LocalStack and `image_embeddings`, calls `go run ./cmd/gateway --list`, and writes `results/eval_meta/<mode>/<ts>/`. `evalplots.py` draws the thesis figures from those CSVs only (PDF plus 300 DPI PNG, Polish labels, decimal comma, no title in the image). Datasets are fetched by hand into the git-ignored `.datasets/`. `scripts/fetch_dataset.py` only verifies them.
 

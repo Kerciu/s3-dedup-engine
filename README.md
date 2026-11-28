@@ -15,6 +15,12 @@ Engineering Thesis @ WUT — Visual Data Deduplication Gateway
 docker compose -f infra/docker/docker-compose.yml up --build -d
 ```
 
+The stack is LocalStack (S3, DynamoDB), PostgreSQL with pgvector and the AI worker; image tags are pinned. The gateway is not a container: it runs on the host (below).
+
+The worker image installs exactly the versions in `services/ai_worker/uv.lock`, the same ones the host notebooks use. `pyproject.toml` takes torch from the PyTorch CPU index on every platform, so the lock holds no CUDA wheels. The SSCD weights are fetched at build time from a pinned Hugging Face commit (`SSCD_REVISION` in `const/sscd.py`). `load()` refuses a file whose SHA-256 differs from `SSCD_WEIGHTS_SHA256`. `scripts/embed_parity.py` checks that host and container compute the same vectors.
+
+The worker serves 4 requests at once. At startup it sets torch to `CPUs // 4` intra-op threads, so concurrent requests do not oversubscribe the cores. `AI_WORKER_TORCH_THREADS` overrides this. Each line in `ai-events.jsonl` records the value as `torch_threads`.
+
 Recreate LocalStack volumes after schema changes:
 
 ```bash
