@@ -55,3 +55,6 @@ __pycache__/
 *.pywz
 *.pyzw
 *.pyz
+
+.claude
+.cursor

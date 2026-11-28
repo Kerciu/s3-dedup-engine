@@ -17,14 +17,14 @@ Z tego powodu sieci wytrenowane z nadzorem na zbiorze ImageNet~\cite{deng2009ima
 \begin{table}[!htbp]
 \centering
 \caption{Skuteczność wybranych deskryptorów w wykrywaniu kopii na
-zbiorze DISC2021. \(\mu\mathrm{AP}_{SN}\) oznacza wynik po normalizacji
+zbiorze DISC2021. \(\mu\mathrm{AP}_{\mathrm{SN}}\) oznacza wynik po normalizacji
 podobieństwa zbiorem tła. Opracowanie własne na podstawie
 \cite{pizzi2022sscd}.}
 \label{tab:sscd-uap}
 \begin{tabular}{|l|r|r|r|}
 \hline
 \textbf{Model} & \textbf{Wymiar} & \(\boldsymbol{\mu\mathrm{AP}}\) [\%]
-& \(\boldsymbol{\mu\mathrm{AP}_{SN}}\) [\%] \\
+& \(\boldsymbol{\mu\mathrm{AP}_{\mathrm{SN}}}\) [\%] \\
 \hline
 Multigrain (ImageNet, nadzorowany) & 1500 & 16,5 & 36,5 \\
 Multigrain (ImageNet, nadzorowany) & 2048 & 20,5 & 41,7 \\
@@ -200,7 +200,7 @@ HNSW (ang. \textit{Hierarchical Navigable Small World}) buduje wielowarstwowy gr
 
 Wyszukiwanie najbliższego sąsiada ma postać:
 
-\begin{lstlisting}[basicstyle=\ttfamily\small,breaklines=true]
+\begin{lstlisting}[basicstyle=\ttfamily\small,columns=fullflexible,keepspaces=true,breaklines=true]
 SELECT id, image_key, quality_score,
        embedding <=> %(vector)s::vector AS distance
 FROM image_embeddings

@@ -85,7 +85,7 @@ Brama ogranicza przede wszystkim pierwszy składnik: odrzucony obraz nie zajmuje
 
 Amazon DynamoDB (rys.~\ref{fig:aws-dynamodb-icon}) to zarządzana, rozproszona baza danych NoSQL typu klucz--wartość, zapewniająca stałą, niską latencję dostępu przy dużych wolumenach zapisu i odczytu~\cite{aws_dynamodb_docs, aws_dynamodb_keyvalue}. Rekord identyfikowany jest przez klucz główny (ang. \textit{primary key}), składający się z klucza partycji (ang. \textit{partition key}) albo pary: klucz partycji i klucz sortowania (ang. \textit{sort key}). Przy kluczu złożonym dopiero ta para jednoznacznie identyfikuje rekord~\cite{aws_dynamodb_components}.
 
-W projektowanej bramie deduplikacyjnej DynamoDB pełni funkcję indeksu dokładnych duplikatów. Do wstępnego wyszukiwania wykorzystywany jest skrót SHA-256 pierwszego fragmentu wyznaczonego przez CDC, a nie skróty wszystkich fragmentów pliku. Zastosowana biblioteka \texttt{restic/chunker} wyznacza granice na podstawie kroczącego odcisku Rabina~\cite{restic2026chunker}. Skróty \(c\) i \(h\), oznaczające odpowiednio skrót początkowego fragmentu i całego pliku, tworzą rekord \texttt{PK = CHUNK\#<c>}, \texttt{SK = FULL\#<h>}. Osobny rekord \texttt{PK = FILE\#<file\_name>}, \texttt{SK = META} przechowuje metadane potrzebne do zapisu i podmiany obiektu; nie stanowi dodatkowego etapu detekcji duplikatu.
+W projektowanej bramie deduplikacyjnej DynamoDB pełni funkcję indeksu dokładnych duplikatów. Do wstępnego wyszukiwania wykorzystywany jest skrót SHA-256 pierwszego fragmentu wyznaczonego przez CDC, a nie skróty wszystkich fragmentów pliku. Zastosowana biblioteka \texttt{restic/chunker} wyznacza granice na podstawie kroczącego odcisku Rabina~\cite{restic2026chunker}. Skróty \(c\) i \(h\), oznaczające odpowiednio skrót początkowego fragmentu i całego pliku, tworzą rekord \texttt{PK = CHUNK\#<c>, SK = FULL\#<h>}. Osobny rekord \texttt{PK = FILE\#<file\_name>, SK = META} przechowuje metadane potrzebne do zapisu i podmiany obiektu; nie stanowi dodatkowego etapu detekcji duplikatu.
 
 Wyszukiwanie rozpoczyna się od \texttt{Query} dla klucza partycji \texttt{CHUNK\#<c>} z parametrem \texttt{Limit = 1}. Operacja ta pozwala odczytać elementy o wskazanej wartości klucza partycji~\cite{aws_query_api}. Dopiero po trafieniu obliczany jest pełny skrót \(h\) i wykonywane \texttt{GetItem} dla pary \texttt{CHUNK\#<c>}/\texttt{FULL\#<h>}; odczyt pojedynczego elementu wymaga wówczas obu składowych klucza~\cite{awsGetItem}. Jeżeli pierwszy odczyt nie zwróci kandydata, pełny skrót jest pomijany na etapie wyszukiwania, ale zostaje uzupełniony przed zapisem zaakceptowanego obrazu. Szczegóły przedstawiono w podrozdziałach~\ref{subsubsec:potok-cdc} i~\ref{subsubsec:potok-full-hash}.
 
@@ -101,7 +101,7 @@ Dzięki temu dokładne duplikaty są odrzucane przed uruchomieniem modelu wektor
 W tradycyjnych systemach redundancję danych eliminuje się z użyciem kryptograficznych funkcji skrótu (ang. \textit{hashing algorithms}). Funkcja taka przetwarza strumień wejściowy, generując sygnaturę o stałej długości, która w praktyce służy jako unikalny identyfikator pliku. Zakłada się przy tym, że prawdopodobieństwo kolizji (wygenerowania tego samego skrótu dla dwóch różnych plików) jest pomijalnie małe.
 
 
-Weryfikacja polega na wyliczeniu skrótu $H_{new}$ dla nowego pliku $F_{new}$ i wyszukaniu go w indeksie systemu. Odczyt rekordu po kluczu należy odróżnić od kosztu obliczenia skrótu: \texttt{GetItem} odczytuje wskazany element~\cite{awsGetItem}, natomiast SHA-256 przetwarza bloki całego wejścia~\cite{shs2015}, więc czas całej detekcji rośnie z rozmiarem pliku. W rozwiązaniach produkcyjnych najczęściej opiera się to na algorytmach MD5 lub funkcjach z rodziny SHA-2.
+Weryfikacja polega na wyliczeniu skrótu $H_{\mathrm{new}}$ dla nowego pliku $F_{\mathrm{new}}$ i wyszukaniu go w indeksie systemu. Odczyt rekordu po kluczu należy odróżnić od kosztu obliczenia skrótu: \texttt{GetItem} odczytuje wskazany element~\cite{awsGetItem}, natomiast SHA-256 przetwarza bloki całego wejścia~\cite{shs2015}, więc czas całej detekcji rośnie z rozmiarem pliku. W rozwiązaniach produkcyjnych najczęściej opiera się to na algorytmach MD5 lub funkcjach z rodziny SHA-2.
 
 
 \subsubsection{Algorytm MD5 (\textit{Message-Digest Algorithm 5})}
@@ -116,20 +116,20 @@ MD5 przetwarza dane w 512-bitowych blokach i zwraca 128-bitowy skrót, a każdy 
 Bezpieczniejszą alternatywą jest SHA-256, który po przetworzeniu 512-bitowych bloków generuje 256-bitowy wynik~\cite{shs2015}. Dwukrotnie dłuższy skrót ($2^{256}$ możliwych wartości) sprawia, że ryzyko kolizji w systemach magazynowania danych jest w praktyce pomijalne.
 
 
-Algorytm operuje na 32-bitowych słowach i wykorzystuje m.in. rotację w prawo ($ROTR$) i przesunięcie logiczne w prawo ($SHR$). Główne funkcje operujące na bitach to~\cite{shs2015}:
+Algorytm operuje na 32-bitowych słowach i wykorzystuje m.in. rotację w prawo ($\mathrm{ROTR}$) i przesunięcie logiczne w prawo ($\mathrm{SHR}$). Główne funkcje operujące na bitach to~\cite{shs2015}:
 \begin{align}
-    Ch(E, F, G) & = (E \wedge F) \oplus (\neg E \wedge G) \\
-    Maj(A, B, C) & = (A \wedge B) \oplus (A \wedge C) \oplus (B \wedge C)
+    \mathrm{Ch}(E, F, G) & = (E \wedge F) \oplus (\neg E \wedge G) \\
+    \mathrm{Maj}(A, B, C) & = (A \wedge B) \oplus (A \wedge C) \oplus (B \wedge C)
 \end{align}
-Funkcja $Ch$ (ang. \textit{choose}) wybiera bity z $F$ lub $G$ w zależności od wartości $E$, natomiast $Maj$ (ang. \textit{majority}) zwraca wartość $1$, gdy większość argumentów jest równa $1$. Symbole oznaczają koniunkcję ($\wedge$), negację ($\neg$) i alternatywę wykluczającą ($\oplus$). Proces uzupełniają sumy rotacyjne $\Sigma_0$ i $\Sigma_1$, które zwiększają rozpraszanie (dyfuzję) bitów danych wejściowych~\cite{shs2015}:
+Funkcja $\mathrm{Ch}$ (ang. \textit{choose}) wybiera bity z $F$ lub $G$ w zależności od wartości $E$, natomiast $\mathrm{Maj}$ (ang. \textit{majority}) zwraca wartość $1$, gdy większość argumentów jest równa $1$. Symbole oznaczają koniunkcję ($\wedge$), negację ($\neg$) i alternatywę wykluczającą ($\oplus$). Proces uzupełniają sumy rotacyjne $\Sigma_0$ i $\Sigma_1$, które zwiększają rozpraszanie (dyfuzję) bitów danych wejściowych~\cite{shs2015}:
 \begin{align}
-    \Sigma_0(A) & = ROTR^{2}(A) \oplus ROTR^{13}(A) \oplus ROTR^{22}(A) \\
-    \Sigma_1(E) & = ROTR^{6}(E) \oplus ROTR^{11}(E) \oplus ROTR^{25}(E)
+    \Sigma_0(A) & = \mathrm{ROTR}^{2}(A) \oplus \mathrm{ROTR}^{13}(A) \oplus \mathrm{ROTR}^{22}(A) \\
+    \Sigma_1(E) & = \mathrm{ROTR}^{6}(E) \oplus \mathrm{ROTR}^{11}(E) \oplus \mathrm{ROTR}^{25}(E)
 \end{align}
-Przesunięcie $SHR$ występuje w funkcjach $\sigma_0$ i $\sigma_1$, które rozszerzają szesnaście słów bloku do 64 słów harmonogramu wiadomości $W_t = \sigma_1(W_{t-2}) + W_{t-7} + \sigma_0(W_{t-15}) + W_{t-16}$ (dodawanie modulo $2^{32}$)~\cite{shs2015}:
+Przesunięcie $\mathrm{SHR}$ występuje w funkcjach $\sigma_0$ i $\sigma_1$, które rozszerzają szesnaście słów bloku do 64 słów harmonogramu wiadomości $W_t = \sigma_1(W_{t-2}) + W_{t-7} + \sigma_0(W_{t-15}) + W_{t-16}$ (dodawanie modulo $2^{32}$)~\cite{shs2015}:
 \begin{align}
-    \sigma_0(x) & = ROTR^{7}(x) \oplus ROTR^{18}(x) \oplus SHR^{3}(x) \\
-    \sigma_1(x) & = ROTR^{17}(x) \oplus ROTR^{19}(x) \oplus SHR^{10}(x)
+    \sigma_0(x) & = \mathrm{ROTR}^{7}(x) \oplus \mathrm{ROTR}^{18}(x) \oplus \mathrm{SHR}^{3}(x) \\
+    \sigma_1(x) & = \mathrm{ROTR}^{17}(x) \oplus \mathrm{ROTR}^{19}(x) \oplus \mathrm{SHR}^{10}(x)
 \end{align}
 
 
@@ -190,9 +190,9 @@ Dysponując wektorami, sieć oblicza ich wzajemne podobieństwo jako iloczyn ska
 W procesie optymalizacji wykorzystującym spadek gradientu (ang. \textit{Stochastic Gradient Descent}) algorytm aktualizuje wagi sieci~\cite{chen2020simclr}. Celem jest zbliżenie do siebie wektorów dwóch wersji tego samego obrazu poprzez maksymalizację ich iloczynu skalarnego, przy jednoczesnym oddaleniu od siebie przykładów negatywnych. SSCD uzupełnia tę funkcję straty o regularyzację entropii KoLeo~\cite{sablayrolles2019spreading, pizzi2022sscd}, która rozkłada wektory różnych obrazów możliwie równomiernie w przestrzeni:
 \begin{equation}
 \label{eq:tech-koleo}
-\mathcal{L}_{KoLeo} = -\frac{1}{N} \sum_{i=1}^{N} \log \left( \min_{j \notin \hat{P}_i} \|\mathbf{z}_i - \mathbf{z}_j\| \right),
+\mathcal{L}_{\mathrm{KoLeo}} = -\frac{1}{N} \sum_{i=1}^{N} \log \left( \min_{j \notin \hat{P}_i} \|\mathbf{z}_i - \mathbf{z}_j\| \right),
 \end{equation}
-gdzie $\hat{P}_i$ oznacza zbiór wersji tego samego obrazu co $\mathbf{z}_i$. Wartość $\mathcal{L}_{InfoNCE}$ jest średnią z $\ell_{i,j}$ z równania~\eqref{eq:tech-infonce} po wszystkich parach pozytywnych, a ostateczna funkcja straty ma postać $\mathcal{L} = \mathcal{L}_{InfoNCE} + \lambda \mathcal{L}_{KoLeo}$, gdzie w standardowej konfiguracji $\lambda = 30$~\cite{pizzi2022sscd}. Dzięki temu model lepiej odróżnia rzeczywiste kopie od obrazów, które są do siebie jedynie podobne tematycznie. W odróżnieniu od SimCLR, w którym warstwa rzutująca jest po treningu odrzucana~\cite{chen2020simclr}, SSCD zachowuje ją i wykorzystuje także podczas wyliczania wektorów dla nowych obrazów~\cite{pizzi2022sscd}.
+gdzie $\hat{P}_i$ oznacza zbiór wersji tego samego obrazu co $\mathbf{z}_i$. Wartość $\mathcal{L}_{\mathrm{InfoNCE}}$ jest średnią z $\ell_{i,j}$ z równania~\eqref{eq:tech-infonce} po wszystkich parach pozytywnych, a ostateczna funkcja straty ma postać $\mathcal{L} = \mathcal{L}_{\mathrm{InfoNCE}} + \lambda \mathcal{L}_{\mathrm{KoLeo}}$, gdzie w standardowej konfiguracji $\lambda = 30$~\cite{pizzi2022sscd}. Dzięki temu model lepiej odróżnia rzeczywiste kopie od obrazów, które są do siebie jedynie podobne tematycznie. W odróżnieniu od SimCLR, w którym warstwa rzutująca jest po treningu odrzucana~\cite{chen2020simclr}, SSCD zachowuje ją i wykorzystuje także podczas wyliczania wektorów dla nowych obrazów~\cite{pizzi2022sscd}.
 
 
 \subsubsection{Porównywanie obrazów i miara kosinusowa}

@@ -172,25 +172,25 @@ The implemented hybrid architecture consists of a custom CLI tool written in Go,
 Instrukcja dotyczy repozytorium \texttt{s3-dedup-engine} i odtwarza konfigurację użytą w badaniach: usługi pomocnicze działają w kontenerach Docker, a brama CLI na komputerze gospodarza. Wymagane są Docker z Docker Compose, Go w wersji 1.26 (zgodnie z \texttt{services/gateway/go.mod}), Python 3.12 oraz menedżer pakietów \texttt{uv}. Zbiory danych pobiera się ręcznie ze stron wydawców, ponieważ obie licencje wymagają akceptacji; skrypt \texttt{scripts/\allowbreak fetch\_\allowbreak dataset.py} sprawdza ich obecność i strukturę w katalogu \texttt{.datasets/}, zapisuje sumy SHA-256 archiwów w pliku \texttt{.datasets/\allowbreak MANIFEST.json} i podaje adresy stron, z których należy pobrać brakujące części.
 
 \paragraph{Usługi pomocnicze.} Polecenie uruchamia LocalStack (S3, DynamoDB), PostgreSQL z \texttt{pgvector} i AI Workera. Skrypt inicjalizacyjny tworzy zasobnik \texttt{raw-tickets-bucket} i tabelę \texttt{ticket-hashes}, a AI Worker przy starcie tworzy tabelę \texttt{image\_\allowbreak embeddings} z indeksem HNSW i ładuje model SSCD.
-\begin{lstlisting}[language={}, basicstyle=\ttfamily\footnotesize, breaklines=true, xleftmargin=0pt]
+\begin{lstlisting}[language={}, basicstyle=\ttfamily\footnotesize, columns=fullflexible, keepspaces=true, breaklines=true, xleftmargin=0pt]
 docker compose -f infra/docker/docker-compose.yml up --build -d \
     localstack localstack-init postgres ai_worker
 \end{lstlisting}
 
 \paragraph{Brama.} Bramę uruchamia się z katalogu \texttt{services/\allowbreak gateway}, np. dla katalogu zdjęć. Flagi \texttt{-{}-image} i \texttt{-{}-list} przyjmują odpowiednio pojedynczy plik i plik z listą ścieżek, a \texttt{-{}-verbose} włącza szczegółowy dziennik. Wyniki przebiegu trafiają do podkatalogu oznaczonego datą i godziną w katalogu \texttt{dedup-log}, w plikach \texttt{events.jsonl}, \texttt{summary.json}, \texttt{metrics.yaml} i \texttt{saved.log}.
-\begin{lstlisting}[language={}, basicstyle=\ttfamily\footnotesize, breaklines=true, xleftmargin=0pt]
+\begin{lstlisting}[language={}, basicstyle=\ttfamily\footnotesize, columns=fullflexible, keepspaces=true, breaklines=true, xleftmargin=0pt]
 go run ./cmd/gateway --dir <katalog> --threshold 0.60 --workers 10
 \end{lstlisting}
 
 \paragraph{Notatniki.} Notatniki ewaluacyjne uruchamia się w środowisku AI Workera. Notatnik \texttt{tune\_\allowbreak threshold.ipynb} nie wymaga kontenerów, a \texttt{eval\_\allowbreak meta.ipynb} wymaga usług pomocniczych i przed każdym przebiegiem czyści zasobnik, tabelę DynamoDB oraz tabelę \texttt{image\_\allowbreak embeddings}.
-\begin{lstlisting}[language={}, basicstyle=\ttfamily\footnotesize, breaklines=true, xleftmargin=0pt]
+\begin{lstlisting}[language={}, basicstyle=\ttfamily\footnotesize, columns=fullflexible, keepspaces=true, breaklines=true, xleftmargin=0pt]
 cd services/ai_worker
 uv run --with-requirements ../../scripts/requirements-tune.txt \
     jupyter lab ../../scripts/tune_threshold.ipynb
 \end{lstlisting}
 
 \paragraph{Koszty i testy.} Model kosztów liczy się dla regionu domyślnego \texttt{eu-central-1}; opcje \texttt{-{}-from-eval}, \texttt{-{}-sweep} i \texttt{-{}-plot} wczytują wyniki ewaluacji, zapisują analizę wrażliwości i rysują wykresy. Drugie polecenie uruchamia testy jednostkowe kodu ewaluacyjnego.
-\begin{lstlisting}[language={}, basicstyle=\ttfamily\footnotesize, breaklines=true, xleftmargin=0pt]
+\begin{lstlisting}[language={}, basicstyle=\ttfamily\footnotesize, columns=fullflexible, keepspaces=true, breaklines=true, xleftmargin=0pt]
 python scripts/finops/finops.py --sweep results/finops/eu-central-1
 python -m pytest scripts/tests scripts/finops/test_finops.py
 \end{lstlisting}

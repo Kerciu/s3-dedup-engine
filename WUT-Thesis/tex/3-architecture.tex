@@ -55,10 +55,10 @@ Identyfikatorem aplikacyjnym jest nazwa bazowa pliku uzyskana przez \texttt{file
 
 \begin{itemize}
     \item \textbf{Rekord metadanych pliku:}
-    \texttt{PK = FILE\#<file\_name>}, \texttt{SK = META};
+    \texttt{PK = FILE\#<file\_name>, SK = META};
     rekord zawiera m.in. klucz obiektu, rozmiar, wymiary i skróty.
     \item \textbf{Indeks zawartości:}
-    \texttt{PK = CHUNK\#<c>}, \texttt{SK = FULL\#<h>};
+    \texttt{PK = CHUNK\#<c>, SK = FULL\#<h>};
     rekord wiąże skrót pierwszego fragmentu i całego pliku
     z zapisanym obiektem.
 \end{itemize}
@@ -79,6 +79,8 @@ Kontrakt zdefiniowano w pliku \texttt{proto/dedup.proto} i na jego podstawie wyg
 \begin{lstlisting}[
     language={},
     basicstyle=\ttfamily\small,
+    columns=fullflexible,
+    keepspaces=true,
     numbers=left,
     firstnumber=1,
     breaklines=true,
