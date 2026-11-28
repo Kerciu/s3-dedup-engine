@@ -1157,11 +1157,23 @@ def plot_w11(
 
     _plot_style()
     rows = read_csv(csv_path)
-    fig, axes = plt.subplots(1, 2, figsize=(155 / 25.4, 3.0), sharey=False)
+    # G5: the paybacks of the variants without a fixed fee fall within the
+    # first two months and merge at 0 on a 24-month axis, so a second row
+    # zooms in on months 0-2.
+    fig, grid = plt.subplots(
+        2,
+        2,
+        figsize=(155 / 25.4, 4.9),
+        sharey=False,
+        gridspec_kw={"height_ratios": [1.25, 1]},
+    )
+    axes, zooms = grid[0], grid[1]
     titles = {
         "A": f"wariant A: {_pl(dataset_gb, 0)} GB jednorazowo",
         "B": f"wariant B: {_pl(monthly_gb, 0)} GB/mies.",
     }
+    for zoom, variant in zip(zooms, ("A", "B")):
+        _plot_w11_zoom(zoom, rows, variant)
     for ax, variant in zip(axes, ("A", "B")):
         for b in BACKENDS:
             pts = [r for r in rows if r["variant"] == variant and r["backend"] == b]
@@ -1192,12 +1204,14 @@ def plot_w11(
                     zorder=5,
                 )
         ax.axhline(0.0, color="#0b0b0b", lw=0.8)
+        ax.axvspan(0, 2, color="#d9d8d4", alpha=0.35, lw=0)
         ax.set_xlabel("miesiąc")
         ax.set_title(titles[variant], fontsize=8.5, loc="left")
         ax.grid(True, color="#d9d8d4", lw=0.6)
         ax.spines[["top", "right"]].set_visible(False)
         ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _p: _pl_int(v)))
-    axes[0].set_ylabel("skumulowany wynik netto [USD]")
+    axes[0].set_ylabel("skumulowany wynik\nnetto [USD]")
+    zooms[0].set_ylabel("powiększenie:\nmiesiące 0–2 [USD]")
     handles, labels = axes[0].get_legend_handles_labels()
     fig.legend(
         handles,
@@ -1206,9 +1220,9 @@ def plot_w11(
         ncol=3,
         fontsize=7.5,
         frameon=False,
-        bbox_to_anchor=(0.5, -0.08),
+        bbox_to_anchor=(0.5, -0.06),
     )
-    fig.tight_layout(rect=(0, 0.1, 1, 1))
+    fig.tight_layout(rect=(0, 0.08, 1, 1))
     for ext in ("pdf", "png"):
         fig.savefig(
             out_dir / f"w11-wynik-skumulowany.{ext}",
@@ -1217,6 +1231,61 @@ def plot_w11(
             facecolor="white",
         )
     plt.close(fig)
+
+
+def _plot_w11_zoom(ax, rows: list[dict], variant: str) -> None:
+    """Months 0-2 of W11 with the payback of every backend that has one."""
+    from matplotlib.ticker import FuncFormatter
+
+    zoomed = []
+    paybacks = []
+    for b in BACKENDS:
+        pts = [r for r in rows if r["variant"] == variant and r["backend"] == b]
+        pb = (
+            math.inf
+            if pts[0]["payback_months"] == "inf"
+            else float(pts[0]["payback_months"])
+        )
+        if not (math.isfinite(pb) and pb <= 2):
+            continue  # only the variants that pay back within the zoom
+        xs = [int(r["month"]) for r in pts if int(r["month"]) <= 2]
+        ys = [float(r["cum_usd"]) for r in pts if int(r["month"]) <= 2]
+        ax.plot(xs, ys, color=PLOT_COLORS[b], linestyle=PLOT_STYLES[b], lw=1.5)
+        paybacks.append((pb, b))
+        zoomed.extend(ys)
+    ax.axhline(0.0, color="#0b0b0b", lw=0.8)
+    if zoomed:
+        low, high = min(zoomed), max(zoomed)
+        pad = 0.08 * (high - low or 1.0)
+        ax.set_ylim(low - pad, high + pad)
+    for k, (pb, b) in enumerate(sorted(paybacks)):
+        ax.plot(
+            [pb],
+            [0.0],
+            marker="o",
+            ms=5,
+            color=PLOT_COLORS[b],
+            mec="white",
+            mew=1.0,
+            zorder=5,
+        )
+        # values in a column in the empty upper-left corner, not on the lines
+        ax.text(
+            0.03,
+            0.96 - 0.11 * k,
+            f"zwrot po {_pl(round(pb, 2))} mies.",
+            transform=ax.transAxes,
+            va="top",
+            fontsize=7.5,
+            color=PLOT_COLORS[b],
+        )
+    ax.set_xlim(0, 2)
+    ax.set_xticks([0, 0.5, 1, 1.5, 2])
+    ax.xaxis.set_major_formatter(FuncFormatter(lambda v, _p: _pl(v)))
+    ax.yaxis.set_major_formatter(FuncFormatter(lambda v, _p: _pl_int(v)))
+    ax.set_xlabel("miesiąc")
+    ax.grid(True, color="#d9d8d4", lw=0.6)
+    ax.spines[["top", "right"]].set_visible(False)
 
 
 def plot_w12(
@@ -1266,13 +1335,14 @@ def plot_w12(
             )
     if measured_r is not None:
         ax.axvline(measured_r, color="#0b0b0b", lw=1.0)
+        # G6: label at the top, where no curve runs
         ax.annotate(
             r_label,
-            (measured_r, 0.04),
+            (measured_r, 0.97),
             xycoords=("data", "axes fraction"),
             xytext=(4, 0),
             textcoords="offset points",
-            va="bottom",
+            va="top",
             fontsize=8,
         )
     ax.set_yscale("log")
@@ -1285,8 +1355,31 @@ def plot_w12(
     )
     ax.grid(True, color="#d9d8d4", lw=0.6)
     ax.spines[["top", "right"]].set_visible(False)
-    fig.legend(frameon=False, loc="lower center", ncol=2, bbox_to_anchor=(0.5, -0.02))
-    fig.tight_layout(rect=(0, 0.2, 1, 1))
+    # G6: curves and vertical lines in two titled legends instead of one mix
+    handles, labels = ax.get_legend_handles_labels()
+    curves = [(h, lab) for h, lab in zip(handles, labels) if "każde V od R" not in lab]
+    lines = [
+        (h, lab.split(": każde V od R = ")[0] + ": R ≥ " + lab.split(" = ")[-1])
+        for h, lab in zip(handles, labels)
+        if "każde V od R" in lab
+    ]
+    for items, title, anchor in (
+        (curves, "wolumen progowy V(R)", (0.27, -0.02)),
+        (lines, "zwrot w 12 mies. przy każdym V", (0.75, -0.02)),
+    ):
+        if items:
+            fig.legend(
+                [h for h, _ in items],
+                [lab for _, lab in items],
+                title=title,
+                title_fontsize=8,
+                frameon=False,
+                loc="lower center",
+                ncol=1,
+                bbox_to_anchor=anchor,
+                alignment="left",
+            )
+    fig.tight_layout(rect=(0, 0.27, 1, 1))
     for ext in ("pdf", "png"):
         fig.savefig(
             out_dir / f"w12-wolumen-progowy.{ext}",
@@ -1327,6 +1420,11 @@ def main() -> None:
     )
     ap.add_argument(
         "--plot", metavar="KATALOG", help="zapisz wykresy W11 i W12 (PDF + PNG)"
+    )
+    ap.add_argument(
+        "--fig-dir",
+        metavar="KATALOG",
+        help="skopiuj W11 i W12 także tutaj (np. WUT-Thesis/tex/img/ch5)",
     )
     ap.add_argument(
         "-x",
@@ -1484,6 +1582,17 @@ def main() -> None:
             )
             plot_w12(sweep_r_path, out, wl.r_storage, label)
             print(f"zapisano wykresy W11 i W12 w {out}")
+            if args.fig_dir:
+                import shutil
+
+                fig_dir = Path(args.fig_dir)
+                fig_dir.mkdir(parents=True, exist_ok=True)
+                for name in ("w11-wynik-skumulowany", "w12-wolumen-progowy"):
+                    for ext in ("pdf", "png"):
+                        shutil.copyfile(
+                            out / f"{name}.{ext}", fig_dir / f"{name}.{ext}"
+                        )
+                print(f"skopiowano W11 i W12 do {fig_dir}")
 
 
 if __name__ == "__main__":

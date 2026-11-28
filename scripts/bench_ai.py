@@ -12,6 +12,8 @@ are measured by ``eval_meta.ipynb``.
 Usage (from services/ai_worker)::
 
     uv run --with-requirements ../../scripts/requirements-tune.txt python ../../scripts/bench_ai.py
+    # redraw W8 from results/bench_ai/ai_times.csv only:
+    uv run --with-requirements ../../scripts/requirements-tune.txt python ../../scripts/bench_ai.py --plot-only
 """
 
 from __future__ import annotations
@@ -65,9 +67,19 @@ def spearman(x: list[float], y: list[float]) -> float:
     return cov / var if var else float("nan")
 
 
+def plot_only() -> None:
+    """Redraws W8 from the saved ``ai_times.csv`` without timing anything again."""
+    fig = ep.plot_ai_host_times(pd.read_csv(OUT / "ai_times.csv"))
+    ep.save(fig, FIG_DIR, "w8-czas-ai-host")
+    print(f"redrew w8-czas-ai-host from {OUT / 'ai_times.csv'}")
+
+
 def main() -> None:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+    if "--plot-only" in sys.argv[1:]:
+        plot_only()
+        return
     OUT.mkdir(parents=True, exist_ok=True)
     paths = er.Paths(ROOT)
     sample = er.build_manifest(paths, ek.SampleConfig(seed=SEED))

@@ -620,7 +620,7 @@ def plot_ai_host_times(frame: pd.DataFrame):
     ax2.set_yscale("log")
     comma_axis(ax2.xaxis, log=True)
     comma_axis(ax2.yaxis, log=True)
-    ax2.set_xlabel("liczba pikseli oryginału")
+    ax2.set_xlabel("liczba pikseli oryginału [px]")
     ax2.set_ylabel("czas na obraz [ms]")
     ax2.legend(loc="upper left", markerscale=3)
     fig.tight_layout()
