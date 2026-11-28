@@ -438,8 +438,9 @@ def label_events(
     * ``replaced`` swaps ``existing_image_key`` for the new file;
     * ``semantic_duplicate`` and ``hash_duplicate`` add nothing.
 
-    The representative of a ``hash_duplicate`` is the stored file with the same
-    local SHA-256 (the gateway does not log the key it matched).
+    The representative of a ``hash_duplicate`` is the object named by the
+    event's ``existing_s3_key`` (K3); for events without it (older runs) it is
+    the stored file with the same local SHA-256.
     """
     stored: dict[str, str] = {}  # file -> group
     ever_stored: dict[str, str] = {}
@@ -484,8 +485,13 @@ def label_events(
             retired.add(rep)
             stored[name] = ever_stored[name] = group
         elif outcome == "hash_duplicate":
+            kept = str(event.get("existing_s3_key") or "").rsplit("/", 1)[-1]
             digest = item.sha256
-            same = [f for f in stored if f != name and digest and sha_of(f) == digest]
+            same = [kept] if kept and kept != name and kept in manifest else []
+            if not same:
+                same = [
+                    f for f in stored if f != name and digest and sha_of(f) == digest
+                ]
             if not same:
                 same = [
                     f

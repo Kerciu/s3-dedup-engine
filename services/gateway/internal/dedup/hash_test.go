@@ -45,9 +45,13 @@ func TestFullHashHitReturnsSoftDedup(t *testing.T) {
 		t.Fatalf("full_hash = %q", img.FullHash)
 	}
 	// Analytics tell hash_duplicate from semantic_duplicate by an empty
-	// ExistingImageKey, so the hash stage must leave it unset.
+	// ExistingImageKey, so the hash stage must leave it unset (K3 adds a
+	// separate field for the kept object).
 	if img.ExistingImageKey != "" {
 		t.Fatalf("existing_image_key = %q, want empty", img.ExistingImageKey)
+	}
+	if img.ExistingS3Key != "payloads/kept.jpg" {
+		t.Fatalf("existing_s3_key = %q, want payloads/kept.jpg", img.ExistingS3Key)
 	}
 }
 

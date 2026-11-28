@@ -108,3 +108,32 @@ func TestEventWriterAppendsImageAndSummary(t *testing.T) {
 		t.Fatalf("summary = %s", summary)
 	}
 }
+
+// K3: a bit-identical copy names the kept object in its event, and it is
+// still counted as hash_duplicate (classification uses existing_image_key).
+func TestHashDuplicateEventCarriesKeptObjectKey(t *testing.T) {
+	dir := t.TempDir()
+	collector, err := NewCollectorWithEvents(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer collector.Close()
+	collector.Record(&domain.ImageRecord{
+		FileName:      "R1_dup.jpg",
+		SizeBytes:     12,
+		SoftDedup:     true,
+		ExistingS3Key: "payloads/R1.jpg",
+	}, nil)
+	events, err := os.ReadFile(filepath.Join(dir, "events.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"outcome":"hash_duplicate"`, `"existing_s3_key":"payloads/R1.jpg"`} {
+		if !strings.Contains(string(events), want) {
+			t.Fatalf("events = %s, missing %s", events, want)
+		}
+	}
+	if strings.Contains(string(events), `"existing_image_key"`) {
+		t.Fatalf("hash duplicate event has existing_image_key: %s", events)
+	}
+}

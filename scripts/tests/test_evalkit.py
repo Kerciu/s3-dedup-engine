@@ -520,3 +520,31 @@ def test_cv_nn_rule_chooses_on_train_items_and_scores_held_out_items():
         out["pooled_test_cat_correct"]["n"],
     ) == (3, 4)
     assert out["pooled_test_cat_wrong"]["k"] == 1
+
+
+# ---------------------------------------------------------------- K3 (E4)
+def test_hash_duplicate_representative_comes_from_existing_s3_key(manifest):
+    # the logged key wins over the SHA-256 match (here it names R2)
+    rows = ek.label_events(
+        [
+            ev("R1.jpg", "inserted"),
+            ev("R2.jpg", "inserted"),
+            ev("R1_dup.jpg", "hash_duplicate", existing_s3_key="payloads/R2.jpg"),
+        ],
+        manifest,
+    )
+    assert rows[2].representative == "R2.jpg"
+    assert rows[2].label == "FP_dedup"
+    assert rows[2].rep_resolved is True
+
+
+def test_hash_duplicate_with_unknown_key_falls_back_to_sha(manifest):
+    rows = ek.label_events(
+        [
+            ev("R1.jpg", "inserted"),
+            ev("R1_dup.jpg", "hash_duplicate", existing_s3_key="payloads/gone.jpg"),
+        ],
+        manifest,
+    )
+    assert rows[1].representative == "R1.jpg"
+    assert rows[1].label == "TP_dedup"

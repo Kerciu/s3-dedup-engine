@@ -285,3 +285,29 @@ func sha256Hex(data []byte) string {
 	sum := sha256.Sum256(data)
 	return hex.EncodeToString(sum[:])
 }
+
+// K3: the metadata JSON of a bit-identical copy names the kept object.
+func TestSoftDedupMetadataNamesKeptObject(t *testing.T) {
+	clients, _, s3 := fakeClients()
+	path := writePNG(t, t.TempDir(), "copy.png", 15)
+	chain := dedup.NewDedupChain(keptCopy{})
+
+	if _, err := processImage(context.Background(), clients, chain, path); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := s3.Metadata("copy.png.json")
+	var meta map[string]any
+	if err := json.Unmarshal(raw, &meta); err != nil {
+		t.Fatal(err)
+	}
+	if meta["existing_s3_key"] != "payloads/original.png" {
+		t.Fatalf("metadata = %s", raw)
+	}
+}
+
+type keptCopy struct{}
+
+func (keptCopy) Process(_ context.Context, img *domain.ImageRecord) (dedup.DedupDecision, error) {
+	img.ExistingS3Key = "payloads/original.png"
+	return dedup.DecisionSoftDedup, nil
+}
