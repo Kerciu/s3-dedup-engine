@@ -80,11 +80,20 @@ def dump(paths: list[Path], out: Path) -> None:
 
 
 def compare(a: dict, b: dict) -> dict:
-    """Largest |a_i - b_i| and smallest cosine similarity per matching file."""
-    if a["file_sha256"] != b["file_sha256"]:
-        raise SystemExit("the two dumps were computed on different files")
+    """Largest |a_i - b_i| and smallest cosine similarity per matching file.
+
+    Vectors are matched by file name (paths differ between host and
+    container), and each pair must have the same SHA-256.
+    """
+    rows_a = {n: (h, v) for n, h, v in zip(a["files"], a["file_sha256"], a["vectors"])}
+    rows_b = {n: (h, v) for n, h, v in zip(b["files"], b["file_sha256"], b["vectors"])}
+    if set(rows_a) != set(rows_b):
+        raise SystemExit("the two dumps cover different file names")
+    if any(rows_a[n][0] != rows_b[n][0] for n in rows_a):
+        raise SystemExit("a file name has different bytes in the two dumps")
     per_file = []
-    for name, va, vb in zip(a["files"], a["vectors"], b["vectors"]):
+    for name in sorted(rows_a):
+        va, vb = rows_a[name][1], rows_b[name][1]
         diff = max(abs(x - y) for x, y in zip(va, vb))
         dot = sum(x * y for x, y in zip(va, vb))
         norm = math.sqrt(sum(x * x for x in va)) * math.sqrt(sum(y * y for y in vb))
