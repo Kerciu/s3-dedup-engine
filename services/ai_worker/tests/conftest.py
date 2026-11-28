@@ -182,6 +182,7 @@ class FakeRepository:
     )
     schema_calls: int = field(default=0, init=False)
     resolved: List[Tuple[str, int, float]] = field(default_factory=list, init=False)
+    thresholds: List[float] = field(default_factory=list, init=False)
     schema_error: Optional[Exception] = field(default=None, init=False)
 
     def init_schema(self) -> None:
@@ -199,6 +200,7 @@ class FakeRepository:
     ) -> DedupOutcome:
         """Records the call and returns the configured outcome."""
         self.resolved.append((image_key, len(embedding), quality_score))
+        self.thresholds.append(max_distance)
         return self.outcome
 
 
