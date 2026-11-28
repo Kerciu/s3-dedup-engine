@@ -1,0 +1,4 @@
+method,crystal_auc,crystal_t_fpr_le_1pct,crystal_tpr_at_fpr_le_1pct,crystal_t_new_false_le_5pct,crystal_cat_correct_at_new_false_le_5pct,disc_auc,disc_t_fpr_zero,disc_tpr_at_fpr_zero,disc_tpr_at_fpr_le_1pct
+sscd,0.997925,0.570000,0.966872,0.240000,0.526316,0.855587,0.730000,0.750000,0.775000
+phash,0.828361,0.328125,0.307619,0.234375,0.370614,0.317525,0.140625,0.165000,0.235000
+dhash,0.853514,0.296875,0.320398,0.171875,0.241228,0.328356,0.078125,0.105000,0.215000
