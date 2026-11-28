@@ -144,19 +144,24 @@ def _threshold_lines(ax, thresholds: Iterable[float], vertical: bool = True) -> 
 # W1-W3 - pair-level threshold analysis
 # ---------------------------------------------------------------------------
 def plot_distance_hist(
-    panels: Sequence[tuple[str, pd.DataFrame]], thresholds=(0.25, 0.60)
+    panels: Sequence[tuple[str, pd.DataFrame]],
+    thresholds=(0.25, 0.60),
+    log_y: Sequence[bool] | None = None,
 ):
     """W1: step histograms of d_cos for positive and negative pairs.
 
     Each panel takes a frame with columns ``label`` (1 positive, 0 negative)
-    and ``d_cos``; densities are normalised separately per class.
+    and ``d_cos``; densities are normalised separately per class. ``log_y``
+    puts a panel's density axis on a log scale (G1: on DISC the narrow peak
+    of the negatives would otherwise flatten the positives).
     """
     setup_style()
     fig, axes = plt.subplots(
         1, len(panels), figsize=(TEXT_WIDTH_IN, 2.9), sharey=False, squeeze=False
     )
     bins = np.linspace(0.0, 1.2, 49)
-    for ax, (title, frame) in zip(axes[0], panels):
+    logs = list(log_y) if log_y is not None else [False] * len(panels)
+    for ax, (title, frame), log in zip(axes[0], panels, logs):
         counts = []
         for label, colour, name in (
             (1, SERIES[0], "pary pozytywne"),
@@ -176,7 +181,6 @@ def plot_distance_hist(
         _threshold_lines(ax, thresholds)
         ax.set_xlim(0, 1.2)
         ax.set_xlabel(r"odległość kosinusowa $d_{\cos}$")
-        ax.set_ylabel("gęstość")
         ax.set_title(
             f"{title} (P = {counts[0]}, N = {counts[1]})",
             loc="left",
@@ -184,7 +188,13 @@ def plot_distance_hist(
             color=INK,
         )
         comma_axis(ax.xaxis)
-        comma_axis(ax.yaxis)
+        if log:
+            ax.set_yscale("log")
+            ax.set_ylabel("gęstość (skala logarytmiczna)")
+            comma_axis(ax.yaxis, log=True)
+        else:
+            ax.set_ylabel("gęstość")
+            comma_axis(ax.yaxis)
     handles, labels = axes[0][0].get_legend_handles_labels()
     for t in thresholds:
         style = THRESHOLD_STYLE[round(t, 2)]
@@ -199,19 +209,26 @@ def plot_distance_hist(
     return fig
 
 
-def plot_roc(panels: Sequence[tuple[str, pd.DataFrame, pd.DataFrame, float]]):
-    """W2: ROC curves with FPR on a log axis and the reported thresholds.
+def plot_roc(panels: Sequence[tuple]):
+    """W2: ROC curves with the reported thresholds marked.
 
-    A panel is ``(title, roc_frame, points_frame, auc)``: ``roc_frame`` has
-    ``fpr``/``tpr`` columns, ``points_frame`` ``threshold``/``fpr``/``tpr``.
+    A panel is ``(title, roc_frame, points_frame, auc[, options])``:
+    ``roc_frame`` has ``fpr``/``tpr`` columns, ``points_frame``
+    ``threshold``/``fpr``/``tpr``. ``options`` may set ``log_fpr`` (default
+    True) and a ``note`` printed in the panel. G2: on DISC every reported
+    threshold has FPR = 0, which a log axis cannot show, so that panel uses a
+    linear axis and states the zero-FPR range in the note.
     """
     setup_style()
     fig, axes = plt.subplots(
         1, len(panels), figsize=(TEXT_WIDTH_IN, 2.8), squeeze=False
     )
-    for ax, (title, roc, points, auc) in zip(axes[0], panels):
+    for ax, panel in zip(axes[0], panels):
+        title, roc, points, auc = panel[:4]
+        options = panel[4] if len(panel) > 4 else {}
+        log_fpr = options.get("log_fpr", True)
         n_neg = int(points.attrs.get("n_neg", 0) or 0)
-        floor = 1.0 / n_neg / 2 if n_neg else 1e-6
+        floor = (1.0 / n_neg / 2 if n_neg else 1e-6) if log_fpr else 0.0
         fpr = np.clip(roc["fpr"].to_numpy(), floor, 1.0)
         ax.step(fpr, roc["tpr"], where="post", color=SERIES[0])
         for _, row in points.iterrows():
@@ -238,12 +255,28 @@ def plot_roc(panels: Sequence[tuple[str, pd.DataFrame, pd.DataFrame, float]]):
                 fontsize=7.5,
                 color=INK_2,
             )
-        ax.set_xscale("log")
-        ax.set_xlim(floor, 1.0)
+        if log_fpr:
+            ax.set_xscale("log")
+            ax.set_xlim(floor, 1.0)
+            ax.set_xlabel("FPR (skala logarytmiczna)")
+            comma_axis(ax.xaxis, log=True)
+        else:
+            ax.set_xlim(-0.02, 1.0)
+            ax.set_xlabel("FPR")
+            comma_axis(ax.xaxis)
+        if options.get("note"):
+            ax.text(
+                0.97,
+                0.06,
+                options["note"],
+                transform=ax.transAxes,
+                ha="right",
+                va="bottom",
+                fontsize=7.5,
+                color=INK_2,
+            )
         ax.set_ylim(-0.02, 1.04)
-        ax.set_xlabel("FPR (skala logarytmiczna)")
-        ax.set_ylabel("TPR")
-        comma_axis(ax.xaxis, log=True)
+        ax.set_ylabel("TPR (czułość)")
         comma_axis(ax.yaxis)
         ax.set_title(
             f"{title}, AUC = {pl_number(auc, 4)}", loc="left", fontsize=8.5, color=INK
@@ -252,34 +285,75 @@ def plot_roc(panels: Sequence[tuple[str, pd.DataFrame, pd.DataFrame, float]]):
     return fig
 
 
-def plot_rates(panels: Sequence[tuple[str, pd.DataFrame]], marker: float = 0.60):
-    """W3: TPR(t) and FPR(t) with 95% Wilson bands."""
+def plot_rates(panels: Sequence[tuple], marker: float = 0.60):
+    """W3: TPR(t) and FPR(t) of pairs with 95% bands, optionally with X1.
+
+    A panel is ``(title, sweep[, nn_sweep])``. Bands come from the group
+    bootstrap when ``sweep`` has ``*_boot_low``/``*_boot_high`` columns and
+    from the Wilson interval otherwise (G3). ``nn_sweep`` adds the share of
+    images with an image of another group within t (``new_false``), the rate
+    at which the gateway would match a new product to another one (X1). The
+    legend sits below the panels so that it hides no curve.
+    """
     setup_style()
     fig, axes = plt.subplots(
-        1, len(panels), figsize=(TEXT_WIDTH_IN, 2.6), squeeze=False
+        1, len(panels), figsize=(TEXT_WIDTH_IN, 2.9), squeeze=False
     )
-    for ax, (title, sweep) in zip(axes[0], panels):
+    handles: dict[str, object] = {}
+    for ax, panel in zip(axes[0], panels):
+        title, sweep = panel[:2]
+        nn = panel[2] if len(panel) > 2 else None
         t = sweep["threshold"]
-        for col, colour, name in (("tpr", SERIES[0], "TPR"), ("fpr", SERIES[1], "FPR")):
+        boot = "tpr_boot_low" in sweep.columns
+        for col, colour, name in (
+            ("tpr", SERIES[0], "TPR (pary)"),
+            ("fpr", SERIES[1], "FPR (pary)"),
+        ):
+            low, high = (
+                (f"{col}_boot_low", f"{col}_boot_high")
+                if boot
+                else (
+                    f"{col}_low",
+                    f"{col}_high",
+                )
+            )
+            ax.fill_between(t, sweep[low], sweep[high], color=colour, alpha=0.18, lw=0)
+            (line,) = ax.plot(t, sweep[col], color=colour)
+            handles.setdefault(name, line)
+        if nn is not None:
+            name = "zdjęcia z innym produktem w odległości ≤ t"
             ax.fill_between(
-                t,
-                sweep[f"{col}_low"],
-                sweep[f"{col}_high"],
-                color=colour,
+                nn["threshold"],
+                nn["new_false_low"],
+                nn["new_false_high"],
+                color=SERIES[2],
                 alpha=0.18,
                 lw=0,
             )
-            ax.plot(t, sweep[col], color=colour, label=name)
+            (line,) = ax.plot(
+                nn["threshold"], nn["new_false"], color=SERIES[2], linestyle="--"
+            )
+            handles.setdefault(name, line)
         _threshold_lines(ax, [marker])
         ax.set_xlim(0, 1.2)
         ax.set_ylim(0, 1.02)
         ax.set_xlabel(r"próg $t$ (maksymalna $d_{\cos}$)")
-        ax.set_ylabel("odsetek par uznanych za duplikat")
+        ax.set_ylabel("odsetek")
         comma_axis(ax.xaxis)
         comma_axis(ax.yaxis)
         ax.set_title(title, loc="left", fontsize=8.5, color=INK)
-        ax.legend(loc="center right")
-    fig.tight_layout()
+    style = THRESHOLD_STYLE[round(marker, 2)]
+    handles[f"próg {style['label']}"] = plt.Line2D(
+        [], [], color=style["color"], linestyle=style["linestyle"], lw=1.0
+    )
+    fig.legend(
+        list(handles.values()),
+        list(handles),
+        loc="lower center",
+        ncol=2,
+        bbox_to_anchor=(0.5, -0.02),
+    )
+    fig.tight_layout(rect=(0, 0.15, 1, 1))
     return fig
 
 
