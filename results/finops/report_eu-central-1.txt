@@ -106,3 +106,4 @@
 
 zapisano CSV w ..\..\results\finops\eu-central-1
 zapisano wykresy W11 i W12 w ..\..\results\finops\eu-central-1
+skopiowano W11 i W12 do ..\..\WUT-Thesis\tex\img\ch5
