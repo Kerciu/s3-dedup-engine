@@ -190,7 +190,7 @@ def plot_distance_hist(
         comma_axis(ax.xaxis)
         if log:
             ax.set_yscale("log")
-            ax.set_ylabel("gęstość (skala logarytmiczna)")
+            ax.set_ylabel("gęstość (skala log.)")
             comma_axis(ax.yaxis, log=True)
         else:
             ax.set_ylabel("gęstość")
@@ -267,11 +267,11 @@ def plot_roc(panels: Sequence[tuple]):
         if options.get("note"):
             ax.text(
                 0.97,
-                0.06,
+                0.45,
                 options["note"],
                 transform=ax.transAxes,
                 ha="right",
-                va="bottom",
+                va="center",
                 fontsize=7.5,
                 color=INK_2,
             )
