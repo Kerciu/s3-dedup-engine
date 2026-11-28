@@ -180,3 +180,16 @@ def test_sweeps_produce_rows():
     backends = {r["backend"] for r in rows}
     assert set(fo.BACKENDS) <= backends and "local_F10" in backends
     assert len(rows) == len(fo.SWEEP_R) * len(backends)
+
+
+# ------------------------------------------------------------------ K1
+def test_ddb_reads_follow_the_three_stage_chain():
+    """No FILE# read per file; only a replacement reads FILE# (retireReplaced)."""
+    sc = fo.build_scenarios()
+    assert sc["new"].ddb_reads == 1  # Query CHUNK#
+    assert sc["exact"].ddb_reads == 2  # Query CHUNK# + GetItem CHUNK#/FULL#
+    assert sc["similar"].ddb_reads == 1  # Query CHUNK#
+    assert sc["substituted"].ddb_reads == 2  # Query CHUNK# + GetItem FILE#
+    hit = fo.build_scenarios(similar_chunk_hit=0.5)
+    assert hit["similar"].ddb_reads == pytest.approx(1.5)
+    assert hit["substituted"].ddb_reads == pytest.approx(2.5)

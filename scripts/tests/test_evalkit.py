@@ -184,7 +184,7 @@ def test_stage_durations_ignore_other_stages():
     durations = ek.stage_durations(
         {
             "stages": [
-                {"name": "file_name", "duration_ms": 5},
+                {"name": "legacy_stage", "duration_ms": 5},
                 {"name": "chunk", "duration_ms": 1.5},
                 {"name": "similarity", "duration_ms": 40},
             ]
@@ -193,7 +193,7 @@ def test_stage_durations_ignore_other_stages():
     assert durations["chunk_ms"] == 1.5
     assert durations["similarity_ms"] == 40
     assert math.isnan(durations["upload_ms"])
-    assert "file_name_ms" not in durations
+    assert "legacy_stage_ms" not in durations
 
 
 # ---------------------------------------------------------------- E5

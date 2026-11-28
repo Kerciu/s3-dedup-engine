@@ -10,7 +10,6 @@
     Rozmiar nowej/starej przy Z  : 1.000
     R_s = X+Y+Z/ratio (bez miejsca): 50.00%
     Średni plik                  : 2.50 MB -> 409.6 plików/GB
-    GetItem FILE#<nazwa> na plik : nie liczony (flaga --with-name-lookup)
     DynamoDB free tier 25 GB     : nie (wariant ostrożny)
     Koszt stały lokalnego PG     : $0.00 / mies.
 

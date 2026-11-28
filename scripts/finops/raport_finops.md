@@ -66,7 +66,7 @@ Każdy plik przechodzi przez `ChunkPipeline.Process` (`Query` dla `PK = CHUNK#<c
 | `semantic_duplicate`, status AI `duplicate_rejected` (X) | 1 (JSON) | 0 | 0 | 1 | 0 | 1 | 3 | 0,005476 | 0,005063 |
 | `replaced` (Z) | 2 | 1 (`PayloadBytes`) | 2 | 2 (`Query`, `GetItem FILE#`) | 4 | 1 | 4 | 0,014432 | 0,013025 |
 
-Brama wykonuje ponadto `FileNameMatchPipeline` jako pierwszy etap łańcucha (`main.go`, `dedup.NewDedupChain`): jeden `GetItem` dla `FILE#<file_name>` na plik, zawsze z decyzją `continue`. Domyślny profil modelu go nie liczy (tak jak wersja z października); flaga `--with-name-lookup` dolicza 0,5 RRU na plik, czyli ok. 0,076 USD na milion plików w `eu-central-1`.
+Rekord `FILE#<file_name>/META` jest odczytywany tylko przy podmianie (`retireReplaced`), aby usunąć rekord `CHUNK#/FULL#` zastępowanego pliku; liczy go scenariusz `replaced`.
 
 Wniosek dla pojedynczego odrzucenia (`eu-central-1`, lokalny pgvector): odrzucenie duplikatu binarnego kosztuje dodatkowo 0,152 µUSD względem baseline (dwa odczyty DynamoDB; zapis JSON zastępuje zapis obrazu), a oszczędza 59,8 µUSD/mies. przechowywania pliku 2,5 MB, czyli zwraca się po 1,86 h; odrzucenie duplikatu semantycznego – po 0,93 h. Głównym kosztem jednorazowym jest narzut na plikach unikalnych: dodatkowy JSON i dwa `PutItem` (+7,0 µUSD na plik).
 

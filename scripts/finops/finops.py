@@ -220,15 +220,14 @@ class Scenario:
         )
 
 
-def build_scenarios(
-    name_lookup: bool = False, similar_chunk_hit: float = 0.0
-) -> dict[str, Scenario]:
+def build_scenarios(similar_chunk_hit: float = 0.0) -> dict[str, Scenario]:
     """
-    name_lookup=False (domyślnie): bez wycofanego wyszukiwania po nazwie.
+    Wywołania na plik według łańcucha bramy CHUNK# -> FULL# -> podobieństwo.
+    Rekord FILE#<nazwa> jest odczytywany tylko przy podmianie (retireReplaced).
+
     similar_chunk_hit: odsetek bliskich duplikatów, których pierwszy fragment CDC trafia w indeks
                        (wtedy dochodzi GetItem CHUNK#/FULL# zakończony brakiem trafienia).
     """
-    n = 1.0 if name_lookup else 0.0
     h = similar_chunk_hit
     return {
         "new": Scenario(
@@ -237,7 +236,7 @@ def build_scenarios(
             s3_put=2,
             s3_head=0,
             s3_delete=0,  # JSON + obraz
-            ddb_reads=n + 1,  # Query CHUNK# (Limit=1)
+            ddb_reads=1,  # Query CHUNK# (Limit=1)
             ddb_writes=2,  # PutItem FILE# + PutItem CHUNK#/FULL#
             grpc=1,
             pg=3,  # lock + SELECT najbliższego + INSERT
@@ -251,7 +250,7 @@ def build_scenarios(
             s3_put=1,
             s3_head=0,
             s3_delete=0,  # tylko JSON
-            ddb_reads=n + 2,  # Query CHUNK# + GetItem CHUNK#/FULL#
+            ddb_reads=2,  # Query CHUNK# + GetItem CHUNK#/FULL#
             ddb_writes=0,
             grpc=0,
             pg=0,
@@ -265,7 +264,7 @@ def build_scenarios(
             s3_put=1,
             s3_head=0,
             s3_delete=0,  # tylko JSON
-            ddb_reads=n + 1 + h,  # Query CHUNK# (+ ew. GetItem)
+            ddb_reads=1 + h,  # Query CHUNK# (+ ew. GetItem)
             ddb_writes=0,
             grpc=1,
             pg=3,  # lock + SELECT + SELECT FOR UPDATE
@@ -279,7 +278,7 @@ def build_scenarios(
             s3_put=2,
             s3_head=1,
             s3_delete=2,  # JSON + obraz, HEAD starego, 2 x DELETE
-            ddb_reads=n + 2 + h,  # Query CHUNK# + GetItem FILE# (retire)
+            ddb_reads=2 + h,  # Query CHUNK# + GetItem FILE# (retire)
             ddb_writes=4,  # 2 x PutItem + 2 x DeleteItem
             grpc=1,
             pg=4,  # lock + SELECT + FOR UPDATE + UPDATE
@@ -312,7 +311,6 @@ class Workload:
     width: int = 4032
     height: int = 3024
     similar_chunk_hit: float = 0.0
-    name_lookup: bool = False
     z_size_ratio: float = 1.0  # rozmiar nowej wersji / rozmiar zastępowanej (F4)
     source: str = "scenariusz"  # "scenariusz" albo "zmierzone: <plik>"
 
@@ -433,7 +431,7 @@ def simulate(
     volumes_gb[m] - wolumen wgrany na początku miesiąca m+1.
     Zwraca listę miesięcznych zapisów z kosztami baseline i narzędzia.
     """
-    sc = build_scenarios(wl.name_lookup, wl.similar_chunk_hit)
+    sc = build_scenarios(wl.similar_chunk_hit)
     shares = wl.shares()
     fpg = wl.files_per_gb
     ddb_unique_bytes = (
@@ -595,7 +593,7 @@ def continuous_breakeven_monthly(months: int, wl, infra, p) -> float:
 # Wzory zamknięte (pgvector lokalnie, płaska stawka S3, bez free tier) - kontrola
 # ---------------------------------------------------------------------------
 def closed_form(wl: Workload, infra: Infra, p: Pricing) -> dict:
-    sc = build_scenarios(wl.name_lookup, wl.similar_chunk_hit)
+    sc = build_scenarios(wl.similar_chunk_hit)
     sh = wl.shares()
     fpg = wl.files_per_gb
     c_s3 = p.s3_tiers[0][1]
@@ -671,7 +669,7 @@ def fmt_months(x: float) -> str:
 
 
 def print_report(args, wl: Workload, base_infra: Infra, p: Pricing) -> None:
-    sc = build_scenarios(wl.name_lookup, wl.similar_chunk_hit)
+    sc = build_scenarios(wl.similar_chunk_hit)
     sh = wl.shares()
     line = "=" * 100
     sub = "-" * 100
@@ -691,10 +689,6 @@ def print_report(args, wl: Workload, base_infra: Infra, p: Pricing) -> None:
     print(f"    R_s = X+Y+Z/ratio (bez miejsca): {wl.r_storage:.2%}")
     print(
         f"    Średni plik                  : {wl.avg_file_mb:.2f} MB -> {wl.files_per_gb:,.1f} plików/GB"
-    )
-    print(
-        "    GetItem FILE#<nazwa> na plik : "
-        + ("tak" if wl.name_lookup else "nie liczony (flaga --with-name-lookup)")
     )
     print(
         f"    DynamoDB free tier 25 GB     : {'tak' if base_infra.ddb_free_tier else 'nie (wariant ostrożny)'}"
@@ -1377,11 +1371,6 @@ def main() -> None:
         help="koszt stały lokalnego PostgreSQL [$/mies.]",
     )
     ap.add_argument(
-        "--with-name-lookup",
-        action="store_true",
-        help="dolicz GetItem FILE#<nazwa> na plik (FileNameMatchPipeline)",
-    )
-    ap.add_argument(
         "--similar-chunk-hit",
         type=float,
         default=0.0,
@@ -1426,7 +1415,6 @@ def main() -> None:
         avg_file_mb=args.size_mb,
         file_name_len=args.name_len,
         similar_chunk_hit=args.similar_chunk_hit,
-        name_lookup=args.with_name_lookup,
         z_size_ratio=args.z_size_ratio if args.z_size_ratio is not None else 1.0,
     )
     measured = None
