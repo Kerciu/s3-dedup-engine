@@ -249,7 +249,9 @@ def plot_roc(panels: Sequence[tuple]):
                 textcoords="offset points",
                 xytext=(
                     7,
-                    (9 if row["tpr"] < 0.06 else 0) if row["fpr"] <= floor else -9,
+                    ((9 if row["tpr"] < 0.06 else 0) if row["fpr"] <= floor else -9)
+                    if log_fpr
+                    else 0,
                 ),
                 va="center",
                 fontsize=7.5,
