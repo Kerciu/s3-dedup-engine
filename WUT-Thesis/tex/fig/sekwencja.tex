@@ -45,6 +45,9 @@
   \draw[msg] (\xg,-9.6) -- node[above, pos=0.72] {\texttt{PutObject payloads/<file\_name>}} (\xs,-9.6);
   \draw[msg] (\xg,-10.3) -- node[above] {\texttt{PutItem FILE\#}} (\xd,-10.3);
   \draw[msg] (\xg,-11.0) -- node[above] {\texttt{PutItem CHUNK\#}} (\xd,-11.0);
+  % K2: nadpisanie nazwy inną treścią usuwa nieaktualną parę CHUNK#/FULL#
+  \node[anchor=west, align=left, font=\scriptsize, text=black!80] at (\xd+0.1,-10.65)
+      {+\,\texttt{DeleteItem}\\starej pary, gdy\\\texttt{FILE\#} miał\\inne skróty};
   \node[tag] at (-1.1,-11.75) {opt: zapis obrazu};
 
   \draw[frame] (-1.1,-12.2) rectangle (12.4,-15.05);

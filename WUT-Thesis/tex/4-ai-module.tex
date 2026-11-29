@@ -5,7 +5,7 @@
 AI Worker rozpoznaje duplikaty percepcyjne, czyli pliki o innej zawartości bajtowej, ale o tej samej treści wizualnej, np. ponownie skompresowane, przeskalowane lub przycięte kopie. Funkcje skrótu kryptograficznego nie wykrywają takich par, ponieważ zmiana kodowania obrazu daje inny skrót pliku~\cite{pizzi2022sscd}. Moduł składa się z trzech części: ekstrakcji wektora cech modelem SSCD, wyszukiwania najbliższego sąsiada w PostgreSQL z rozszerzeniem \texttt{pgvector} oraz bezreferencyjnej oceny jakości. Podstawy teoretyczne, czyli GeM, funkcję straty InfoNCE, regularyzację KoLeo i miarę kosinusową, przedstawiono w rozdziale~\ref{chap:przeglad-technologii}. Transport gRPC, buforowanie strumienia i mapowanie statusów w bramie opisano w podrozdziale~\ref{subsec:similarity-grpc-pipeline}, a ten rozdział obejmuje elementy potrzebne do zrozumienia decyzji podejmowanej przez AI Workera.
 
 % ------------------------------------------------------------------
-\subsection{Ekstrakcja cech i model SSCD (Self-Supervised Descriptor)}
+\subsection{Ekstrakcja cech i model SSCD}
 \label{sec:model-sscd}
 
 \subsubsection{Wykrywanie kopii a klasyfikacja obrazów}
@@ -52,11 +52,11 @@ SSCD wykorzystuje sieć ResNet-50~\cite{he2016resnet} jako sieć bazową, które
 
 gdzie \(F\) oznacza sieć bazową ResNet-50, a \(W\) macierz warstwy rzutującej. GeM uśrednia każdy kanał po wszystkich położeniach przestrzennych, więc długość wektora w równaniu~\eqref{eq:sscd-forward} nie zależy od wysokości i szerokości mapy cech~\cite{radenovic2018gem}, co pozwala podawać na wejście obrazy o różnych proporcjach boków bez kadrowania.
 
-Model był trenowany metodą samonadzorowaną, bez etykiet klas, a pary pozytywne powstają jako dwie losowe transformacje tego samego obrazu~\cite{chen2020simclr,pizzi2022sscd}. W wariancie \texttt{sscd\_disc\_mixup} zestaw rozszerzony (ang. \textit{advanced augmentations}) uzupełniono o mieszanie obrazów metodami mixup i cutmix, stosowanymi z prawdopodobieństwem po 2,5\%~\cite{pizzi2022sscd}. Wklejenie fragmentu jednego obrazu w drugi modeluje kopie częściowe, np. kolaże~\cite{pizzi2022sscd}. Zbiór DISC2021 zawiera właśnie takie przekształcenia: nakładki tekstu i emotikon, zmiany kolorów, rozmycie, kompresję JPEG, kadrowanie, obroty, odbicia oraz osadzanie obrazu w zrzucie ekranu aplikacji~\cite{douze2021disc}. Odpowiadają one modyfikacjom, którym podlegają obrazy przesyłane ponownie do magazynu obiektowego.
+Model był trenowany metodą samonadzorowaną, bez etykiet klas, a pary pozytywne powstają jako dwie losowe transformacje tego samego obrazu~\cite{chen2020simclr,pizzi2022sscd}. W wariancie \texttt{sscd\_disc\_mixup} rozszerzony zestaw przekształceń uzupełniono o mieszanie obrazów metodami mixup i cutmix, stosowanymi z prawdopodobieństwem po 2,5\%~\cite{pizzi2022sscd}. Wklejenie fragmentu jednego obrazu w drugi modeluje kopie częściowe, np. kolaże~\cite{pizzi2022sscd}. Zbiór DISC2021 zawiera właśnie takie przekształcenia: nakładki tekstu i emotikon, zmiany kolorów, rozmycie, kompresję JPEG, kadrowanie, obroty, odbicia oraz osadzanie obrazu w zrzucie ekranu aplikacji~\cite{douze2021disc}. Odpowiadają one modyfikacjom, którym podlegają obrazy przesyłane ponownie do magazynu obiektowego.
 
 \subsubsection{Implementacja w AI Workerze}
 
-Model ładowany jest z pliku TorchScript \texttt{sscd\_disc\_mixup.torchscript.pt}, pobieranego z repozytorium Hugging Face \texttt{m3/sscd-copy-detection}~\cite{hf_m3_sscd}. Repozytorium to nie jest publikowane przez autorów SSCD, ale jego opis odsyła do oficjalnego repozytorium Meta~\cite{hf_m3_sscd,sscd_repo}, w którym udostępniono model o tej samej nazwie: ResNet-50, rozszerzenia adv.+mixup, wektor 512-wymiarowy~\cite{sscd_repo}. Funkcja \texttt{hf\_hub\_download} jest wywoływana bez parametru \texttt{revision}, więc wersja pliku nie jest przypięta do konkretnej rewizji repozytorium; dlatego notatniki ewaluacyjne zapisują sumę SHA-256 użytego pliku wag (załącznik~\ref{app:parametry}).
+Model ładowany jest z pliku TorchScript \texttt{sscd\_disc\_mixup.torchscript.pt}, pobieranego z repozytorium Hugging Face \texttt{m3/sscd-copy-detection}~\cite{hf_m3_sscd}. Repozytorium to nie jest publikowane przez autorów SSCD, ale jego opis odsyła do oficjalnego repozytorium Meta~\cite{hf_m3_sscd,sscd_repo}, w którym udostępniono model o tej samej nazwie: ResNet-50, rozszerzenia adv.+mixup, wektor 512-wymiarowy~\cite{sscd_repo}. Funkcja \texttt{hf\_hub\_download} pobiera plik z ustalonej rewizji repozytorium (\texttt{a76722d3}), a przed wczytaniem modelu AI Worker porównuje sumę SHA-256 pliku z wartością zapisaną w kodzie i przerywa start przy niezgodności. Obraz kontenera zbudowany w innym terminie korzysta więc z tych samych wag, których sumę podaje załącznik~\ref{app:parametry}.
 
 Model wczytywany jest funkcją \texttt{torch.jit.load} na procesor CPU i przełączany w tryb ewaluacji. Obiekt \texttt{SscdEmbedder} działa jako singleton procesu, którego pierwsze załadowanie chroni blokada \texttt{threading.Lock}, a serwer wywołuje ładowanie przed przyjęciem pierwszego żądania, dzięki czemu czas pobrania wag nie wlicza się do obsługi pierwszego obrazu.
 
@@ -89,10 +89,12 @@ Opracowanie własne na podstawie implementacji.}
 \hline
 \textbf{Krok} & \textbf{Realizacja w AI Workerze} \\
 \hline
-Dekodowanie & Pillow, konwersja do RGB. Brama przekazuje wyłącznie pliki
-JPEG i PNG: w trybie \texttt{-{}-dir} filtruje rozszerzenia, a w każdym
-trybie dekoduje nagłówek obrazu dekoderami JPEG i PNG z biblioteki
-standardowej Go. \\
+Dekodowanie & Pillow, konwersja do RGB; piksele przezroczyste są
+nakładane na białe tło, a próbki 16- i 32-bitowe skalowane do 8 bitów.
+Brama przekazuje wyłącznie pliki JPEG i PNG o co najwyżej
+\(5\cdot10^{7}\) pikseli: w trybie \texttt{-{}-dir} filtruje rozszerzenia,
+a w każdym trybie dekoduje nagłówek obrazu dekoderami JPEG i PNG
+z biblioteki standardowej Go. \\
 \hline
 Skalowanie & Krótszy bok do 288 pikseli, interpolacja dwuliniowa,
 bez kadrowania; równanie~\eqref{eq:sscd-resize}. \\
@@ -110,7 +112,7 @@ normalizacja L2 z dolnym ograniczeniem normy \(10^{-12}\). \\
 \end{tabular}
 \end{table}
 
-Ani AI Worker, ani brama nie uwzględniają znacznika orientacji EXIF, więc zdjęcie obrócone wyłącznie tym znacznikiem jest analizowane w orientacji zapisanych pikseli.
+Samo \texttt{convert("RGB")} odrzuciłoby kanał przezroczystości, więc przezroczyste piksele trafiałyby do modelu z kolorem zapisanym w pliku, zwykle czarnym, a próbki 16-bitowego PNG zostałyby obcięte do 255. Stąd nakładanie na białe tło i skalowanie w tabeli~\ref{tab:sscd-preprocessing}. Pliki JPEG, w tym wszystkie obrazy z rozdziału~\ref{chap:ewaluacja-i-finops}, przechodzą zwykłą konwersję, więc ich wektory się nie zmieniają. Limit pikseli sprawdza brama na podstawie nagłówka, zanim obraz trafi do któregokolwiek etapu, a AI Worker powtarza tę kontrolę po otwarciu pliku. Strumień, którego nie da się zdekodować, obraz przekraczający limit i strumień krótszy od zadeklarowanego rozmiaru kończą wywołanie kodem \texttt{INVALID\_ARGUMENT}. Ani AI Worker, ani brama nie uwzględniają znacznika orientacji EXIF, więc zdjęcie obrócone wyłącznie tym znacznikiem jest analizowane w orientacji zapisanych pikseli.
 
 Według repozytorium SSCD modele zwracają już wektory znormalizowane w normie L2~\cite{sscd_repo}, więc ponowna normalizacja \(\mathbf{e}\leftarrow\mathbf{e}/\max(\|\mathbf{e}\|_2,10^{-12})\) nie zmienia poprawnego wyniku. Zabezpiecza natomiast przed zmianą pliku wag na wariant bez normalizacji, a dolne ograniczenie normy chroni przed dzieleniem przez zero.
 
@@ -189,7 +191,7 @@ W tabeli przechowywany jest tylko jeden wektor na grupę duplikatów, ponieważ 
 
 Indeks utworzono metodą \texttt{hnsw} z klasą operatorów \texttt{vector\_\allowbreak cosine\_\allowbreak ops} bez podawania parametrów, więc obowiązują wartości domyślne \texttt{pgvector}: \(m=16\), \(\mathit{ef\_construction}=64\) i \(\mathit{hnsw.ef\_search}=40\)~\cite{pgvector_docs}.
 
-HNSW (ang. \textit{Hierarchical Navigable Small World}) buduje wielowarstwowy graf bliskości, w którym wyższe warstwy zawierają coraz mniej punktów i długie połączenia, a warstwa najniższa wszystkie punkty. Wyszukiwanie zaczyna się od warstwy najwyższej i schodzi zachłannie w dół, zawężając obszar poszukiwań~\cite{malkov2020hnsw}, jak pokazuje rysunek~\ref{fig:hnsw}. Parametr \(m\) ogranicza liczbę połączeń wierzchołka, \(\mathit{ef\_construction}\) rozmiar listy kandydatów przy budowie grafu, a \(\mathit{ef\_search}\) rozmiar tej listy przy zapytaniu~\cite{malkov2020hnsw,pgvector_docs}. Według dokumentacji \texttt{pgvector} HNSW daje lepszy kompromis między szybkością a czułością niż IVFFlat, kosztem dłuższej budowy i większego zużycia pamięci~\cite{pgvector_docs}. Indeks można utworzyć na pustej tabeli, co odpowiada sposobowi inicjalizacji schematu w AI Workerze.
+HNSW buduje wielowarstwowy graf bliskości, w którym wyższe warstwy zawierają coraz mniej punktów i długie połączenia, a warstwa najniższa wszystkie punkty. Wyszukiwanie zaczyna się od warstwy najwyższej i schodzi zachłannie w dół, zawężając obszar poszukiwań~\cite{malkov2020hnsw}, jak pokazuje rysunek~\ref{fig:hnsw}. Parametr \(m\) ogranicza liczbę połączeń wierzchołka, \(\mathit{ef\_construction}\) rozmiar listy kandydatów przy budowie grafu, a \(\mathit{ef\_search}\) rozmiar tej listy przy zapytaniu~\cite{malkov2020hnsw,pgvector_docs}. Według dokumentacji \texttt{pgvector} HNSW daje lepszy kompromis między szybkością a czułością niż IVFFlat, kosztem dłuższej budowy i większego zużycia pamięci~\cite{pgvector_docs}. Indeks można utworzyć na pustej tabeli, co odpowiada sposobowi inicjalizacji schematu w AI Workerze.
 
 \begin{figure}[!htbp]
     \centering
@@ -235,7 +237,7 @@ Potrzebna jest więc miara bezreferencyjna. W literaturze stosuje się do tego m
 
 \subsubsection{Definicja wskaźnika}
 
-Obraz dekodowany jest raz: najpierw odczytywane są wymiary oryginalne \(w\times h\), a następnie tworzony jest obraz w skali szarości, przeskalowany tak, aby dłuższy bok miał 512 pikseli. Dla plików JPEG i MPO wywoływana jest metoda \texttt{Image.draft}, która konfiguruje dekoder tak, aby od razu zwrócił obraz możliwie bliski żądanemu trybowi i rozmiarowi~\cite{pillow_image}. Ogranicza to koszt dekodowania dużych zdjęć, a według dokumentacji metoda jest obsługiwana tylko dla tych dwóch formatów~\cite{pillow_image}. Końcowe skalowanie do 512 pikseli wykonywane jest interpolacją dwuliniową, także w górę dla obrazów mniejszych.
+W ocenie jakości obraz dekodowany jest raz: najpierw odczytywane są wymiary oryginalne \(w\times h\), a następnie tworzony jest obraz w skali szarości, przeskalowany tak, aby dłuższy bok miał 512 pikseli. Przed dekodowaniem wywoływana jest metoda \texttt{Image.draft}, która dla plików JPEG i MPO konfiguruje dekoder tak, aby od razu zwrócił obraz możliwie bliski żądanemu trybowi i rozmiarowi~\cite{pillow_image}. Ogranicza to koszt dekodowania dużych zdjęć, a dla pozostałych formatów wywołanie niczego nie zmienia, bo według dokumentacji metoda obsługuje tylko te dwa~\cite{pillow_image}. Przezroczystość i próbki 16-bitowe obsługiwane są tak samo jak przy wyznaczaniu wektora (tabela~\ref{tab:sscd-preprocessing}). Końcowe skalowanie do 512 pikseli wykonywane jest interpolacją dwuliniową, także w górę dla obrazów mniejszych.
 
 Na tej podstawie liczone są trzy składniki, z których każdy jest normalizowany funkcją:
 
@@ -355,13 +357,13 @@ Kolejność operacji w AI Workerze jest stała: po odebraniu całego strumienia 
 \label{eq:ai-decision}
 \mathrm{status}=
 \begin{cases}
-\texttt{inserted}, & \text{brak sąsiada lub } d'>t,\\
-\texttt{duplicate\_rejected}, & d'\leq t \;\wedge\; Q_n\leq Q_o,\\
-\texttt{replaced}, & d'\leq t \;\wedge\; Q_n> Q_o,
+\texttt{inserted}, & \text{brak sąsiada lub } d'>t \text{ lub } k'=k,\\
+\texttt{duplicate\_rejected}, & d'\leq t \;\wedge\; k'\neq k \;\wedge\; Q_n\leq Q_o,\\
+\texttt{replaced}, & d'\leq t \;\wedge\; k'\neq k \;\wedge\; Q_n> Q_o,
 \end{cases}
 \end{equation}
 
-gdzie \(t\) jest progiem przekazanym w polu \texttt{threshold}, domyślnie \(0{,}60\). Przy pustej tabeli zwracana jest odległość umowna 1,0, a remis wskaźnika jakości prowadzi do odrzucenia nowego obrazu, więc przy równych ocenach zachowywana jest wersja wcześniejsza. Przebieg metody i mapowanie statusów z równania~\eqref{eq:ai-decision} na decyzje bramy przedstawia rysunek~\ref{fig:ai-resolve-algo}.
+gdzie \(t\) jest progiem przekazanym w polu \texttt{threshold}, domyślnie \(0{,}60\), a \(k\) i \(k'\) to klucze nowego obrazu i najbliższego sąsiada. Przy pustej tabeli zwracana jest odległość umowna 1,0, a remis wskaźnika jakości prowadzi do odrzucenia nowego obrazu, więc przy równych ocenach zachowywana jest wersja wcześniejsza. Warunek \(k'=k\) dotyczy sytuacji, w której najbliższym sąsiadem jest wektor zapisany wcześniej pod tym samym kluczem. Tak jest przy ponownym przesłaniu pliku, którego poprzedni zapis do S3 lub DynamoDB się nie powiódł, a także przy nowej wersji pliku o tej samej nazwie. Porównanie pliku z własnym wektorem dałoby wtedy \(d'\approx0\) i równe oceny, czyli trwałe odrzucenie, dlatego wiersz klucza jest nadpisywany tak samo jak przy \texttt{INSERT \ldots{} ON CONFLICT}. Przebieg metody i mapowanie statusów z równania~\eqref{eq:ai-decision} na decyzje bramy przedstawia rysunek~\ref{fig:ai-resolve-algo}.
 
 \begin{figure}[!htbp]
     \centering
@@ -406,7 +408,7 @@ Grupa duplikatów reprezentowana jest jednym wektorem, który po podmianie zosta
 Operacja \texttt{INSERT ... ON CONFLICT (image\_key) DO UPDATE} nadpisuje wiersz, gdy obraz o tej samej nazwie nie ma sąsiada w progu. Ponowne przesłanie innego obrazu pod tą samą nazwą zastępuje więc wektor i wskaźnik jakości poprzedniego pliku bez porównania jakości. Przy statusie \texttt{replaced} wiersz sąsiada otrzymuje natomiast nazwę nowego pliku przez \texttt{UPDATE ... SET image\_key}, a kolumna \texttt{image\_key} ma ograniczenie \texttt{UNIQUE}. Inny wiersz o tej nazwie istnieje wtedy, gdy ponownie przesłany plik o tej samej nazwie i innej treści ma za najbliższego sąsiada innego reprezentanta. Aktualizacja narusza wówczas ograniczenie, transakcja jest wycofywana, a obraz kończy się błędem RPC.
 
 % ------------------------------------------------------------------
-\subsection{Ewaluacja i strojenie progów podobieństwa (Threshold Tuning)}
+\subsection{Metoda strojenia progu podobieństwa}
 \label{sec:ewaluacja-progów}
 
 \subsubsection{Miary oceny progu}
@@ -447,8 +449,26 @@ Procedura notatnika jest następująca:
     \item Wyznaczenie TPR i FPR z równania~\eqref{eq:tpr-fpr} na siatce progów
     co 0,01 oraz AUC. Odczytanie wartości w progach 0,10, 0,25, 0,40 i 0,60 oraz największego
     progu siatki, przy którym FPR nie przekracza 1\% i 0,1\%.
-    \item Powtórzenie wcześniejszego wariantu z 200 losowymi parami każdej
-    klasy (ziarno 7) w celu porównania z poprzednią wersją pomiaru.
+    \item Wyznaczenie tych samych statystyk dla próby 200 losowych par każdej
+    klasy (ziarno 7), aby sprawdzić, czy mała próba oddaje rozkład całego zbioru.
+    \item Ocena na poziomie najbliższego sąsiada. Brama porównuje nowy obraz
+    tylko z najbliższym zapisanym wektorem, więc dla każdego zdjęcia wyznaczana
+    jest odległość do najbliższego zdjęcia innej grupy i najbliższego zdjęcia
+    tej samej grupy. Odsetek zdjęć, dla których zdjęcie innej grupy leży
+    w odległości co najwyżej \(t\), odpowiada sytuacji, w której pierwsze
+    zdjęcie nowego produktu trafia do magazynu zawierającego wszystkie
+    pozostałe produkty.
+    \item Wyznaczenie 95-procentowych przedziałów metodą bootstrap po grupach
+    (2000 losowań 64 grup ze zwracaniem, ziarno 7). Pary jednego produktu nie
+    są niezależne, więc przedział Wilsona liczony na parach byłby zbyt wąski.
+    \item Walidacja krzyżowa progu: grupy dzielone są na pięć części
+    o zbliżonej liczbie zdjęć, próg wybierany jest na czterech częściach,
+    a jego TPR i FPR mierzone na piątej.
+    \item Porównanie z punktem odniesienia: 64-bitowe skróty percepcyjne
+    pHash~\cite{zauner2010} i dHash w implementacji biblioteki
+    \texttt{imagehash}~\cite{imagehash}, liczone na tych samych obrazach,
+    z odległością Hamminga podzieloną przez 64 i tymi samymi miarami
+    (skrypt \texttt{baseline\_\allowbreak phash.py}).
 \end{enumerate}
 
 Progi raportowane w notatniku mają określone znaczenie: 0,60 jest domyślną wartością parametru \texttt{-{}-threshold}, 0,25 odpowiada progowi autorów SSCD (podobieństwo 0,75), a 0,10 i 0,40 wyznaczają wartości pośrednie. Wyniki przedstawiono w podrozdziale~\ref{sec:threshold-tuning}.
@@ -508,7 +528,7 @@ wywołaniu bramy w trybie A. \\
 
 Każdy przebieg zaczyna się od czystego stanu: notatnik opróżnia zasobnik i tabelę DynamoDB przez \texttt{boto3} oraz obcina tabelę \texttt{image\_embeddings} poleceniem \texttt{TRUNCATE}. Następnie zapisuje w pliku \texttt{run\_meta.json} commit repozytorium, parametry, wersje bibliotek oraz stan kontenerów. Tryb A służy ocenie jakości: pliki przetwarzane są w fazach referencje, kopie binarne i zapytania (\texttt{augmented} i \texttt{distractor} wymieszane), z osobnym wywołaniem bramy na fazę, dzięki czemu kopia binarna zawsze trafia na zapisany oryginał. Tryb B służy pomiarom wydajności: ta sama próba w losowej kolejności przetwarzana jest przy liczbie zadań bramy 1, 2, 4, 8, 10 i 16, po trzy razy dla każdej wartości.
 
-Etykiety przypisywane są przez grupy równoważności. Grupę tworzą referencja \(R\), jej kopia \(R\_dup\) i wszystkie zapytania wskazujące \(R\) w pliku odpowiedzi, a obraz rozpraszający i referencja tła stanowią grupy jednoelementowe. Kolejne zdarzenia z pliku \texttt{events.jsonl} odtwarzają stan magazynu: \texttt{inserted} dodaje plik jako reprezentanta, \texttt{replaced} zastępuje wskazanego reprezentanta nowym plikiem, a duplikaty nic nie dodają. Dla zdarzenia \texttt{hash\_duplicate}, które nie zawiera klucza zachowanego obiektu, reprezentantem jest wcześniej zapisany plik o tej samej sumie SHA-256 policzonej lokalnie przed przebiegiem. Etykiety opisuje tabela~\ref{tab:eval-meta-labels}; kopia przetworzona przed oryginałem jest w tym ujęciu poprawnym \texttt{TN}, a oryginał poprawnym \texttt{TP\_dedup}.
+Etykiety przypisywane są przez grupy równoważności. Grupę tworzą referencja \(R\), jej kopia \(R\_dup\) i wszystkie zapytania wskazujące \(R\) w pliku odpowiedzi, a obraz rozpraszający i referencja tła stanowią grupy jednoelementowe. Kolejne zdarzenia z pliku \texttt{events.jsonl} odtwarzają stan magazynu: \texttt{inserted} dodaje plik jako reprezentanta, \texttt{replaced} zastępuje wskazanego reprezentanta nowym plikiem, a duplikaty nic nie dodają. Dla zdarzenia \texttt{hash\_duplicate} reprezentantem jest obiekt wskazany w polu \texttt{existing\_s3\_key}, a suma SHA-256 policzona lokalnie przed przebiegiem służy tylko zdarzeniom bez tego pola. Etykiety opisuje tabela~\ref{tab:eval-meta-labels}; kopia przetworzona przed oryginałem jest w tym ujęciu poprawnym \texttt{TN}, a oryginał poprawnym \texttt{TP\_dedup}.
 
 \begin{table}[!htbp]
 \centering

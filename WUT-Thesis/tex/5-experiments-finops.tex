@@ -8,7 +8,7 @@ Pomiary potwierdzają, że model SSCD oddziela kopie od różnych obrazów: na t
 \subsection{Metodologia eksperymentu i przygotowanie danych}
 \label{sec:metodologia-eksperymentu}
 
-Pomiary wykonano na komputerze z procesorem AMD Ryzen 5 4600H (6 rdzeni, 12 wątków) i 16~GB pamięci RAM pod systemem Windows 11. Notatniki i skrypty pomiarowe działały w Pythonie 3.12.6 z biblioteką \texttt{torch} 2.14.1 w wersji na CPU, a wektory SSCD liczono tym samym kodem i tymi samymi wagami co w AI Workerze (suma SHA-256 pliku wag w załączniku~\ref{app:parametry}). Konfigurację usług opisano w podrozdziale~\ref{subsec:architektura-hybrydowa}; wersje oprogramowania i parametry przebiegów zestawiono w tabelach~\ref{tab:app-wersje} i~\ref{tab:app-parametry}, a wszystkie liczby w tym rozdziale pochodzą z plików zapisanych przez notatniki i skrypty w katalogu \texttt{results/} repozytorium.
+Pomiary wykonano na komputerze z procesorem AMD Ryzen 5 4600H (6 rdzeni, 12 wątków) i 16~GB pamięci RAM pod systemem Windows 11. Notatniki i skrypty pomiarowe działały w Pythonie 3.12.6 z biblioteką \texttt{torch} 2.14.1 w wersji na CPU, a wektory SSCD liczono tym samym kodem i tymi samymi wagami co w AI Workerze (suma SHA-256 pliku wag w załączniku~\ref{app:parametry}). Obraz AI Workera instaluje te same wersje bibliotek. Dla 20 zdjęć wylosowanych z ziarnem 7 wektory policzone na komputerze gospodarza i w kontenerze różnią się co najwyżej o \(1{,}8\cdot10^{-7}\) na współrzędnej, a ich odległość kosinusowa nie przekracza \(7{,}1\cdot10^{-13}\) (plik \texttt{results/x4\_embed\_parity/host\_vs\_container.json}). Progi wyznaczone poza kontenerem odpowiadają więc decyzjom AI Workera. Konfigurację usług opisano w podrozdziale~\ref{subsec:architektura-hybrydowa}; wersje oprogramowania i parametry przebiegów zestawiono w tabelach~\ref{tab:app-wersje} i~\ref{tab:app-parametry}, a wszystkie liczby w tym rozdziale pochodzą z plików zapisanych przez notatniki i skrypty w katalogu \texttt{results/} repozytorium.
 
 Wykorzystano dwa zbiory danych opisane w podrozdziale~\ref{sec:ewaluacja-progów}, których liczności podaje tabela~\ref{tab:zbiory}. Zbiór \textit{Near Duplicate Dataset} posłużył do analizy rozkładu odległości na wszystkich parach zdjęć. Ze zbioru DISC2021 wylosowano z ziarnem 7 próbę zgodną z procedurą notatnika \texttt{eval\_meta.ipynb}, z której pochodzą pary do analizy progu oraz obrazy do pomiaru czasu kroków AI Workera.
 
@@ -34,15 +34,15 @@ DISC2021, pary do analizy progu & 200 par pozytywnych (zapytanie i jego referenc
 Strojenie progu wykonuje notatnik \texttt{tune\_threshold.ipynb}, który wyznacza wektory wszystkich zdjęć i odległości wszystkich par. Czas kroków AI Workera przed transakcją PostgreSQL, czyli oceny jakości i wyznaczenia wektora, zmierzył skrypt \texttt{bench\_ai.py}, wywołujący te same funkcje co serwer gRPC kolejno dla każdego obrazu próby DISC2021, a model kosztów liczy skrypt \texttt{finops.py} z cennikiem regionu \texttt{eu-central-1}; oba znajdują się w katalogu \texttt{scripts} repozytorium. Przebiegi deterministyczne, czyli analiza par i model kosztów, nie wymagały powtórzeń; ocena całego potoku w trybach A i B, opisana w podrozdziale~\ref{sec:ewaluacja-progów}, zakłada trzy ziarna w trybie A i trzy powtórzenia każdej liczby zadań w trybie B, każde od czystego stanu magazynów.
 
 % -------------------------------------------------------------------------
-\subsection{Strojenie progów podobieństwa (Threshold Tuning)}
+\subsection{Wyniki strojenia progu podobieństwa}
 \label{sec:threshold-tuning}
 
-Rozkłady odległości kosinusowej par pozytywnych i negatywnych przedstawia rysunek~\ref{fig:rozklad-odleglosci}, a ich statystyki tabela~\ref{tab:tune-threshold}. Na zbiorze \textit{Near Duplicate Dataset} oba rozkłady są wyraźnie rozdzielone: mediana odległości par z jednej grupy wynosi 0,3414, a par różnych grup 0,8864. Lewy ogon rozkładu par negatywnych sięga jednak 0,1062, więc niektóre pary różnych produktów model uznaje za bliższe niż typowe pary jednego produktu. Wariant z 200 losowymi parami każdej klasy, liczony z tym samym ziarnem co wcześniejsza wersja notatnika, odtwarza dawne statystyki z dokładnością do \(4\cdot10^{-5}\).
+Rozkłady odległości kosinusowej par pozytywnych i negatywnych przedstawia rysunek~\ref{fig:rozklad-odleglosci}, a ich statystyki tabela~\ref{tab:tune-threshold}. Na zbiorze \textit{Near Duplicate Dataset} oba rozkłady są wyraźnie rozdzielone: mediana odległości par z jednej grupy wynosi 0,3414, a par różnych grup 0,8864. Lewy ogon rozkładu par negatywnych sięga jednak 0,1062, więc niektóre pary różnych produktów model uznaje za bliższe niż typowe pary jednego produktu. Próba 200 losowych par każdej klasy (ziarno 7), ujęta w tej samej tabeli, ma statystyki bliskie pełnemu zbiorowi.
 
 \begin{figure}[!htbp]
     \centering
     \includegraphics[width=\linewidth]{ch5/w1-rozklad-odleglosci.pdf}
-    \caption{Rozkład odległości kosinusowej SSCD dla par pozytywnych i negatywnych; linie pionowe oznaczają progi 0,25 i 0,60. Opracowanie własne na podstawie plików \texttt{crystal\_pairs.csv} i \texttt{disc\_pairs.csv} (\texttt{tune\_threshold.ipynb}, 22.11.2026).}
+    \caption{Rozkład odległości kosinusowej SSCD dla par pozytywnych i negatywnych; linie pionowe oznaczają progi 0,25 i 0,60, a w panelu DISC2021 oś gęstości ma skalę logarytmiczną. Opracowanie własne na podstawie plików \texttt{crystal\_pairs.csv} (odtwarzany przez notatnik) i \texttt{disc\_pairs.csv} (\texttt{tune\_threshold.ipynb}, 28.11.2026).}
     \label{fig:rozklad-odleglosci}
 \end{figure}
 
@@ -63,42 +63,90 @@ Różne grupy, próba & 200 & 0,8850 & 0,8939 & 0,9867 & 0,5\% \\
 \end{tabular}
 \end{table}
 
-Zdjęcia w tym zbiorze są odrębnymi ujęciami jednego obiektu, a nie kopiami w sensie SSCD, dlatego mediana odległości w grupie przekracza próg około 0,25 podany przez autorów modelu dla precyzji 90\% na DISC2021~\cite{sscd_repo}, a przy tamtym progu za duplikaty uznano tylko 16\% par z jednej grupy. Na parach DISC2021 rozkład pozytywny jest szeroki (mediana 0,4967, percentyl 90 równy 0,8859), co odzwierciedla zróżnicowanie przekształceń zapytań, natomiast pary negatywne skupiają się w wąskim przedziale od 0,7386 do 0,8813. Nawet najbliższa niewłaściwa referencja leży więc dalej niż domyślny próg.
+Zdjęcia w tym zbiorze są odrębnymi ujęciami jednego obiektu, a nie kopiami w sensie SSCD, dlatego mediana odległości w grupie przekracza próg około 0,25 podany przez autorów modelu dla precyzji 90\% na DISC2021~\cite{sscd_repo}, a przy tamtym progu za duplikaty uznano tylko 16\% par z jednej grupy. Na parach DISC2021 rozkład pozytywny jest szeroki (mediana 0,4967, percentyl 90 równy 0,8859), co odzwierciedla zróżnicowanie przekształceń zapytań, natomiast pary negatywne skupiają się w wąskim przedziale od 0,7386 do 0,8813. W próbie 1000 referencji nawet najbliższa niewłaściwa referencja leży więc dalej niż domyślny próg; przy większym magazynie najbliższa obca referencja leżałaby bliżej.
 
 Krzywe ROC przedstawia rysunek~\ref{fig:roc}, a przebieg TPR i FPR w funkcji progu rysunek~\ref{fig:tpr-fpr}. Wartości w progach raportowanych w notatniku zestawia tabela~\ref{tab:progi-metryki}. Na zbiorze \textit{Near Duplicate Dataset} pole pod krzywą ROC wynosi 0,9979, a na trudnych parach DISC2021 0,8556. Niższa wartość dla DISC2021 wynika z najsilniej przekształconych zapytań: percentyl 90 odległości par pozytywnych (0,8859) przekracza największą odległość pary negatywnej (0,8813), więc około jednej dziesiątej zapytań leży dalej od swojej referencji niż którakolwiek para negatywna.
 
 \begin{figure}[!htbp]
     \centering
     \includegraphics[width=\linewidth]{ch5/w2-roc.pdf}
-    \caption{Krzywe ROC z osią FPR w skali logarytmicznej i punktami dla progów 0,10, 0,25, 0,40 i 0,60. Opracowanie własne na podstawie plików \texttt{crystal\_roc.csv}, \texttt{disc\_roc.csv} i \texttt{*\_metrics.json} (\texttt{tune\_threshold.ipynb}, 22.11.2026).}
+    \caption{Krzywe ROC z punktami dla progów 0,10, 0,25, 0,40 i 0,60. Oś FPR ma skalę logarytmiczną w panelu Near Duplicate Dataset i liniową w panelu DISC2021, w którym wszystkie zaznaczone progi mają FPR równy zeru. Opracowanie własne na podstawie plików \texttt{crystal\_roc.csv}, \texttt{disc\_roc.csv} i \texttt{*\_metrics.json} (\texttt{tune\_threshold.ipynb}, 28.11.2026).}
     \label{fig:roc}
 \end{figure}
 
 \begin{figure}[!htbp]
     \centering
     \includegraphics[width=\linewidth]{ch5/w3-tpr-fpr.pdf}
-    \caption{TPR i FPR w funkcji progu z pasmami 95-procentowych przedziałów Wilsona; linia pionowa oznacza domyślny próg 0,60. Opracowanie własne na podstawie plików \texttt{crystal\_sweep.csv} i \texttt{disc\_sweep.csv} (\texttt{tune\_threshold.ipynb}, 22.11.2026).}
+    \caption{TPR i FPR par w funkcji progu z pasmami 95-procentowych przedziałów: bootstrap po grupach dla Near Duplicate Dataset, przedział Wilsona dla DISC2021. Linia przerywana oznacza odsetek zdjęć, dla których zdjęcie innego produktu leży w odległości nie większej niż \(t\), a linia pionowa domyślny próg 0,60. Opracowanie własne na podstawie plików \texttt{crystal\_sweep.csv}, \texttt{crystal\_nn\_sweep.csv} i \texttt{disc\_sweep.csv} (\texttt{tune\_threshold.ipynb}, 28.11.2026).}
     \label{fig:tpr-fpr}
 \end{figure}
 
 \begin{table}[!htbp]
 \centering
-\caption{TPR i FPR w progach raportowanych z 95-procentowymi przedziałami Wilsona. Opracowanie własne na podstawie plików \texttt{crystal\_metrics.json} i \texttt{disc\_metrics.json} (\texttt{tune\_threshold.ipynb}, 22.11.2026).}
+\caption{TPR i FPR par w progach raportowanych z 95-procentowymi przedziałami: bootstrap po grupach dla Near Duplicate Dataset, przedział Wilsona dla DISC2021. Opracowanie własne na podstawie plików \texttt{crystal\_cv.json} i \texttt{disc\_metrics.json} (\texttt{tune\_threshold.ipynb}, 28.11.2026).}
 \label{tab:progi-metryki}
 \begin{tabular}{|c|l|l|l|l|}
 \hline
 & \multicolumn{2}{c|}{\textbf{Near Duplicate Dataset}} & \multicolumn{2}{c|}{\textbf{DISC2021}} \\
 \(\boldsymbol{t}\) & \textbf{TPR [\%]} & \textbf{FPR [\%]} & \textbf{TPR [\%]} & \textbf{FPR [\%]} \\
 \hline
-0,10 & 1,2 [0,8; 1,8] & 0 [0; 0,004] & 4,0 [2,0; 7,7] & 0 [0; 0,95] \\
-0,25 & 16,0 [14,4; 17,6] & 0,041 [0,031; 0,056] & 19,0 [14,2; 25,0] & 0 [0; 0,95] \\
-0,40 & 70,8 [68,9; 72,8] & 0,184 [0,159; 0,212] & 39,5 [33,0; 46,4] & 0 [0; 0,95] \\
-0,60 & 97,8 [97,1; 98,4] & 1,234 [1,168; 1,304] & 61,0 [54,1; 67,5] & 0 [0; 0,95] \\
+0,10 & 1,2 [0,5; 2,2] & 0 [0; 0] & 4,0 [2,0; 7,7] & 0 [0; 0,95] \\
+0,25 & 15,9 [11,3; 21,5] & 0,041 [0; 0,210] & 19,0 [14,2; 25,0] & 0 [0; 0,95] \\
+0,40 & 70,8 [61,8; 79,7] & 0,184 [0,006; 0,682] & 39,5 [33,0; 46,4] & 0 [0; 0,95] \\
+0,60 & 97,8 [95,7; 99,5] & 1,234 [0,447; 2,513] & 61,0 [54,1; 67,5] & 0 [0; 0,95] \\
 \hline
 \end{tabular}
 \end{table}
 
-Z wyników wynikają dwie rekomendacje. Dla danych, w których duplikaty są kopiami w sensie SSCD, domyślny próg \(0{,}60\) jest bezpieczny: żadna z 400 trudnych par negatywnych DISC2021 nie spadła poniżej progu, a FPR równy zeru pozostaje na siatce progów aż do \(0{,}73\), przy którym wykrywanych jest 75\% kopii. Dla zdjęć produktów próg \(0{,}60\) przepuszcza 1254 ze 101\,627 par różnych przedmiotów. Ograniczenie FPR do 1\% wymaga progu \(0{,}57\) przy czułości 96,7\%, a do 0,1\% progu \(0{,}32\), przy którym czułość spada do 41\%. Ponieważ fałszywy alarm oznacza utratę obrazu, w katalogach zdjęć produktów lepiej przyjąć niższy próg, np. \(0{,}57\), a wartość \(0{,}60\) pozostawić dla repozytoriów, w których duplikaty powstają przez kopiowanie i edycję plików.
+Pary jednego produktu nie są od siebie niezależne. Wszystkie 2113 par pozytywnych i 101\,627 negatywnych powstaje z 456 zdjęć 64 produktów, a każde zdjęcie występuje w około 450 parach. Dlatego przedziały dla tego zbioru w tabeli~\ref{tab:progi-metryki} wyznaczono metodą bootstrap po grupach. Są kilkakrotnie szersze od przedziałów Wilsona: przy progu \(0{,}60\) FPR par leży między 0,45\% a 2,51\%.
+
+Brama nie ocenia jednak par. Porównuje nowy obraz z najbliższym zapisanym wektorem, więc o błędzie decyduje to, czy w zasięgu progu leży choć jedno zdjęcie innego produktu. Tabela~\ref{tab:najblizszy-sasiad} podaje dla każdego progu trzy odsetki zdjęć. Pierwszy opisuje pierwsze zdjęcie nowego produktu przesłane do magazynu ze wszystkimi pozostałymi produktami: zostanie ono odrzucone albo podmieni obcy obraz, jeśli zdjęcie innego produktu leży w odległości nie większej niż \(t\). Dwa pozostałe dotyczą magazynu, w którym są już inne zdjęcia tego samego produktu, a najbliższy sąsiad może należeć do właściwej albo do obcej grupy. Przy progu \(0{,}60\) zdjęcie innego produktu ma w zasięgu 239 z 456 zdjęć, czyli 52,4\%, choć FPR par wynosi tylko 1,2\%. Można oczekiwać, że w większym katalogu odsetek ten będzie wyższy, bo każdy kolejny produkt dokłada kandydatów na bliskiego obcego sąsiada.
+
+\begin{table}[!htbp]
+\centering
+\caption{Błędy na poziomie najbliższego sąsiada na zbiorze Near Duplicate Dataset (456 zdjęć, 64 produkty) z 95-procentowymi przedziałami bootstrap po grupach. Opracowanie własne na podstawie pliku \texttt{crystal\_nn\_metrics.json} (\texttt{tune\_threshold.ipynb}, 28.11.2026).}
+\label{tab:najblizszy-sasiad}
+\small
+\begin{tabular}{|c|>{\raggedright\arraybackslash}p{0.25\textwidth}|>{\raggedright\arraybackslash}p{0.25\textwidth}|>{\raggedright\arraybackslash}p{0.25\textwidth}|}
+\hline
+\(\boldsymbol{t}\) & \textbf{Nowy produkt dopasowany do innego [\%]} & \textbf{Najbliższe zdjęcie tego samego produktu w zasięgu [\%]} & \textbf{Najbliższe zdjęcie innego produktu w zasięgu [\%]} \\
+\hline
+0,10 & 0,0 [0,0; 0,0] & 9,0 [4,4; 14,7] & 0,0 [0,0; 0,0] \\
+0,15 & 2,0 [0,0; 4,8] & 21,9 [15,0; 30,1] & 1,5 [0,0; 3,8] \\
+0,20 & 3,9 [0,0; 9,8] & 38,2 [29,3; 47,9] & 2,4 [0,0; 6,4] \\
+0,25 & 5,5 [0,2; 13,6] & 55,7 [46,5; 64,6] & 2,4 [0,0; 6,4] \\
+0,32 & 10,1 [2,2; 19,6] & 81,4 [72,7; 88,9] & 2,6 [0,0; 6,5] \\
+0,40 & 14,7 [5,6; 25,4] & 92,5 [86,5; 97,3] & 2,6 [0,0; 6,5] \\
+0,57 & 46,3 [33,4; 59,6] & 97,1 [93,3; 99,8] & 2,6 [0,0; 6,5] \\
+0,60 & 52,4 [39,3; 65,2] & 97,4 [93,5; 100,0] & 2,6 [0,0; 6,5] \\
+\hline
+\end{tabular}
+\end{table}
+
+Próg wybrany na tych samych danych, na których mierzy się jego skuteczność, może dawać zbyt optymistyczny obraz. W walidacji krzyżowej po grupach reguła wyboru największego progu z FPR par nie większym niż 1\% wskazała w pięciu podziałach progi od 0,54 do 0,59. Na częściach testowych dała łącznie TPR 96,2\% i FPR 0,51\%, więc wartość \(0{,}57\) wyznaczona na całym zbiorze się utrzymuje. Wersja tej reguły dla 0,1\% jest niestabilna: progi wahały się od 0,28 do 0,45, a FPR na częściach testowych wyniósł 0,15\%. Reguła ograniczająca do 5\% odsetek nowych produktów dopasowanych do innego wskazała progi od 0,21 do 0,31. Na częściach testowych odsetek ten wyniósł 6,1\%, a najbliższe zdjęcie tego samego produktu w zasięgu progu miało 52,9\% zdjęć. Wyniki zapisuje plik \texttt{crystal\_cv.json}.
+
+Punktem odniesienia są skróty percepcyjne, które podrozdział~\ref{subsubsec:wnioski-deduplikacja} wskazuje jako niewystarczające. Tabela~\ref{tab:phash-porownanie} porównuje je z SSCD na tych samych obrazach i według tych samych definicji. Na zbiorze Near Duplicate Dataset pole pod krzywą ROC wynosi 0,828 dla pHash i 0,854 dla dHash wobec 0,998 dla SSCD, a przy FPR par ograniczonym do 1\% skróty wykrywają 31--32\% par jednego produktu. Na DISC2021 przewaga SSCD jest wyraźniejsza. Najbliższa niewłaściwa referencja w sensie odległości Hamminga leży zwykle bliżej niż właściwa, więc AUC obu skrótów spada poniżej 0,5. Bez fałszywych alarmów pHash wykrywa 16,5\% kopii, dHash 10,5\%, a SSCD 75\%.
+
+\begin{table}[!htbp]
+\centering
+\caption{Porównanie SSCD ze skrótami percepcyjnymi pHash i dHash (64 bity, odległość Hamminga podzielona przez 64). Na DISC2021 negatywem jest najbliższa niewłaściwa referencja według odległości danej metody. Opracowanie własne na podstawie pliku \texttt{results/baseline\_phash/comparison.csv} (\texttt{baseline\_phash.py}, 28.11.2026).}
+\label{tab:phash-porownanie}
+\small
+\begin{tabular}{|l|>{\raggedleft\arraybackslash}p{0.09\textwidth}|>{\raggedleft\arraybackslash}p{0.15\textwidth}|>{\raggedleft\arraybackslash}p{0.2\textwidth}|>{\raggedleft\arraybackslash}p{0.09\textwidth}|>{\raggedleft\arraybackslash}p{0.13\textwidth}|}
+\hline
+& \multicolumn{3}{c|}{\textbf{Near Duplicate Dataset}} & \multicolumn{2}{c|}{\textbf{DISC2021}} \\
+\textbf{Metoda} & \textbf{AUC} & \textbf{TPR przy FPR \(\leq\) 1\% [\%]} & \textbf{Zdjęcie tego samego produktu w zasięgu\(^{*}\) [\%]} & \textbf{AUC} & \textbf{TPR przy FPR = 0 [\%]} \\
+\hline
+SSCD & 0,998 & 96,7 & 52,6 & 0,856 & 75,0 \\
+pHash & 0,828 & 30,8 & 37,1 & 0,318 & 16,5 \\
+dHash & 0,854 & 32,0 & 24,1 & 0,328 & 10,5 \\
+\hline
+\multicolumn{6}{|p{0.86\textwidth}|}{\footnotesize\(^{*}\)\,Przy największym progu, przy którym co najwyżej 5\% nowych produktów zostaje dopasowanych do innego.} \\
+\hline
+\end{tabular}
+\end{table}
+
+Z wyników wynikają dwie rekomendacje. Dla danych, w których duplikaty są kopiami w sensie SSCD, domyślny próg \(0{,}60\) jest bezpieczny: żadna z 400 trudnych par negatywnych DISC2021 nie spadła poniżej progu, a FPR równy zeru utrzymuje się na siatce progów aż do \(0{,}73\), przy którym wykrywanych jest 75\% kopii. Dla zdjęć produktów ten sam próg jest za wysoki. Pierwsze zdjęcie nowego produktu zostałoby w około połowie przypadków odrzucone albo podmieniłoby zdjęcie innego produktu, a próg \(0{,}57\), który ogranicza FPR par do 1\%, prawie tego nie zmienia (46,3\%). Odsetek ten spada do 4,8\% dopiero przy progu \(0{,}24\), zbliżonym do progu 0,25 podanego przez autorów modelu dla kopii~\cite{sscd_repo}. Wtedy jednak najbliższe zdjęcie tego samego produktu w zasięgu progu ma tylko 52,6\% zdjęć. Odrębne ujęcia jednego przedmiotu nie są kopiami w sensie SSCD, dlatego w katalogach zdjęć produktów brama powinna pracować z progiem około \(0{,}25\), a pewne wykrywanie takich par wymagałoby innego modelu.
 
 % Wynik całego potoku w trybie A (eval_meta.ipynb, ziarna 7, 11, 13) - do uzupełnienia po przebiegu:
 % \begin{figure}[!htbp]
@@ -112,7 +160,7 @@ Z wyników wynikają dwie rekomendacje. Dla danych, w których duplikaty są kop
 % liczba FP_dedup w kohorcie distractor, liczba FN w kohorcie augmented.
 
 % -------------------------------------------------------------------------
-\subsection{Wydajność potoku deduplikacyjnego (Pipeline Performance)}
+\subsection{Wydajność potoku deduplikacyjnego}
 \label{sec:wydajonsc-potoku}
 
 Każdy obraz, który nie jest duplikatem binarnym, przechodzi w AI Workerze przez ocenę jakości, wyznaczenie wektora i rozstrzygnięcie w PostgreSQL. Pierwsze dwa kroki zmierzono kolejno dla 1395 obrazów próby DISC2021, po pominięciu pięciu pierwszych wywołań rozgrzewających, z PyTorch używającym sześciu wątków. Wyniki przedstawiają rysunek~\ref{fig:czas-ai} i tabela~\ref{tab:czasy-ai}. Wyznaczenie wektora SSCD trwa w medianie 153,8~ms i odpowiada za 94,8\% łącznego czasu obu kroków, a ocena jakości trwa w medianie 8,8~ms.

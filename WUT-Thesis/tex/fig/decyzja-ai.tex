@@ -12,34 +12,37 @@
     edge/.style={-{Stealth[length=2.2mm]}, line width=0.6pt, draw=black!80},
     lbl/.style={font=\footnotesize, text=black!85},
   ]
-  % przed transakcją
+  % przed transakcją: oba kroki kolejno w wątku obsługującym żądanie
   \node[box] (score) at (-2.1,0) {ocena InfoGain $Q_n$\\{\footnotesize\texttt{score\_ms}}};
   \node[box] (embed) at (2.1,0) {wektor SSCD $\mathbf{e}$\\{\footnotesize\texttt{embed\_ms}}};
-  \node[lbl, above=1mm of score.north east, anchor=south] {po odebraniu całego strumienia, równolegle w 4 wątkach gRPC};
+  \node[lbl, above=1mm of score.north east, anchor=south] {po odebraniu całego strumienia, kolejno; do 4 żądań obsługiwanych naraz};
 
   % transakcja
   \node[box] (lock) at (0,-2.0) {{\scriptsize\texttt{pg\_advisory\_xact\_lock}}\\{\scriptsize\texttt{(74821001)}}};
   \node[box] (nn) at (0,-3.45) {najbliższy sąsiad\\{\footnotesize\texttt{ORDER BY <=> LIMIT 1}, HNSW}};
   \node[decision] (d1) at (0,-5.25) {brak sąsiada\\lub $d'>t$?};
-  \node[box] (ins) at (-4.3,-5.25) {\texttt{INSERT \ldots}\\\texttt{ON CONFLICT}};
-  \node[box] (lockrow) at (0,-7.05) {\texttt{SELECT \ldots}\\\texttt{FOR UPDATE}};
-  \node[decision] (d2) at (0,-8.75) {$Q_n>Q_o$?};
-  \node[box] (upd) at (4.3,-8.75) {\texttt{UPDATE \ldots}\\\texttt{WHERE id}};
+  \node[decision] (dk) at (0,-7.15) {sąsiad ma\\ten sam klucz?};
+  \node[box] (ins) at (-4.3,-7.15) {\texttt{INSERT \ldots}\\\texttt{ON CONFLICT}};
+  \node[box] (lockrow) at (0,-8.95) {\texttt{SELECT \ldots}\\\texttt{FOR UPDATE}};
+  \node[decision] (d2) at (0,-10.65) {$Q_n>Q_o$?};
+  \node[box] (upd) at (4.3,-10.65) {\texttt{UPDATE \ldots}\\\texttt{WHERE id}};
 
   % statusy i decyzje bramy
-  \node[status] (s1) at (-4.3,-10.9) {\texttt{inserted}};
-  \node[status] (s2) at (0,-10.9) {\texttt{duplicate\_rejected}};
-  \node[status] (s3) at (4.3,-10.9) {\texttt{replaced}};
-  \node[gw] (g1) at (-4.3,-12.35) {\texttt{accept\_full}};
-  \node[gw] (g2) at (0,-12.35) {\texttt{soft\_dedup}};
-  \node[gw] (g3) at (4.3,-12.35) {\texttt{accept\_full} +\\\texttt{ReplaceExisting}};
+  \node[status] (s1) at (-4.3,-12.8) {\texttt{inserted}};
+  \node[status] (s2) at (0,-12.8) {\texttt{duplicate\_rejected}};
+  \node[status] (s3) at (4.3,-12.8) {\texttt{replaced}};
+  \node[gw] (g1) at (-4.3,-14.25) {\texttt{accept\_full}};
+  \node[gw] (g2) at (0,-14.25) {\texttt{soft\_dedup}};
+  \node[gw] (g3) at (4.3,-14.25) {\texttt{accept\_full} +\\\texttt{ReplaceExisting}};
 
-  \draw[edge] (score.south) |- ($(lock.north)+(0,0.4)$) -- (lock.north);
+  \draw[edge] (score) -- (embed);
   \draw[edge] (embed.south) |- ($(lock.north)+(0,0.4)$) -- (lock.north);
   \draw[edge] (lock) -- (nn);
   \draw[edge] (nn) -- (d1);
-  \draw[edge] (d1) -- node[lbl, above] {tak} (ins);
-  \draw[edge] (d1) -- node[lbl, right] {nie} (lockrow);
+  \draw[edge] (d1.west) -| node[lbl, above, pos=0.25] {tak} (ins.north);
+  \draw[edge] (d1) -- node[lbl, right] {nie} (dk);
+  \draw[edge] (dk) -- node[lbl, above] {tak} (ins);
+  \draw[edge] (dk) -- node[lbl, right] {nie} (lockrow);
   \draw[edge] (lockrow) -- (d2);
   \draw[edge] (d2) -- node[lbl, above] {tak} (upd);
   \draw[edge] (d2) -- node[lbl, right] {nie ($Q_n\leq Q_o$)} (s2);
