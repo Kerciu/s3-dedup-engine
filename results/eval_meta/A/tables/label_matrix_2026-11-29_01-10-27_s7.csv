@@ -1,0 +1,5 @@
+cohort,TP_dedup,TP_substitute,FP_dedup,FP_substitute,FN,TN,failed
+ref,0,0,1,0,0,999,0
+exact_dup,200,0,0,0,0,0,0
+augmented,69,53,0,0,78,0,0
+distractor,0,0,0,0,0,200,0
