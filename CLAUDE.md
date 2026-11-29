@@ -14,7 +14,7 @@ Engineering thesis project (WUT EiTI): a gateway that does visual soft-deduplica
 
 ## Commands
 
-Local stack (LocalStack S3+DynamoDB, pgvector Postgres, AI worker on :50051):
+Local stack (LocalStack S3+DynamoDB on :4566, pgvector Postgres on host port :55432 because a host PostgreSQL holds 5432, AI worker on :50051):
 ```bash
 docker compose -f infra/docker/docker-compose.yml up --build -d
 docker compose -f infra/docker/docker-compose.yml down -v   # reset state; volumes persist the indexes between runs

@@ -42,7 +42,9 @@ services:
       - POSTGRES_USER=dedup
       - POSTGRES_PASSWORD=dedup
     ports:
-      - "5432:5432"
+      # 55432 on the host: a PostgreSQL installed on the host usually holds
+      # 5432 and would answer the host-side scripts instead of this container.
+      - "55432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:

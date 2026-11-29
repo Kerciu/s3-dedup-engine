@@ -37,7 +37,9 @@ LOCALSTACK = "http://localhost:4566"
 REGION = "eu-central-1"
 BUCKET = "raw-tickets-bucket"
 TABLE = "ticket-hashes"
-PG_DSN = "postgresql://dedup:dedup@localhost:5432/dedup"
+# Compose publishes PostgreSQL on 55432: a PostgreSQL installed on the host
+# usually holds 5432 and would answer instead of the container.
+PG_DSN = os.environ.get("EVAL_PG_DSN", "postgresql://dedup:dedup@localhost:55432/dedup")
 PG_TABLE = "image_embeddings"
 COMPOSE_FILE = Path("infra") / "docker" / "docker-compose.yml"
 

@@ -15,7 +15,7 @@ Engineering Thesis @ WUT — Visual Data Deduplication Gateway
 docker compose -f infra/docker/docker-compose.yml up --build -d
 ```
 
-The stack is LocalStack (S3, DynamoDB), PostgreSQL with pgvector and the AI worker; image tags are pinned. The gateway is not a container: it runs on the host (below).
+The stack is LocalStack (S3, DynamoDB), PostgreSQL with pgvector and the AI worker; image tags are pinned. PostgreSQL is published on host port **55432**, not 5432, so that a PostgreSQL installed on the host cannot answer the evaluation scripts instead (override with `EVAL_PG_DSN`). The gateway is not a container: it runs on the host (below).
 
 The worker image installs exactly the versions in `services/ai_worker/uv.lock`, the same ones the host notebooks use. `pyproject.toml` takes torch from the PyTorch CPU index on every platform, so the lock holds no CUDA wheels. The SSCD weights are fetched at build time from a pinned Hugging Face commit (`SSCD_REVISION` in `const/sscd.py`). `load()` refuses a file whose SHA-256 differs from `SSCD_WEIGHTS_SHA256`. `scripts/embed_parity.py` checks that host and container compute the same vectors.
 
