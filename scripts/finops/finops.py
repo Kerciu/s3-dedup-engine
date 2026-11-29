@@ -866,7 +866,7 @@ def print_report(args, wl: Workload, base_infra: Infra, p: Pricing) -> None:
         " [8] WARIANT A: zbiór wgrany raz, potem nic nie przybywa; S3 + DynamoDB + indeks stoją"
     )
     print(sub)
-    hdr = f"    {'Backend wektorowy':<46}{'utrzym./mies.':>14}{'oszcz./mies.':>14}{'zwrot dla V':>26}{'V_min':>16}"
+    hdr = f"    {'Backend wektorowy':<46}{'utrzym./mies.':>14}{'oszcz./mies.':>14} {'zwrot dla V':>25}{'V_min':>16}"
     print(hdr)
     results_a = {}
     for b in BACKENDS:
@@ -878,7 +878,7 @@ def print_report(args, wl: Workload, base_infra: Infra, p: Pricing) -> None:
         vmin = static_viability_volume(wl, inf, p)
         results_a[b] = (led, pb, vmin)
         print(
-            f"    {BACKEND_NAMES[b]:<46}{fmt_money(maint, 2):>14}{fmt_money(save, 2):>14}{fmt_months(pb):>26}{fmt_gb(vmin):>16}"
+            f"    {BACKEND_NAMES[b]:<46}{fmt_money(maint, 2):>14}{fmt_money(save, 2):>14} {fmt_months(pb):>25}{fmt_gb(vmin):>16}"
         )
     print(
         "\n    Minimalny jednorazowy zbiór V, aby po M miesiącach stania wyjść na zero:"
@@ -1289,7 +1289,11 @@ def _plot_w11_zoom(ax, rows: list[dict], variant: str) -> None:
 
 
 def plot_w12(
-    csv_path: Path, out_dir: Path, measured_r: float | None, r_label: str
+    csv_path: Path,
+    out_dir: Path,
+    measured_r: float | None,
+    r_label: str,
+    extra_marks: list[tuple[float, str]] | None = None,
 ) -> None:
     import matplotlib
 
@@ -1339,6 +1343,18 @@ def plot_w12(
         ax.annotate(
             r_label,
             (measured_r, 0.97),
+            xycoords=("data", "axes fraction"),
+            xytext=(4, 0),
+            textcoords="offset points",
+            va="top",
+            fontsize=8,
+        )
+    # e.g. the R measured in eval_meta mode A on the scenario's curves
+    for r_mark, mark_label in extra_marks or []:
+        ax.axvline(r_mark, color="#0b0b0b", lw=1.0, linestyle=(0, (4, 2)))
+        ax.annotate(
+            mark_label,
+            (r_mark, 0.97),
             xycoords=("data", "axes fraction"),
             xytext=(4, 0),
             textcoords="offset points",
@@ -1422,6 +1438,13 @@ def main() -> None:
         "--plot", metavar="KATALOG", help="zapisz wykresy W11 i W12 (PDF + PNG)"
     )
     ap.add_argument(
+        "--mark-r",
+        type=float,
+        nargs="+",
+        metavar="R",
+        help="zaznacz na W12 dodatkowe R = X + Y + Z, np. zmierzone w trybie A",
+    )
+    ap.add_argument(
         "--fig-dir",
         metavar="KATALOG",
         help="skopiuj W11 i W12 także tutaj (np. WUT-Thesis/tex/img/ch5)",
@@ -1448,7 +1471,10 @@ def main() -> None:
         help="Z: udział podmian lepszą jakością",
     )
     ap.add_argument(
-        "--size-mb", type=float, default=2.5, help="średni rozmiar pliku [MB]"
+        "--size-mb",
+        type=float,
+        default=None,
+        help="średni rozmiar pliku [MB]; domyślnie 2,5, a z --from-eval zmierzony",
     )
     ap.add_argument(
         "--name-len", type=int, default=23, help="średnia długość nazwy pliku [znaki]"
@@ -1510,7 +1536,7 @@ def main() -> None:
         x_semantic=args.semantic_dups,
         y_full=args.full_dups,
         z_substituted=args.substituted,
-        avg_file_mb=args.size_mb,
+        avg_file_mb=args.size_mb if args.size_mb is not None else 2.5,
         file_name_len=args.name_len,
         similar_chunk_hit=args.similar_chunk_hit,
         z_size_ratio=args.z_size_ratio if args.z_size_ratio is not None else 1.0,
@@ -1523,13 +1549,18 @@ def main() -> None:
             x_semantic=measured["x_semantic"],
             y_full=measured["y_full"],
             z_substituted=measured["z_substituted"],
-            avg_file_mb=measured["avg_file_mb"],
+            avg_file_mb=(
+                args.size_mb if args.size_mb is not None else measured["avg_file_mb"]
+            ),
             z_size_ratio=(
                 args.z_size_ratio
                 if args.z_size_ratio is not None
                 else measured["z_size_ratio"]
             ),
-            source=measured["source"],
+            source=measured["source"]
+            + (
+                f"; rozmiar pliku {args.size_mb} MB" if args.size_mb is not None else ""
+            ),
         )
     infra = Infra(
         local_fixed_month=args.local_fixed,
@@ -1580,7 +1611,10 @@ def main() -> None:
             label = ("R zmierzone = " if measured else "R scenariusza = ") + _pl(
                 round(wl.r_storage, 3)
             )
-            plot_w12(sweep_r_path, out, wl.r_storage, label)
+            marks = [
+                (r, "R zmierzone = " + _pl(round(r, 2))) for r in (args.mark_r or [])
+            ]
+            plot_w12(sweep_r_path, out, wl.r_storage, label, marks)
             print(f"zapisano wykresy W11 i W12 w {out}")
             if args.fig_dir:
                 import shutil
