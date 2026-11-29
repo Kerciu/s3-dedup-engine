@@ -474,7 +474,7 @@ Progi raportowane w notatniku mają określone znaczenie: 0,60 jest domyślną w
 
 \subsubsection{Ocena potoku na zbiorze DISC2021}
 
-Notatnik \texttt{eval\_meta.ipynb} ocenia cały system na zbiorze DISC2021, przygotowanym przez Meta do konkursu Image Similarity Challenge 2021~\cite{douze2021disc,papakipos2022isc}. Zbiór zawiera milion obrazów referencyjnych bez przekształceń oraz po 50\,000 zapytań w zbiorach rozwojowym i testowym. W każdym z nich 10\,000 zapytań to przekształcone kopie obrazów referencyjnych, a 40\,000 to obrazy rozpraszające bez odpowiednika~\cite{douze2021disc}. Użyty lokalnie plik odpowiedzi \texttt{dev\_queries\_groundtruth.csv} zawiera 10\,000 par zapytanie--referencja dla identyfikatorów od \texttt{Q00003} do \texttt{Q49996}.
+Cały system ocenia notatnik \texttt{eval\_meta.ipynb} na zbiorze DISC2021, który Meta przygotowała do konkursu Image Similarity Challenge 2021~\cite{douze2021disc,papakipos2022isc}. Zbiór liczy milion obrazów referencyjnych. Zapytań jest po 50\,000 w części rozwojowej i testowej, przy czym w każdej z nich tylko 10\,000 to przekształcone kopie referencji, a pozostałe 40\,000 to obrazy rozpraszające bez odpowiednika~\cite{douze2021disc}. Lokalny plik odpowiedzi \texttt{dev\_\allowbreak queries\_\allowbreak groundtruth.csv} potwierdza tę liczbę: zawiera 10\,000 par zapytanie--referencja o identyfikatorach od \texttt{Q00003} do \texttt{Q49996}.
 
 Notatnik korzysta z jednego archiwum obrazów referencyjnych (\texttt{refs\_50k\_0}, około 5\% zbioru referencyjnego) i jednego archiwum zapytań rozwojowych (\texttt{dev\_queries\_50k\_0}). Próbę buduje funkcja \texttt{build\_sample} z czterech kohort:
 
