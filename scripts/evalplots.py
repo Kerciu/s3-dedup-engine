@@ -695,7 +695,7 @@ def plot_size_vs_time(events: pd.DataFrame):
         comma_axis(ax.xaxis, log=True)
         comma_axis(ax.yaxis, log=True)
         ax.set_title(
-            f"{outcome} (n = {int(mask.sum())})", fontsize=8, loc="left", color=INK
+            f"{outcome}\n(n = {int(mask.sum())})", fontsize=8, loc="left", color=INK
         )
         ax.set_xlabel("rozmiar pliku [KiB]")
     axes[0][0].set_ylabel("łączny czas etapów [ms]")
