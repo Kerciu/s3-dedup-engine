@@ -1,0 +1,551 @@
+<!doctype html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Semantyczna deduplikacja obrazów przed Amazon S3 · seminarium dyplomowe</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/dist/reset.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/dist/reveal.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/dist/theme/white.css">
+<style>
+  :root {
+    --navy: #22313f;
+    --blue: #2a78d6;
+    --blue-soft: #e8f1fc;
+    --orange: #eb6834;
+    --orange-soft: #fdf0e9;
+    --green: #1baf7a;
+    --green-soft: #e7f6ef;
+    --ink: #1d1d1b;
+    --muted: #52514e;
+    --line: #d9d8d4;
+    --paper: #f6f6f3;
+    --r-main-font-size: 30px;
+    --r-main-color: var(--ink);
+    --r-heading-color: var(--navy);
+    --r-heading-text-transform: none;
+    --r-heading-letter-spacing: normal;
+    --r-heading-font-weight: 700;
+    --r-link-color: var(--blue);
+  }
+  .reveal .slides section { text-align: left; }
+  .reveal h1 { font-size: 1.6em; line-height: 1.2; }
+  .reveal h2 {
+    font-size: 1.35em;
+    margin: 0 0 0.55em 0;
+    padding-bottom: 0.2em;
+    border-bottom: 3px solid var(--blue);
+    display: inline-block;
+  }
+  .reveal ul { margin: 0 0 0 1.1em; }
+  .reveal li { margin: 0.28em 0; line-height: 1.3; }
+  .reveal li::marker { color: var(--blue); }
+  .reveal img { margin: 0; }
+  .reveal strong { color: var(--navy); }
+  .num { color: var(--blue); font-weight: 700; }
+  .warn { color: var(--orange); font-weight: 700; }
+  .muted { color: var(--muted); }
+  .small { font-size: 0.72em; }
+  .xsmall { font-size: 0.58em; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 44px; align-items: start; }
+  .cols-60 { display: grid; grid-template-columns: 1.25fr 1fr; gap: 40px; align-items: start; }
+  .cols-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 26px; align-items: start; }
+  .fig { margin: 0; }
+  .fig img { width: 100%; display: block; }
+  .fig figcaption { font-size: 0.5em; color: var(--muted); margin-top: 6px; line-height: 1.3; }
+  .card {
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 16px 20px;
+    background: var(--paper);
+  }
+  .card h3 { font-size: 0.8em; margin: 0 0 0.35em 0; color: var(--navy); text-transform: none; }
+  .card p, .card li { font-size: 0.68em; margin: 0.2em 0; line-height: 1.35; }
+  .card ul { margin-left: 1em; }
+  .card.blue { background: var(--blue-soft); border-color: #b9d3f3; }
+  .card.orange { background: var(--orange-soft); border-color: #f5c9b5; }
+  .card.green { background: var(--green-soft); border-color: #b4e3cf; }
+  .question { display: flex; gap: 14px; align-items: baseline; }
+  .question .tag {
+    flex: none; font-weight: 700; color: #fff; background: var(--blue);
+    border-radius: 8px; padding: 2px 10px; font-size: 0.7em;
+  }
+  .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 18px; }
+  .step {
+    position: relative; border: 1px solid var(--line); border-radius: 12px;
+    padding: 12px 14px; background: var(--paper); font-size: 0.6em; line-height: 1.32;
+  }
+  .step b { display: block; font-size: 1.12em; color: var(--navy); margin-bottom: 4px; }
+  .step .n {
+    display: inline-block; width: 1.6em; height: 1.6em; line-height: 1.6em; text-align: center;
+    border-radius: 50%; background: var(--blue); color: #fff; font-weight: 700; margin-right: 6px;
+  }
+  .step.stop { border-color: #f5c9b5; background: var(--orange-soft); }
+  .step:not(:last-child)::after {
+    content: "→"; position: absolute; right: -14px; top: 38%; color: var(--muted); font-size: 1.3em;
+  }
+  .stages { display: flex; gap: 18px; align-items: stretch; margin: 10px 0 24px 0; }
+  .stage { flex: 1; border-radius: 14px; padding: 16px 18px; font-size: 0.66em; line-height: 1.35; }
+  .stage b { display: block; font-size: 1.15em; margin-bottom: 6px; }
+  .stage.s1 { background: var(--paper); border: 1px solid var(--line); }
+  .stage.s2 { background: var(--blue-soft); border: 1px solid #b9d3f3; }
+  .stage.s3 { background: var(--green-soft); border: 1px solid #b4e3cf; }
+  .arrow { align-self: center; font-size: 1.4em; color: var(--muted); }
+  .variants { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .variant { border: 1px solid var(--line); border-radius: 12px; padding: 12px; text-align: center; background: #fff; }
+  .variant svg { display: block; margin: 0 auto 8px auto; }
+  .variant .meta { font-size: 0.5em; color: var(--muted); line-height: 1.35; }
+  .variant .hash { font-family: ui-monospace, Consolas, monospace; font-size: 0.46em; color: var(--orange); margin-top: 6px; }
+  table.simple { border-collapse: collapse; font-size: 0.62em; width: 100%; }
+  table.simple th, table.simple td { border-bottom: 1px solid var(--line); padding: 8px 10px; text-align: right; }
+  table.simple th:first-child, table.simple td:first-child { text-align: left; }
+  table.simple th { color: var(--navy); font-weight: 700; border-bottom: 2px solid var(--navy); }
+  .placeholder {
+    border: 2px dashed var(--line); border-radius: 12px; padding: 22px; color: var(--muted);
+    font-size: 0.56em; line-height: 1.4; background: #fcfcfb; min-height: 250px;
+    display: flex; flex-direction: column; justify-content: center;
+  }
+  .footer {
+    position: fixed; left: 28px; bottom: 14px; font-size: 13px; color: #8a8985; z-index: 10;
+    font-family: "Source Sans Pro", Helvetica, sans-serif;
+  }
+  .title-slide { text-align: left; }
+  .title-slide .logo { height: 86px; margin-bottom: 34px; }
+  .title-slide h1 { color: var(--navy); margin-bottom: 0.6em; }
+  .title-slide .who { font-size: 0.8em; line-height: 1.5; }
+  .title-slide .where { font-size: 0.6em; color: var(--muted); margin-top: 1.2em; line-height: 1.5; }
+  .bigq { font-size: 1.5em; color: var(--navy); font-weight: 700; margin-top: 1.6em; }
+  svg text { font-family: "Source Sans Pro", Helvetica, sans-serif; }
+</style>
+</head>
+<body>
+<div class="footer">Kacper Górski · Semantyczna deduplikacja obrazów przed Amazon S3 · seminarium dyplomowe</div>
+<div class="reveal">
+<div class="slides">
+
+<!-- 1. Tytuł -->
+<section class="title-slide" data-state="title">
+  <img class="logo" src="../WUT-Thesis/tex/img/logopw2.png" alt="Politechnika Warszawska">
+  <h1>Projekt inteligentnej bramy (Gateway) oraz narzędzia CLI do semantycznej deduplikacji danych w systemach Cloud Storage</h1>
+  <div class="who"><strong>Kacper Górski</strong><br>Promotor: dr inż. Łukasz Lepak</div>
+  <div class="where">Seminarium dyplomowe · Instytut Informatyki<br>Wydział Elektroniki i Technik Informacyjnych · 2026</div>
+  <aside class="notes">
+    Dzień dobry. Nazywam się Kacper Górski, a moja praca dotyczy bramy, która przed zapisem do chmury wyłapuje powtarzające się obrazy, także wtedy, gdy nie są identyczne co do bajtu. Promotorem pracy jest dr inż. Łukasz Lepak.
+    Przez najbliższe kilkanaście minut pokażę, skąd wziął się problem, jak wygląda zbudowany system, jak go sprawdziłem i kiedy takie rozwiązanie się opłaca.
+  </aside>
+</section>
+
+<!-- 2. Problem -->
+<section>
+  <h2>Problem: ten sam obraz, wiele plików</h2>
+  <div class="cols-60">
+    <div>
+      <ul>
+        <li>Amazon S3 rozlicza <strong>każdy przechowywany bajt</strong> i każdą operację zapisu</li>
+        <li>Sklepy, media społecznościowe, archiwa: ten sam obraz trafia do magazynu wielokrotnie</li>
+        <li>Funkcja skrótu rozpoznaje tylko kopię <strong>identyczną co do bajtu</strong></li>
+        <li>Efekt lawinowy: jeden zmieniony bajt daje <span class="warn">zupełnie inny skrót</span></li>
+      </ul>
+    </div>
+    <div>
+      <p class="small muted" style="margin:0 0 12px 0">Dla człowieka to samo zdjęcie, dla funkcji skrótu trzy różne pliki:</p>
+      <div class="variants">
+        <div class="variant">
+          <svg width="120" height="90" viewBox="0 0 120 90" aria-hidden="true"><rect width="120" height="90" rx="6" fill="#cfe0f6"/><circle cx="92" cy="22" r="10" fill="#eda100"/><polygon points="0,90 38,40 64,70 82,52 120,90" fill="#2a78d6"/></svg>
+          <div class="meta">oryginał<br>JPEG, 4000 × 3000 px</div>
+          <div class="hash">SHA-256: A</div>
+        </div>
+        <div class="variant">
+          <svg width="80" height="60" viewBox="0 0 120 90" aria-hidden="true"><rect width="120" height="90" rx="6" fill="#cfe0f6"/><circle cx="92" cy="22" r="10" fill="#eda100"/><polygon points="0,90 38,40 64,70 82,52 120,90" fill="#2a78d6"/></svg>
+          <div class="meta">zmniejszony<br>JPEG, 1200 × 900 px</div>
+          <div class="hash">SHA-256: B ≠ A</div>
+        </div>
+        <div class="variant">
+          <svg width="120" height="90" viewBox="0 0 120 90" aria-hidden="true"><rect width="120" height="90" rx="6" fill="#d6e4f4"/><circle cx="92" cy="22" r="10" fill="#e5a72a"/><polygon points="0,90 38,40 64,70 82,52 120,90" fill="#3a80d0"/></svg>
+          <div class="meta">po konwersji<br>PNG</div>
+          <div class="hash">SHA-256: C ≠ A</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <aside class="notes">
+    Zacznę od problemu. Magazyny obiektowe, takie jak Amazon S3, rozliczają się według zużycia: płacimy za każdy przechowywany gigabajt i za każdą operację zapisu.
+    W serwisach, do których użytkownicy wrzucają zdjęcia, ten sam obraz pojawia się wiele razy. Raz w pełnej rozdzielczości, raz zmniejszony, raz przekonwertowany do PNG albo po prostu ponownie zapisany w edytorze. Dla człowieka to jedno zdjęcie.
+    Standardowe narzędzie do wykrywania duplikatów, czyli funkcja skrótu, na przykład SHA-256, widzi tu trzy różne pliki. Wystarczy zmiana jednego bajtu, żeby skrót był zupełnie inny. To tak zwany efekt lawinowy.
+    Skutek jest prosty: płacimy za przechowywanie kilku wersji tego samego obrazu.
+  </aside>
+</section>
+
+<!-- 3. Cel -->
+<section>
+  <h2>Cel pracy</h2>
+  <p style="margin-top:0">Brama, która <strong>przed zapisem do Amazon S3</strong> rozpoznaje duplikaty binarne i kopie po przekształceniach, a z grupy podobnych wersji <strong>zachowuje lepszą</strong>.</p>
+  <div class="cols" style="margin-top:28px">
+    <div class="card blue">
+      <div class="question"><span class="tag">P1</span><div><h3>Próg podobieństwa</h3><p>Jaka odległość między obrazami oddziela kopie od różnych obrazów?</p></div></div>
+    </div>
+    <div class="card orange">
+      <div class="question"><span class="tag" style="background:var(--orange)">P2</span><div><h3>Opłacalność (FinOps)</h3><p>Przy jakiej skali danych i jakim udziale duplikatów brama obniża koszt?</p></div></div>
+    </div>
+  </div>
+  <p class="small muted" style="margin-top:30px">Zakres: narzędzie CLI w Go · mikroserwis AI Worker w Pythonie · notatniki ewaluacyjne i model kosztów AWS</p>
+  <aside class="notes">
+    Celem pracy było zbudowanie bramy, która stoi przed magazynem i zanim plik trafi do S3, sprawdza, czy podobny obraz już tam jest. Ma rozpoznać zarówno identyczne kopie, jak i kopie po przekształceniach, a jeśli przychodzi lepsza wersja, zachować lepszą.
+    Część badawcza odpowiada na dwa pytania. Pierwsze: od jakiej odległości uznajemy dwa obrazy za kopie, czyli jak dobrać próg. Drugie, z perspektywy FinOps: przy jakiej skali danych i jakim udziale duplikatów dodatkowe przetwarzanie się zwraca.
+    Na projekt składają się trzy elementy: narzędzie wiersza poleceń w Go, mikroserwis AI Worker w Pythonie oraz notatniki ewaluacyjne z modelem kosztów.
+  </aside>
+</section>
+
+<!-- 4. Pomysł -->
+<section>
+  <h2>Pomysł: najpierw tanio, potem dokładnie</h2>
+  <div class="stages">
+    <div class="stage s1"><b>1. Skrót pliku</b>Kopia identyczna? Jeden odczyt po kluczu w Amazon DynamoDB, <strong>bez uruchamiania modelu</strong>.</div>
+    <div class="arrow">→</div>
+    <div class="stage s2"><b>2. Analiza wizualna</b>Model SSCD zamienia obraz w wektor cech, PostgreSQL szuka najbliższego zapisanego wektora.</div>
+    <div class="arrow">→</div>
+    <div class="stage s3"><b>3. Decyzja</b>Nowy obraz, odrzucony duplikat albo podmiana na wersję o lepszej jakości.</div>
+  </div>
+  <ul>
+    <li>Model działa tylko dla plików, których nie rozpoznał skrót</li>
+    <li>Jakość wersji ocenia prosty wskaźnik: rozdzielczość, ostrość, kontrast</li>
+  </ul>
+  <aside class="notes">
+    Główny pomysł jest prosty: najpierw tanio, potem dokładnie. Uruchamianie sieci neuronowej dla każdego pliku kosztuje czas i zasoby, więc pierwszym filtrem jest zwykły skrót. Jeśli identyczny plik już jest w magazynie, brama wie to po jednym odczycie z DynamoDB i model w ogóle nie jest wywoływany.
+    Dopiero pliki, których skrót nie rozpoznał, trafiają do analizy wizualnej. Model SSCD, zaprojektowany do wykrywania kopii obrazów, zamienia obraz w wektor cech, a PostgreSQL szuka najbliższego zapisanego wektora.
+    Na końcu zapada jedna z trzech decyzji: zapisz jako nowy, odrzuć jako duplikat albo podmień starą wersję na lepszą. O tym, która wersja jest lepsza, decyduje prosty wskaźnik jakości oparty na rozdzielczości, ostrości i kontraście.
+  </aside>
+</section>
+
+<!-- 5. Architektura -->
+<section>
+  <h2>Architektura systemu</h2>
+  <svg viewBox="0 0 1180 470" width="1080" role="img" aria-label="Architektura: brama CLI w Go, AI Worker, PostgreSQL, Amazon S3 i Amazon DynamoDB">
+    <defs>
+      <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3a3a38"/></marker>
+    </defs>
+    <rect x="20" y="28" width="520" height="432" rx="14" fill="#fbfbf9" stroke="#a8a7a3" stroke-dasharray="7 6"/>
+    <text x="40" y="58" font-size="18" font-weight="700" fill="#22313f">Środowisko lokalne</text>
+    <rect x="640" y="28" width="520" height="432" rx="14" fill="#fffaf7" stroke="#a8a7a3" stroke-dasharray="7 6"/>
+    <text x="660" y="58" font-size="18" font-weight="700" fill="#22313f">AWS · w badaniach emulowane przez LocalStack</text>
+
+    <rect x="140" y="76" width="280" height="58" rx="8" fill="#fff" stroke="#6b6a66"/>
+    <text x="280" y="101" text-anchor="middle" font-size="20" font-weight="700" fill="#1d1d1b">Użytkownik</text>
+    <text x="280" y="123" text-anchor="middle" font-size="15" fill="#52514e">pliki JPEG i PNG</text>
+
+    <rect x="140" y="172" width="280" height="70" rx="8" fill="#fff" stroke="#22313f" stroke-width="2"/>
+    <text x="280" y="201" text-anchor="middle" font-size="20" font-weight="700" fill="#1d1d1b">Brama CLI w Go</text>
+    <text x="280" y="225" text-anchor="middle" font-size="15" fill="#52514e">plik, katalog lub lista · zadania równoległe</text>
+
+    <rect x="140" y="282" width="280" height="70" rx="8" fill="#e8f1fc" stroke="#2a78d6" stroke-width="2"/>
+    <text x="280" y="311" text-anchor="middle" font-size="20" font-weight="700" fill="#1d1d1b">AI Worker w Pythonie</text>
+    <text x="280" y="335" text-anchor="middle" font-size="15" fill="#52514e">wektor SSCD · ocena jakości</text>
+
+    <rect x="140" y="388" width="280" height="58" rx="8" fill="#e8f1fc" stroke="#2a78d6"/>
+    <text x="280" y="413" text-anchor="middle" font-size="20" font-weight="700" fill="#1d1d1b">PostgreSQL + pgvector</text>
+    <text x="280" y="435" text-anchor="middle" font-size="15" fill="#52514e">wektory obrazów · indeks HNSW</text>
+
+    <line x1="280" y1="134" x2="280" y2="170" stroke="#3a3a38" stroke-width="2" marker-end="url(#ah)"/>
+    <line x1="235" y1="242" x2="235" y2="280" stroke="#3a3a38" stroke-width="2" marker-end="url(#ah)"/>
+    <text x="226" y="266" text-anchor="end" font-size="14" fill="#52514e">gRPC, strumień pliku</text>
+    <line x1="325" y1="282" x2="325" y2="244" stroke="#3a3a38" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#ah)"/>
+    <text x="335" y="266" font-size="14" fill="#52514e">decyzja</text>
+    <line x1="280" y1="352" x2="280" y2="386" stroke="#3a3a38" stroke-width="2" marker-end="url(#ah)"/>
+    <text x="292" y="374" font-size="14" fill="#52514e">jedna transakcja</text>
+
+    <rect x="700" y="92" width="410" height="110" rx="10" fill="#fdf0e9" stroke="#eb6834" stroke-width="2"/>
+    <image href="../WUT-Thesis/tex/img/Arch_Amazon-Simple-Storage-Service_64@5x.png" x="718" y="113" width="68" height="68"/>
+    <text x="806" y="140" font-size="21" font-weight="700" fill="#1d1d1b">Amazon S3</text>
+    <text x="806" y="168" font-size="15" fill="#52514e">obrazy i ich opisy w JSON</text>
+
+    <rect x="700" y="292" width="410" height="110" rx="10" fill="#fdf0e9" stroke="#eb6834" stroke-width="2"/>
+    <image href="../WUT-Thesis/tex/img/Arch_Amazon-DynamoDB_64@5x.png" x="718" y="313" width="68" height="68"/>
+    <text x="806" y="340" font-size="21" font-weight="700" fill="#1d1d1b">Amazon DynamoDB</text>
+    <text x="806" y="368" font-size="15" fill="#52514e">indeks skrótów plików</text>
+
+    <polyline points="420,207 580,207" fill="none" stroke="#3a3a38" stroke-width="2"/>
+    <polyline points="580,147 580,347" fill="none" stroke="#3a3a38" stroke-width="2"/>
+    <line x1="580" y1="147" x2="698" y2="147" stroke="#3a3a38" stroke-width="2" marker-end="url(#ah)"/>
+    <line x1="580" y1="347" x2="698" y2="347" stroke="#3a3a38" stroke-width="2" marker-end="url(#ah)"/>
+    <text x="500" y="197" text-anchor="middle" font-size="14" font-weight="700" fill="#52514e">AWS SDK</text>
+  </svg>
+  <aside class="notes">
+    Tak wygląda architektura. Po lewej część lokalna. Użytkownik uruchamia bramę, czyli narzędzie wiersza poleceń w Go, które przyjmuje pojedynczy plik, katalog albo listę plików i przetwarza je równolegle.
+    Brama sama liczy skróty i rozmawia z AWS przez oficjalne SDK: w DynamoDB trzyma indeks skrótów, a w S3 zapisuje obrazy i ich opisy w JSON-ie.
+    Gdy potrzebna jest analiza wizualna, brama przesyła plik strumieniowo przez gRPC do AI Workera. To osobny serwis w Pythonie, który liczy wektor cech i ocenę jakości, a decyzję podejmuje w PostgreSQL z rozszerzeniem pgvector.
+    W badaniach usługi AWS emulował lokalnie LocalStack, a serwisy uruchamia Docker Compose. Podział na dwa komponenty pozwala osobno skalować część z modelem.
+  </aside>
+</section>
+
+<!-- 6. Droga pliku -->
+<section>
+  <h2>Droga pliku przez bramę</h2>
+  <div class="steps">
+    <div class="step"><span class="n">1</span><b>Indeks fragmentów</b>skrót pierwszego fragmentu, jedno zapytanie do DynamoDB</div>
+    <div class="step stop"><span class="n" style="background:var(--orange)">2</span><b>Pełny skrót</b>tylko przy trafieniu; kopia binarna kończy tutaj</div>
+    <div class="step"><span class="n">3</span><b>AI Worker</b>strumień gRPC, decyzja w PostgreSQL</div>
+    <div class="step"><span class="n">4</span><b>Zapis do S3</b>obraz i opis JSON; przy podmianie usunięcie poprzednika</div>
+  </div>
+  <figure class="fig" style="width:760px; margin:0 auto">
+    <img src="../WUT-Thesis/tex/img/ch5/w6-lejek-etapow.png" alt="Lejek etapów potoku dla próby 1600 plików">
+    <figcaption>Liczba plików na kolejnych etapach, próba DISC2021 z ziarnem 7 (1600 plików). Źródło: rozdz. 5, rys. lejka etapów.</figcaption>
+  </figure>
+  <aside class="notes">
+    Prześledźmy jeden plik. Najpierw brama wyznacza pierwszy fragment pliku metodą porcjowania zależnego od treści i liczy jego skrót. To jedno zapytanie do DynamoDB. Jeśli nic nie pasuje, plik idzie od razu dalej.
+    Jeśli jest trafienie, brama liczy pełny skrót. Zgodny oznacza kopię binarną i na tym koniec, model nie jest potrzebny. Pozostałe pliki trafiają do AI Workera, a na końcu do S3.
+    Wykres pokazuje to na próbie 1600 plików: 200 kopii binarnych zatrzymało się na etapie skrótu, 1400 plików poszło do modelu, 70 z nich odrzucono jako duplikaty wizualne, a w 53 przypadkach nowa wersja zastąpiła starszą.
+  </aside>
+</section>
+
+<!-- 7. Decyzja -->
+<section>
+  <h2>Decyzja AI Workera</h2>
+  <svg viewBox="0 0 1180 470" width="1000" role="img" aria-label="Schemat decyzji: zapis, odrzucenie albo podmiana">
+    <defs>
+      <marker id="ah2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3a3a38"/></marker>
+    </defs>
+    <rect x="420" y="8" width="340" height="58" rx="10" fill="#f6f6f3" stroke="#6b6a66"/>
+    <text x="590" y="34" text-anchor="middle" font-size="18" font-weight="700" fill="#1d1d1b">Nowy obraz: wektor cech</text>
+    <text x="590" y="56" text-anchor="middle" font-size="16" fill="#52514e">i ocena jakości</text>
+    <line x1="590" y1="66" x2="590" y2="96" stroke="#3a3a38" stroke-width="2" marker-end="url(#ah2)"/>
+
+    <polygon points="590,98 790,150 590,202 390,150" fill="#e8f1fc" stroke="#2a78d6" stroke-width="2"/>
+    <text x="590" y="146" text-anchor="middle" font-size="17" fill="#1d1d1b">najbliższy zapisany obraz</text>
+    <text x="590" y="168" text-anchor="middle" font-size="17" fill="#1d1d1b">w odległości ≤ progu?</text>
+
+    <line x1="390" y1="150" x2="354" y2="150" stroke="#3a3a38" stroke-width="2" marker-end="url(#ah2)"/>
+    <text x="372" y="140" text-anchor="middle" font-size="15" fill="#52514e">nie</text>
+    <rect x="40" y="112" width="312" height="76" rx="12" fill="#e7f6ef" stroke="#1baf7a" stroke-width="2"/>
+    <text x="196" y="144" text-anchor="middle" font-size="21" font-weight="700" fill="#1d1d1b">Zapis</text>
+    <text x="196" y="170" text-anchor="middle" font-size="15" fill="#52514e">nowy obraz trafia do S3</text>
+
+    <line x1="590" y1="202" x2="590" y2="246" stroke="#3a3a38" stroke-width="2" marker-end="url(#ah2)"/>
+    <text x="602" y="230" font-size="15" fill="#52514e">tak</text>
+
+    <polygon points="590,248 790,300 590,352 390,300" fill="#e8f1fc" stroke="#2a78d6" stroke-width="2"/>
+    <text x="590" y="296" text-anchor="middle" font-size="17" fill="#1d1d1b">nowa wersja ma wyższą</text>
+    <text x="590" y="318" text-anchor="middle" font-size="17" fill="#1d1d1b">ocenę jakości?</text>
+
+    <line x1="790" y1="300" x2="826" y2="300" stroke="#3a3a38" stroke-width="2" marker-end="url(#ah2)"/>
+    <text x="808" y="290" text-anchor="middle" font-size="15" fill="#52514e">tak</text>
+    <rect x="828" y="262" width="312" height="76" rx="12" fill="#fdf0e9" stroke="#eb6834" stroke-width="2"/>
+    <text x="984" y="294" text-anchor="middle" font-size="21" font-weight="700" fill="#1d1d1b">Podmiana</text>
+    <text x="984" y="320" text-anchor="middle" font-size="15" fill="#52514e">nowy plik zapisany, stary usunięty</text>
+
+    <line x1="590" y1="352" x2="590" y2="392" stroke="#3a3a38" stroke-width="2" marker-end="url(#ah2)"/>
+    <text x="602" y="376" font-size="15" fill="#52514e">nie</text>
+    <rect x="434" y="394" width="312" height="68" rx="12" fill="#f6f6f3" stroke="#52514e" stroke-width="2"/>
+    <text x="590" y="423" text-anchor="middle" font-size="21" font-weight="700" fill="#1d1d1b">Odrzucenie</text>
+    <text x="590" y="448" text-anchor="middle" font-size="15" fill="#52514e">zapisywany tylko opis JSON</text>
+  </svg>
+  <ul class="small" style="margin-top:6px">
+    <li>Całe rozstrzygnięcie w <strong>jednej transakcji z blokadą</strong>: pliki przetwarzane równolegle nie podejmą sprzecznych decyzji</li>
+    <li>Próg jest parametrem bramy, domyślnie <span class="num">0,60</span> odległości kosinusowej</li>
+  </ul>
+  <aside class="notes">
+    Najważniejsza część systemu to decyzja AI Workera. Dla nowego obrazu liczony jest wektor cech i ocena jakości. Potem baza szuka najbliższego zapisanego obrazu.
+    Jeśli jest dalej niż próg, obraz jest nowy i trafia do magazynu. Jeśli jest w progu, porównujemy jakość. Wersja gorsza albo równa zostaje odrzucona i zapisujemy tylko jej opis. Lepsza zastępuje dotychczasową: nowy plik trafia do S3, a stary jest usuwany.
+    Całe rozstrzygnięcie odbywa się w jednej transakcji z blokadą. Brama przetwarza wiele plików naraz, a blokada gwarantuje, że dwa podobne obrazy przetwarzane w tej samej chwili nie podejmą sprzecznych decyzji.
+    Próg odległości jest parametrem bramy. Domyślnie wynosi 0,60, a za chwilę pokażę, skąd ta wartość i kiedy jest za duża.
+  </aside>
+</section>
+
+<!-- 8. Metodologia -->
+<section>
+  <h2>Jak sprawdzono rozwiązanie</h2>
+  <div class="cols">
+    <div class="card">
+      <h3>Near Duplicate Dataset</h3>
+      <p>Zdjęcia produktów: ten sam przedmiot w kilku ujęciach.</p>
+      <p class="muted">2113 par tego samego produktu, 101 627 par różnych produktów</p>
+    </div>
+    <div class="card">
+      <h3>DISC2021</h3>
+      <p>Zbiór Meta z konkursu wykrywania kopii: przerobione kopie i obrazy rozpraszające.</p>
+      <p class="muted">200 par kopii, 400 trudnych par różnych obrazów</p>
+    </div>
+  </div>
+  <ul style="margin-top:24px">
+    <li>Strojenie progu na samym modelu</li>
+    <li>Ocena całego potoku: <span class="num">3 próby × 1600 plików</span> i powtórzenie przebiegu</li>
+    <li>Przepustowość dla 1–16 równoległych zadań bramy, po 3 powtórzenia</li>
+    <li>Model kosztów na cenniku AWS, region eu-central-1</li>
+  </ul>
+  <p class="xsmall muted" style="margin-top:14px">Środowisko: Docker Compose, LocalStack zamiast S3 i DynamoDB, laptop z AMD Ryzen 5 4600H i 16 GB RAM, obliczenia na CPU.</p>
+  <aside class="notes">
+    Rozwiązanie sprawdziłem na dwóch zbiorach danych o różnym charakterze. Near Duplicate Dataset to zdjęcia produktów: ten sam przedmiot sfotografowany kilka razy, czyli bardzo podobne, ale nie identyczne ujęcia. DISC2021 to zbiór Mety z konkursu na wykrywanie kopii: obrazy celowo przerabiane, kadrowane, nakładane na inne, kompresowane, do tego obrazy rozpraszające bez odpowiednika.
+    Przeprowadziłem cztery rodzaje pomiarów: strojenie progu na samym modelu, ocenę całego potoku na trzech próbach po 1600 plików, pomiar przepustowości dla różnej liczby równoległych zadań oraz model kosztów oparty na cenniku AWS.
+    Wszystko działało lokalnie, na laptopie bez GPU, z usługami AWS emulowanymi przez LocalStack. Dlatego czasy operacji S3 i DynamoDB nie przenoszą się wprost na chmurę.
+  </aside>
+</section>
+
+<!-- 9. Próg -->
+<section>
+  <h2>Wynik 1: próg odległości</h2>
+  <div class="cols-60">
+    <figure class="fig">
+      <img src="../WUT-Thesis/tex/img/ch5/w3-tpr-fpr.png" alt="TPR i FPR w funkcji progu dla obu zbiorów">
+      <figcaption>Odsetek wykrytych par (TPR) i fałszywych par (FPR) w funkcji progu; zielona linia: zdjęcia, które mają w progu zdjęcie innego produktu. Źródło: rozdz. 5.</figcaption>
+    </figure>
+    <ul class="small">
+      <li>Próg 0,60: <span class="num">97,8%</span> par tego samego produktu przy <span class="num">1,2%</span> fałszywych par</li>
+      <li>DISC2021: <span class="num">61%</span> kopii, <span class="num">0 z 400</span> trudnych par błędnie</li>
+      <li>Ale <span class="warn">52,4%</span> zdjęć produktów ma w progu inny produkt, więc dla katalogów produktów próg <strong>ok. 0,25</strong></li>
+      <li>Skróty pHash i dHash: pole pod krzywą ROC 0,83–0,85 wobec <span class="num">0,998</span> dla SSCD</li>
+    </ul>
+  </div>
+  <aside class="notes">
+    Pierwszy wynik dotyczy progu. Na wykresie widać, jak przy rosnącym progu rośnie odsetek wykrytych par, niebieska linia, i odsetek fałszywych par, pomarańczowa.
+    Przy domyślnym progu 0,60 model rozpoznaje prawie 98 procent par zdjęć tego samego produktu przy 1,2 procent fałszywych par. Na DISC2021 wykrywa 61 procent kopii bez ani jednego fałszywego alarmu wśród 400 trudnych par.
+    Zielona linia pokazuje jednak haczyk. Przy tym progu ponad połowa zdjęć produktów ma w zasięgu zdjęcie innego produktu, więc pierwsze zdjęcie nowego produktu często zostałoby odrzucone. Dla katalogów produktów zalecam próg około 0,25.
+    Dla porównania sprawdziłem klasyczne skróty percepcyjne pHash i dHash. Wypadają wyraźnie gorzej: pole pod krzywą ROC 0,83 i 0,85 wobec 0,998 dla SSCD.
+  </aside>
+</section>
+
+<!-- 10. Cały potok -->
+<section>
+  <h2>Wynik 2: cały potok</h2>
+  <div class="cols-60">
+    <figure class="fig">
+      <img src="../WUT-Thesis/tex/img/ch5/w5-macierz-etykiet.png" alt="Macierz etykiet dla próby z ziarnem 7">
+      <figcaption>Decyzje systemu dla próby z ziarnem 7 (1600 plików). Źródło: rozdz. 5.</figcaption>
+    </figure>
+    <ul class="small">
+      <li>Wykryte duplikaty (TPR systemu): <span class="num">79,3–81,2%</span> w trzech próbach</li>
+      <li>Fałszywy alarm: <span class="num">1 z 1200</span> plików bez odpowiednika</li>
+      <li>Wszystkie <span class="num">200</span> kopii binarnych odrzucone przed modelem</li>
+      <li>Przekształcone kopie: 61% wykrytych, tyle samo co sam model</li>
+    </ul>
+  </div>
+  <aside class="notes">
+    Drugi wynik to ocena całego potoku, czyli bramy razem z AI Workerem i magazynami. W trzech próbach po 1600 plików system wykrył od 79 do 81 procent duplikatów. Fałszywy alarm zdarzył się w jednym przypadku na 1200 plików, które nie miały odpowiednika w magazynie.
+    Macierz pokazuje decyzje dla jednej próby. Wszystkie 200 kopii binarnych zatrzymał skrót. Z przekształconych kopii 69 odrzucono, 53 zastąpiły gorszą wersję, a 78 przeszło jako nowe obrazy.
+    Wykrytych zostało więc 61 procent przekształconych kopii, dokładnie tyle, ile wykrywa sam model. Potok nie traci skuteczności. Powtórzenie przebiegu z tym samym ziarnem dało identyczne etykiety.
+  </aside>
+</section>
+
+<!-- 11. Czas -->
+<section>
+  <h2>Wynik 3: czas przetwarzania</h2>
+  <div class="cols-60">
+    <div>
+      <figure class="fig">
+        <img src="../WUT-Thesis/tex/img/ch5/w7-czasy-etapow.png" alt="Czasy etapów potoku">
+        <figcaption>Czas etapów na plik, trzy próby trybu A, oś logarytmiczna. Źródło: rozdz. 5.</figcaption>
+      </figure>
+      <ul class="small" style="margin-top:14px">
+        <li>Analiza wizualna: mediana <span class="num">571 ms</span> na plik</li>
+        <li>W tym wektor cech <span class="num">212 ms</span>, decyzja w PostgreSQL <span class="num">24 ms</span></li>
+        <li>Reszta to przesłanie pliku i oczekiwanie na wolny wątek</li>
+      </ul>
+    </div>
+    <div class="placeholder" id="w9-slot">
+      <b style="color:var(--navy)">Przepustowość w funkcji liczby zadań bramy (W9)</b>
+      <span>Wykres zostanie podpięty po zakończeniu serii pomiarowej trybu B.</span>
+    </div>
+  </div>
+  <aside class="notes">
+    Trzeci wynik dotyczy czasu. Najdłużej trwa analiza wizualna: w medianie około 570 milisekund na plik. Sam AI Worker potrzebuje z tego około 240. Wektor cech liczy się w około 210 milisekund, a decyzja w PostgreSQL razem z wyszukiwaniem w indeksie trwa około 24 milisekund.
+    Resztę czasu zajmuje przesłanie pliku i czekanie na wolny wątek, bo dziesięć zadań bramy dzieli cztery wątki AI Workera.
+    [Przepustowość: do uzupełnienia po pomiarze trybu B.]
+    Czasy etapów S3 i DynamoDB pochodzą z LocalStacka, więc traktuję je ostrożnie.
+  </aside>
+</section>
+
+<!-- 12. FinOps -->
+<section>
+  <h2>Wynik 4: czy to się opłaca?</h2>
+  <div class="cols">
+    <div>
+      <p class="small" style="margin-top:0">Zwrot lokalnego indeksu wektorowego, region eu-central-1, bez kosztu maszyny lokalnej:</p>
+      <table class="simple">
+        <tr><th>Udział duplikatów</th><th>plik 2,5 MB</th><th>plik 0,16 MB</th></tr>
+        <tr><td>50% (scenariusz)</td><td><span class="num">ok. 3,6 dnia</span></td><td class="muted">—</td></tr>
+        <tr><td>20% (zmierzone)</td><td>ok. 2 tygodnie</td><td><span class="warn">prawie 10 miesięcy</span></td></tr>
+      </table>
+      <ul class="small" style="margin-top:20px">
+        <li>Stała instancja RDS opłaca się dopiero od ok. <span class="num">1361 GB</span> danych</li>
+        <li>O opłacalności decyduje przede wszystkim <strong>rozmiar plików</strong></li>
+      </ul>
+    </div>
+    <figure class="fig">
+      <img src="../WUT-Thesis/tex/img/ch5/w12-wolumen-progowy.png" alt="Wolumen progowy w funkcji udziału duplikatów">
+      <figcaption>Wolumen danych, od którego wariant się zwraca, w funkcji udziału duplikatów R; zaznaczone R zmierzone i R scenariusza. Źródło: rozdz. 5.</figcaption>
+    </figure>
+  </div>
+  <aside class="notes">
+    Czwarte pytanie brzmi: czy to się opłaca. Model kosztów porównuje oszczędność na przechowywaniu z dodatkowymi kosztami, czyli operacjami API i utrzymaniem indeksu wektorowego.
+    W scenariuszu, w którym połowa plików to duplikaty, a średni plik ma 2,5 MB, lokalny indeks zwraca się po około 3,6 dnia, jeśli pominąć koszt samej maszyny. Przy udziale duplikatów zmierzonym w próbie, około 20 procent, to około dwa tygodnie. Przy małych plikach, średnio 0,16 MB, zwrot przychodzi dopiero po prawie dziesięciu miesiącach.
+    Stała instancja bazy RDS opłaca się dopiero od około 1361 GB danych.
+    Wniosek: o opłacalności decyduje przede wszystkim rozmiar plików, a dopiero potem udział duplikatów.
+  </aside>
+</section>
+
+<!-- 13. Wnioski -->
+<section>
+  <h2>Wnioski, ograniczenia, dalsze prace</h2>
+  <div class="cols-3">
+    <div class="card green">
+      <h3>Wnioski</h3>
+      <ul>
+        <li>Kopie binarne odrzucane bez uruchamiania modelu</li>
+        <li>Przekształcone kopie wykrywane przy 1 fałszywym alarmie na 1200 plików</li>
+        <li>Próg zależy od danych: 0,60 dla kopii, ok. 0,25 dla zdjęć produktów</li>
+        <li>Opłacalność zależy głównie od rozmiaru plików</li>
+      </ul>
+    </div>
+    <div class="card orange">
+      <h3>Ograniczenia</h3>
+      <ul>
+        <li>Pomiary lokalne, AWS emulowany przez LocalStack</li>
+        <li>S3, DynamoDB i PostgreSQL bez wspólnej transakcji</li>
+        <li>Wynik zależy od kolejności przesyłania plików</li>
+        <li>Wskaźnik jakości nieskalibrowany na ocenach ludzi</li>
+      </ul>
+    </div>
+    <div class="card blue">
+      <h3>Dalsze prace</h3>
+      <ul>
+        <li>Analiza w chmurze: kolejka SQS, Lambda lub EC2 z GPU, Aurora z pgvector</li>
+        <li>Protokół dwufazowy dla spójności magazynów</li>
+        <li>Normalizacja podobieństwa zbiorem tła</li>
+        <li>Miara artefaktów kompresji w ocenie jakości</li>
+      </ul>
+    </div>
+  </div>
+  <aside class="notes">
+    Na koniec wnioski. Brama działa od początku do końca: kopie binarne odrzuca bez uruchamiania modelu, a przekształcone kopie wykrywa przy jednym fałszywym alarmie na 1200 plików. Próg trzeba dobrać do danych: 0,60 sprawdza się dla kopii, a dla zdjęć produktów lepsze jest około 0,25.
+    Rozwiązanie ma ograniczenia. Pomiary są lokalne. Zapisy do S3, DynamoDB i PostgreSQL nie tworzą wspólnej transakcji, więc przerwanie w złym momencie może zostawić niespójny stan. Wynik zależy też od kolejności przesyłania plików, a wskaźnik jakości nie był kalibrowany na ocenach ludzi.
+    Naturalnym kolejnym krokiem jest przeniesienie analizy do chmury, z kolejką SQS, obliczeniami na Lambdzie albo EC2 z GPU i bazą Aurora z pgvector, oraz protokół dwufazowy, który rozwiąże problem spójności.
+  </aside>
+</section>
+
+<!-- 14. Pytania -->
+<section>
+  <h2>Dziękuję za uwagę</h2>
+  <p class="bigq">Pytania?</p>
+  <p class="small muted" style="margin-top:2em">Kod: brama w Go, AI Worker w Pythonie, notatniki ewaluacyjne i model kosztów w jednym repozytorium.</p>
+  <aside class="notes">
+    Dziękuję za uwagę. Chętnie odpowiem na pytania.
+  </aside>
+</section>
+
+</div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/dist/reveal.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/reveal.js@5.1.0/plugin/notes/notes.js"></script>
+<script>
+  Reveal.initialize({
+    width: 1280,
+    height: 720,
+    margin: 0.05,
+    center: false,
+    hash: true,
+    progress: true,
+    slideNumber: 'c/t',
+    transition: 'fade',
+    plugins: [RevealNotes]
+  });
+</script>
+</body>
+</html>
