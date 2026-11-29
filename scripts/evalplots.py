@@ -40,19 +40,50 @@ THRESHOLD_STYLE = {
     0.40: {"color": "#8a8985", "linestyle": "-.", "label": "0,40"},
     0.60: {"color": INK, "linestyle": "-", "label": "0,60"},
 }
+# Polish names shown on the figures; the code identifier goes underneath in
+# parentheses because the text refers to it (as W8 does with score_ms).
 COHORT_PL = {
-    "ref": "ref",
-    "exact_dup": "exact_dup",
-    "augmented": "augmented",
-    "distractor": "distractor",
+    "ref": "referencje",
+    "exact_dup": "kopie binarne",
+    "augmented": "kopie przekształcone",
+    "distractor": "obrazy rozpraszające",
+}
+LABEL_PL = {
+    "TP_dedup": "trafny duplikat",
+    "TP_substitute": "trafna podmiana",
+    "FP_dedup": "błędny duplikat",
+    "FP_substitute": "błędna podmiana",
+    "FN": "pominięty duplikat",
+    "TN": "trafny zapis",
+    "failed": "błąd pliku",
 }
 STAGE_PL = {
-    "chunk": "chunk",
-    "full_hash": "full_hash",
-    "similarity": "similarity",
-    "upload": "upload",
-    "retire": "retire",
+    "chunk": "indeks fragmentów",
+    "full_hash": "pełny skrót",
+    "similarity": "podobieństwo",
+    "upload": "zapis",
+    "retire": "usunięcie poprzednika",
 }
+OUTCOME_PL = {
+    "inserted": "zapisane",
+    "hash_duplicate": "kopie binarne",
+    "semantic_duplicate": "duplikaty semantyczne",
+    "replaced": "podmiany",
+}
+
+
+def with_id(
+    names: dict[str, str], key: str, wrap: bool = False, inline: bool = False
+) -> str:
+    """Polish name with the code identifier in parentheses.
+
+    The identifier goes on the next line unless ``inline``; ``wrap`` also
+    breaks a name longer than 14 characters after its first word.
+    """
+    name = names.get(key, key)
+    if wrap and len(name) > 14:
+        name = name.replace(" ", "\n", 1)
+    return f"{name} ({key})" if inline else f"{name}\n({key})"
 
 
 def setup_style() -> None:
@@ -381,10 +412,13 @@ def label_table(events: pd.DataFrame) -> pd.DataFrame:
 
 
 def plot_label_matrix(events: pd.DataFrame):
-    """W5: matrix of pipeline verdicts (single-hue sequential ramp + numbers)."""
+    """W5: matrix of pipeline verdicts (single-hue sequential ramp + numbers).
+
+    Labels are the rows and cohorts the columns, so the long label names fit.
+    """
     setup_style()
-    table = label_table(events)
-    fig, ax = plt.subplots(figsize=(TEXT_WIDTH_IN, 2.4))
+    table = label_table(events).T
+    fig, ax = plt.subplots(figsize=(TEXT_WIDTH_IN, 3.1))
     values = table.to_numpy()
     shown = np.where(values > 0, np.log1p(values), np.nan)
     ax.imshow(
@@ -407,16 +441,35 @@ def plot_label_matrix(events: pd.DataFrame):
                 color="white" if dark else INK,
                 fontsize=9,
             )
-    ax.set_xticks(range(len(LABEL_ORDER)), LABEL_ORDER)
-    ax.set_yticks(range(len(COHORT_ORDER)), COHORT_ORDER)
-    ax.tick_params(axis="x", labelrotation=0, labelsize=8)
+    ax.set_xticks(
+        range(len(COHORT_ORDER)),
+        [with_id(COHORT_PL, k, wrap=True) for k in COHORT_ORDER],
+    )
+    ax.set_yticks(
+        range(len(LABEL_ORDER)),
+        [with_id(LABEL_PL, k, inline=True) for k in LABEL_ORDER],
+    )
+    ax.tick_params(axis="both", labelrotation=0, labelsize=8)
     ax.grid(False)
     for spine in ax.spines.values():
         spine.set_visible(False)
-    ax.set_xlabel("etykieta zdarzenia")
-    ax.set_ylabel("kohorta")
+    ax.set_xlabel("kohorta")
+    ax.set_ylabel("etykieta zdarzenia")
     fig.tight_layout()
     return fig
+
+
+def full_hash_ran(events: pd.DataFrame) -> pd.Series:
+    """Files the full_hash stage actually hashed.
+
+    The stage returns at once when the first-chunk lookup missed, but that
+    still logs up to about 2 ms on Windows, so the duration cannot tell a skip
+    from work. Below 512 KiB the first CDC chunk is the whole file, so a chunk
+    hit is a bit-identical copy; the files that ended as hash_duplicate are
+    therefore the ones hashed (in the mode-A runs of 29.11.2026 every skip
+    logged at most 1.8 ms and every hash at least 7.9 ms).
+    """
+    return (events["outcome"] == "hash_duplicate") & events["full_hash_ms"].notna()
 
 
 def funnel_table(events: pd.DataFrame) -> pd.DataFrame:
@@ -430,7 +483,7 @@ def funnel_table(events: pd.DataFrame) -> pd.DataFrame:
     similarity_in = int(events["similarity_ms"].notna().sum())
     rows = [
         ("chunk", int(events["chunk_ms"].notna().sum()), 0),
-        ("full_hash", int(events["full_hash_ms"].notna().sum()), hash_dup),
+        ("full_hash", int(full_hash_ran(events).sum()), hash_dup),
         ("similarity", similarity_in, sem_dup),
         ("upload", int(events["upload_ms"].notna().sum()), stored),
         ("retire", retire, 0),
@@ -445,7 +498,7 @@ def plot_funnel(events: pd.DataFrame):
     """W6: number of files entering each stage and finishing on it."""
     setup_style()
     table = funnel_table(events)
-    fig, ax = plt.subplots(figsize=(TEXT_WIDTH_IN, 2.5))
+    fig, ax = plt.subplots(figsize=(TEXT_WIDTH_IN, 2.9))
     y = np.arange(len(table))[::-1]
     ax.barh(
         y,
@@ -471,7 +524,8 @@ def plot_funnel(events: pd.DataFrame):
             color=INK,
             fontsize=8.5,
         )
-    ax.set_yticks(y, table["etap"])
+    ax.set_yticks(y, [with_id(STAGE_PL, s) for s in table["etap"]])
+    ax.tick_params(axis="y", labelsize=8)
     ax.set_xlabel("liczba plików")
     ax.set_xlim(0, table["wchodzi"].max() * 1.12)
     comma_axis(ax.xaxis)
@@ -489,8 +543,7 @@ def stage_long(events: pd.DataFrame) -> pd.DataFrame:
             continue
         values = events[col].dropna()
         if stage == "full_hash":
-            # the stage returns at once when the first-chunk lookup missed
-            values = events.loc[events["outcome"] == "hash_duplicate", col].dropna()
+            values = events.loc[full_hash_ran(events), col]
         rows.extend((stage, float(v)) for v in values if v > 0)
     return pd.DataFrame(rows, columns=["stage", "ms"])
 
@@ -529,7 +582,9 @@ def plot_stage_box(events: pd.DataFrame):
     for patch in box["boxes"]:
         patch.set_facecolor("#cfe0f6")
         patch.set_edgecolor(SERIES[0])
-    ax.set_xticks(range(1, len(order) + 1), order)
+    ax.set_xticks(
+        range(1, len(order) + 1), [with_id(STAGE_PL, s, wrap=True) for s in order]
+    )
     ax.set_yscale("log")
     comma_axis(ax.yaxis, log=True)
     ax.set_ylabel("czas etapu na plik [ms]")
@@ -695,7 +750,10 @@ def plot_size_vs_time(events: pd.DataFrame):
         comma_axis(ax.xaxis, log=True)
         comma_axis(ax.yaxis, log=True)
         ax.set_title(
-            f"{outcome}\n(n = {int(mask.sum())})", fontsize=8, loc="left", color=INK
+            f"{with_id(OUTCOME_PL, outcome, wrap=True)}\nn = {int(mask.sum())}",
+            fontsize=8,
+            loc="left",
+            color=INK,
         )
         ax.set_xlabel("rozmiar pliku [KiB]")
     axes[0][0].set_ylabel("łączny czas etapów [ms]")
