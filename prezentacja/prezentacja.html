@@ -385,20 +385,20 @@
   <div class="cols-60">
     <figure class="fig">
       <img src="../WUT-Thesis/tex/img/ch5/w3-tpr-fpr.png" alt="TPR i FPR w funkcji progu dla obu zbiorów">
-      <figcaption>Odsetek wykrytych par (TPR) i fałszywych par (FPR) w funkcji progu; zielona linia: zdjęcia, które mają w progu zdjęcie innego produktu. Źródło: rozdz. 5.</figcaption>
+      <figcaption>Odsetek wykrytych par (niebieska linia) i błędnie dopasowanych par (pomarańczowa) w funkcji progu; zielona linia: zdjęcia, które mają w progu zdjęcie innego produktu. Źródło: rozdz. 5.</figcaption>
     </figure>
     <ul class="small">
-      <li>Próg 0,60: <span class="num">97,8%</span> par tego samego produktu przy <span class="num">1,2%</span> fałszywych par</li>
-      <li>DISC2021: <span class="num">61%</span> kopii, <span class="num">0 z 400</span> trudnych par błędnie</li>
+      <li>Próg 0,60: wykryte <span class="num">97,8%</span> par zdjęć tego samego produktu, <span class="num">1,2%</span> pomyłek</li>
+      <li>Kopie z DISC2021: wykryte <span class="num">61%</span>, zero pomyłek na <span class="num">400</span> trudnych parach</li>
       <li>Ale <span class="warn">52,4%</span> zdjęć produktów ma w progu inny produkt, więc dla katalogów produktów próg <strong>ok. 0,25</strong></li>
-      <li>Skróty pHash i dHash: pole pod krzywą ROC 0,83–0,85 wobec <span class="num">0,998</span> dla SSCD</li>
+      <li>Skróty percepcyjne pHash i dHash wypadają wyraźnie gorzej</li>
     </ul>
   </div>
   <aside class="notes">
-    Pierwszy wynik dotyczy progu. Na wykresie widać, jak przy rosnącym progu rośnie odsetek wykrytych par, niebieska linia, i odsetek fałszywych par, pomarańczowa.
-    Przy domyślnym progu 0,60 model rozpoznaje prawie 98 procent par zdjęć tego samego produktu przy 1,2 procent fałszywych par. Na DISC2021 wykrywa 61 procent kopii bez ani jednego fałszywego alarmu wśród 400 trudnych par.
+    Pierwszy wynik dotyczy progu. Na wykresie widać, jak przy rosnącym progu rośnie odsetek wykrytych par, niebieska linia, i odsetek pomyłek, pomarańczowa.
+    Przy domyślnym progu 0,60 brama rozpoznaje prawie 98 procent par zdjęć tego samego produktu przy 1,2 procent pomyłek. Na kopiach z DISC2021 wykrywa 61 procent bez ani jednej pomyłki wśród 400 trudnych par.
     Zielona linia pokazuje jednak haczyk. Przy tym progu ponad połowa zdjęć produktów ma w zasięgu zdjęcie innego produktu, więc pierwsze zdjęcie nowego produktu często zostałoby odrzucone. Dla katalogów produktów zalecam próg około 0,25.
-    Dla porównania sprawdziłem klasyczne skróty percepcyjne pHash i dHash. Wypadają wyraźnie gorzej: pole pod krzywą ROC 0,83 i 0,85 wobec 0,998 dla SSCD.
+    Dla porównania sprawdziłem klasyczne skróty percepcyjne, pHash i dHash. Na tych samych danych wypadają wyraźnie gorzej.
   </aside>
 </section>
 
@@ -411,8 +411,8 @@
       <figcaption>Decyzje systemu dla próby z ziarnem 7 (1600 plików). Źródło: rozdz. 5.</figcaption>
     </figure>
     <ul class="small">
-      <li>Wykryte duplikaty (TPR systemu): <span class="num">79,3–81,2%</span> w trzech próbach</li>
-      <li>Fałszywy alarm: <span class="num">1 z 1200</span> plików bez odpowiednika</li>
+      <li>Wykryte duplikaty: <span class="num">79–81%</span> w trzech próbach</li>
+      <li>Pomyłki: <span class="num">1 na 1200</span> plików bez odpowiednika</li>
       <li>Wszystkie <span class="num">200</span> kopii binarnych odrzucone przed modelem</li>
       <li>Przekształcone kopie: 61% wykrytych, tyle samo co sam model</li>
     </ul>
@@ -434,8 +434,8 @@
         <figcaption>Czas etapów na plik, trzy próby trybu A, oś logarytmiczna. Źródło: rozdz. 5.</figcaption>
       </figure>
       <ul class="small" style="margin-top:14px">
-        <li>Analiza wizualna: mediana <span class="num">571 ms</span> na plik</li>
-        <li>W tym wektor cech <span class="num">212 ms</span>, decyzja w PostgreSQL <span class="num">24 ms</span></li>
+        <li>Analiza wizualna: ok. <span class="num">0,6 s</span> na plik (mediana)</li>
+        <li>Sam model ok. 0,2 s, decyzja w bazie ok. 0,02 s</li>
         <li>Reszta to przesłanie pliku i oczekiwanie na wolny wątek</li>
       </ul>
     </div>
@@ -506,7 +506,7 @@
     <div class="card blue">
       <h3>Dalsze prace</h3>
       <ul>
-        <li>Analiza w chmurze: kolejka SQS, Lambda lub EC2 z GPU, Aurora z pgvector</li>
+        <li>Wdrożenie w pełni w chmurze AWS (następny slajd)</li>
         <li>Protokół dwufazowy dla spójności magazynów</li>
         <li>Normalizacja podobieństwa zbiorem tła</li>
         <li>Miara artefaktów kompresji w ocenie jakości</li>
@@ -516,7 +516,85 @@
   <aside class="notes">
     Na koniec wnioski. Brama działa od początku do końca: kopie binarne odrzuca bez uruchamiania modelu, a przekształcone kopie wykrywa przy jednym fałszywym alarmie na 1200 plików. Próg trzeba dobrać do danych: 0,60 sprawdza się dla kopii, a dla zdjęć produktów lepsze jest około 0,25.
     Rozwiązanie ma ograniczenia. Pomiary są lokalne. Zapisy do S3, DynamoDB i PostgreSQL nie tworzą wspólnej transakcji, więc przerwanie w złym momencie może zostawić niespójny stan. Wynik zależy też od kolejności przesyłania plików, a wskaźnik jakości nie był kalibrowany na ocenach ludzi.
-    Naturalnym kolejnym krokiem jest przeniesienie analizy do chmury, z kolejką SQS, obliczeniami na Lambdzie albo EC2 z GPU i bazą Aurora z pgvector, oraz protokół dwufazowy, który rozwiąże problem spójności.
+    Najważniejszym kolejnym krokiem jest przeniesienie całości do chmury, które pokażę na następnym slajdzie. Do tego protokół dwufazowy, który rozwiąże problem spójności.
+  </aside>
+</section>
+
+<!-- 14. Dalsze prace: architektura w chmurze -->
+<section>
+  <h2>Dalsze prace: wdrożenie w pełni w chmurze AWS</h2>
+  <svg viewBox="0 0 1200 480" width="1100" role="img" aria-label="Architektura docelowa: CLI, S3, SQS, Lambda, SageMaker, Lambda oceny jakości, Aurora, DynamoDB">
+    <defs>
+      <marker id="ah3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3a3a38"/></marker>
+    </defs>
+    <rect x="10" y="180" width="160" height="84" rx="10" fill="#fff" stroke="#22313f" stroke-width="2"/>
+    <text x="90" y="212" text-anchor="middle" font-size="18" font-weight="700" fill="#1d1d1b">Brama CLI</text>
+    <text x="90" y="234" text-anchor="middle" font-size="14" fill="#52514e">skrót pliku</text>
+    <text x="90" y="252" text-anchor="middle" font-size="14" fill="#52514e">u klienta</text>
+
+    <image href="img/aws/Arch_Amazon-DynamoDB_64.svg" x="240" y="30" width="60" height="60"/>
+    <text x="270" y="110" text-anchor="middle" font-size="15" font-weight="700" fill="#1d1d1b">DynamoDB</text>
+    <text x="270" y="128" text-anchor="middle" font-size="13" fill="#52514e">skróty i wyniki</text>
+
+    <image href="img/aws/Arch_Amazon-Simple-Storage-Service_64.svg" x="240" y="192" width="60" height="60"/>
+    <text x="270" y="272" text-anchor="middle" font-size="15" font-weight="700" fill="#1d1d1b">S3</text>
+    <text x="270" y="290" text-anchor="middle" font-size="13" fill="#52514e">incoming/ → payloads/</text>
+
+    <image href="img/aws/Arch_Amazon-Simple-Queue-Service_64.svg" x="450" y="192" width="60" height="60"/>
+    <text x="480" y="272" text-anchor="middle" font-size="15" font-weight="700" fill="#1d1d1b">SQS</text>
+    <text x="480" y="290" text-anchor="middle" font-size="13" fill="#52514e">+ kolejka błędów</text>
+
+    <image href="img/aws/Arch_AWS-Lambda_64.svg" x="660" y="192" width="60" height="60"/>
+    <text x="690" y="272" text-anchor="middle" font-size="15" font-weight="700" fill="#1d1d1b">Lambda</text>
+    <text x="690" y="290" text-anchor="middle" font-size="13" fill="#52514e">orkiestrator</text>
+
+    <image href="img/aws/Arch_Amazon-SageMaker-AI_64.svg" x="930" y="60" width="60" height="60"/>
+    <text x="960" y="140" text-anchor="middle" font-size="15" font-weight="700" fill="#1d1d1b">SageMaker</text>
+    <text x="960" y="158" text-anchor="middle" font-size="13" fill="#52514e">SSCD: wektor cech</text>
+
+    <image href="img/aws/Arch_AWS-Lambda_64.svg" x="930" y="290" width="60" height="60"/>
+    <text x="960" y="370" text-anchor="middle" font-size="15" font-weight="700" fill="#1d1d1b">Lambda</text>
+    <text x="960" y="388" text-anchor="middle" font-size="13" fill="#52514e">ocena jakości</text>
+
+    <image href="img/aws/Arch_Amazon-Aurora_64.svg" x="660" y="360" width="60" height="60"/>
+    <text x="690" y="440" text-anchor="middle" font-size="15" font-weight="700" fill="#1d1d1b">Aurora Serverless v2</text>
+    <text x="690" y="458" text-anchor="middle" font-size="13" fill="#52514e">pgvector, decyzja w transakcji</text>
+
+    <path d="M 70 180 V 60 H 236" fill="none" stroke="#3a3a38" stroke-width="2" marker-start="url(#ah3)" marker-end="url(#ah3)"/>
+    <text x="80" y="104" font-size="13" fill="#52514e">1. kopia binarna?</text>
+    <text x="80" y="122" font-size="13" fill="#52514e">→ koniec bez wysyłki</text>
+    <text x="80" y="160" font-size="13" fill="#52514e">9. odczyt wyniku</text>
+
+    <line x1="170" y1="222" x2="236" y2="222" stroke="#3a3a38" stroke-width="2" marker-end="url(#ah3)"/>
+    <text x="203" y="212" text-anchor="middle" font-size="13" fill="#52514e">2. wysyłka</text>
+    <line x1="302" y1="222" x2="446" y2="222" stroke="#3a3a38" stroke-width="2" marker-end="url(#ah3)"/>
+    <text x="374" y="212" text-anchor="middle" font-size="13" fill="#52514e">3. zdarzenie S3</text>
+    <line x1="512" y1="222" x2="656" y2="222" stroke="#3a3a38" stroke-width="2" marker-end="url(#ah3)"/>
+    <text x="584" y="212" text-anchor="middle" font-size="13" fill="#52514e">4. wiadomości</text>
+
+    <line x1="722" y1="208" x2="926" y2="100" stroke="#2a78d6" stroke-width="2" marker-end="url(#ah3)"/>
+    <text x="800" y="184" font-size="13" fill="#2a78d6">5a. klucz S3 → wektor</text>
+    <line x1="722" y1="236" x2="926" y2="318" stroke="#2a78d6" stroke-width="2" marker-end="url(#ah3)"/>
+    <text x="766" y="300" font-size="13" fill="#2a78d6">5b. równolegle: jakość</text>
+
+    <line x1="690" y1="298" x2="690" y2="356" stroke="#3a3a38" stroke-width="2" marker-end="url(#ah3)"/>
+    <text x="700" y="332" font-size="13" fill="#52514e">6. decyzja</text>
+
+    <path d="M 676 190 V 160 H 282 V 188" fill="none" stroke="#3a3a38" stroke-width="2" marker-end="url(#ah3)"/>
+    <text x="480" y="152" text-anchor="middle" font-size="13" fill="#52514e">7. przeniesienie albo usunięcie obiektu, opis JSON</text>
+    <path d="M 704 190 V 60 H 304" fill="none" stroke="#3a3a38" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#ah3)"/>
+    <text x="500" y="52" text-anchor="middle" font-size="13" fill="#52514e">8. wynik i status</text>
+  </svg>
+  <div class="cols-3" style="margin-top:4px">
+    <div class="card"><p>Kopie binarne odrzuca CLI <strong>przed wysyłką</strong>: bez transferu i bez zapisu do S3</p></div>
+    <div class="card"><p>SQS dostarcza co najmniej raz i bez kolejności: <strong>przetwarzanie idempotentne</strong>, kolejka błędów</p></div>
+    <div class="card"><p>Bez stałych instancji: SageMaker <strong>Serverless Inference</strong>, Aurora z automatycznym wstrzymaniem</p></div>
+  </div>
+  <aside class="notes">
+    Na koniec kierunek, który uważam za najważniejszy: przeniesienie całości do chmury. Kopie binarne dalej odrzuca CLI, zanim plik w ogóle zostanie wysłany. To ważne, bo analiza po zapisie nie oszczędza już transferu ani pierwszego zapisu do S3.
+    Pozostałe pliki trafiają do strefy przychodzącej w S3. Zdarzenie S3 wpada do kolejki SQS, a kolejka wybudza Lambdę, która steruje całym procesem. Orkiestrator równolegle prosi SageMakera o wektor cech z modelu SSCD i drugą Lambdę o ocenę jakości. Obie usługi dostają tylko klucz obiektu w S3, a nie sam obraz.
+    Decyzja zapada tak jak dziś, w jednej transakcji z blokadą, tylko w bazie Aurora z pgvector. Potem orkiestrator przenosi obiekt do docelowego miejsca albo go usuwa i zapisuje wynik w DynamoDB, skąd CLI go odczytuje.
+    SQS może dostarczyć tę samą wiadomość dwa razy i w innej kolejności, więc przetwarzanie musi być idempotentne. A żeby nie płacić za stałe maszyny, model działa w trybie bezserwerowym, który skaluje się do zera.
   </aside>
 </section>
 
