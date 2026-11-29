@@ -1,0 +1,108 @@
+====================================================================================================
+ RAPORT KOŃCOWY FINOPS: s3-dedup-engine | cennik AWS eu-central-1 z dnia 2026-11-22
+====================================================================================================
+
+[1] PARAMETRY (zmierzone: 2026-11-29_01-10-27_s7, 2026-11-29_01-18-55_s11, 2026-11-29_01-25-42_s13; rozmiar pliku 2.5 MB)
+    X (semantyczne, odrzucone)   : 4.54%
+    Y (binarne 1:1, odrzucone)   : 12.50%
+    Z (podmiana lepszą jakością) : 3.10%
+    Nowe unikalne (1-X-Y-Z)      : 79.85%
+    Rozmiar nowej/starej przy Z  : 1.290
+    R_s = X+Y+Z/ratio (bez miejsca): 19.45%
+    Średni plik                  : 2.50 MB -> 409.6 plików/GB
+    DynamoDB free tier 25 GB     : nie (wariant ostrożny)
+    Koszt stały lokalnego PG     : $0.00 / mies.
+
+[2] WYWOŁANIA NA JEDEN PLIK (wg kodu bramy)
+    Scenariusz                            PUT  HEAD  DEL  DDB R  DDB W  Płatne  gRPC  PG   $ / 1000 plików
+    Nowy plik (inserted)                    2     0    0   1.00      2    5.00     1   3          0.012401
+    Dokładna kopia, odrzucona (Y)           1     0    0   2.00      0    3.00     0   0          0.005553
+    Podobny, odrzucony (X)                  1     0    0   1.00      0    2.00     1   3          0.005476
+    Podobny, lepszy, podmieniony (Z)        2     1    2   2.00      4   11.00     1   4          0.014432
+    Baseline: bezpośredni PutObject         1     0    0      0      0       1     0   0          0.005400
+
+[3] REKORDY PRZECHOWYWANE NA STAŁE
+    DynamoDB FILE#<nazwa> / META             : 248 B danych + 100 B narzutu = 348 B
+    DynamoDB CHUNK#<sha256> / FULL#<sha256>  : 211 B danych + 100 B narzutu = 311 B
+    (pełny skrót jest kluczem sortowania SK=FULL#..., nie osobnym elementem)
+    S3 metadata/<plik>.json (Nowy plik (inserted)              ): 298 B
+    S3 metadata/<plik>.json (Dokładna kopia, odrzucona (Y)     ): 320 B
+    S3 metadata/<plik>.json (Podobny, odrzucony (X)            ): 344 B
+    S3 metadata/<plik>.json (Podobny, lepszy, podmieniony (Z)  ): 344 B
+    Wektor S3 Vectors (dane + klucz + metadane)  : 2092 B
+    Wektor w PostgreSQL (wiersz + HNSW, szacunek): 4608 B
+
+[4] ILE OPERACJI WYKONAŁ SYSTEM (zbiór 1,000 GB = 409,600 plików)
+    Kohorty: nowe 327,082 | Y 51,200 | X 18,603 | Z 12,715
+    S3 PutObject                  :        749,397   $4.0467
+    S3 HeadObject                 :         12,715   $0.0055
+    S3 DeleteObject               :         25,430   $0.0000 (bezpłatne)
+    DynamoDB Query/GetItem        :        473,515   $0.0361
+    DynamoDB PutItem/DeleteItem   :        705,024   $0.5376
+    RAZEM płatne S3 + DynamoDB    :      1,966,081   $4.6259
+    Baseline (1 PutObject/plik)   :        409,600   $2.2118
+    gRPC (lokalnie)               :        358,400
+    Instrukcje PostgreSQL         :      1,087,915
+    Gdyby indeks był w S3 Vectors : QueryVectors 358,400 | PutVectors 339,797 | DeleteVectors 12,715
+
+[5] ILE MIEJSCA ZAOSZCZĘDZIŁ SYSTEM
+    Niezapisane/usunięte obrazy        : 82,518 plików
+    Oszczędność brutto (R_s * V)       : 194.48 GB (0.190 TB)
+    Obrazy faktycznie w S3             : 805.52 GB
+    Narzut JSON w S3                   : 114.68 MB
+    Narzut DynamoDB (FILE# + CHUNK#)   : 205.56 MB
+    Oszczędność NETTO                  : 194.17 GB
+    S3 bez narzędzia                   : $24.50 / mies.
+    S3 + DynamoDB z narzędziem         : $19.80 / mies.
+    Miesięczna oszczędność utrzymania  : $4.70 / mies.
+
+[6] KOSZT ODRZUCENIA DUPLIKATU vs PODATEK OD UNIKALNEGO PLIKU (pgvector lokalnie)
+    Dokładna kopia, odrzucona (Y)       : narzut API    +0.152 µ$, oszczędza   59.807 µ$/mies. -> zwrot 1.86 h
+    Podobny, odrzucony (X)              : narzut API    +0.076 µ$, oszczędza   59.807 µ$/mies. -> zwrot 0.93 h
+    Podobny, lepszy, podmieniony (Z)    : narzut API    +9.032 µ$, oszczędza   59.814 µ$/mies. -> zwrot 110.31 h
+    Nowy plik (inserted)                : narzut API    +7.001 µ$, utrzymanie   0.195 µ$/mies., oszczędza 0
+
+[7] WZORY ZAMKNIĘTE (pgvector lokalnie, płaska stawka S3 pierwszego progu)
+    C_api  = 0.004626 $/GB   C_put0 = 0.002212 $/GB   I = C_api - C_put0 = 0.002414 $/GB
+    R_s*C_s3 = 0.004765 $/GB-mies.   K_utrz = 0.00006417 $/GB-mies.   S = 0.004701 $/GB-mies.
+    T_A = I / S = 0.51 mies. (~15.6 dni)   |  minimalne R_s dla zwrotu w 1 mies. = 10.12%
+
+----------------------------------------------------------------------------------------------------
+ [8] WARIANT A: zbiór wgrany raz, potem nic nie przybywa; S3 + DynamoDB + indeks stoją
+----------------------------------------------------------------------------------------------------
+    Backend wektorowy                              utrzym./mies.  oszcz./mies.               zwrot dla V           V_min
+    PostgreSQL + pgvector lokalnie                        $19.80        $24.50    0.51 mies. (~15.6 dni)   >0 GB (każdy)
+    Amazon S3 Vectors                                     $19.84        $24.50    2.87 mies. (~87.5 dni)   >0 GB (każdy)
+    Aurora Serverless v2, auto-pause (min 0 ACU)          $19.97        $24.50   3.66 mies. (~111.4 dni)   >0 GB (każdy)
+    Aurora Serverless v2, min 0,5 ACU                     $71.07        $24.50      nigdy (w horyzoncie)    11,271.48 GB
+    RDS for PostgreSQL db.t4g.micro                       $36.41        $24.50      nigdy (w horyzoncie)     3,533.59 GB
+
+    Minimalny jednorazowy zbiór V, aby po M miesiącach stania wyjść na zero:
+    Backend                                                M=1         M=3         M=6        M=12        M=24        M=36
+    PostgreSQL + pgvector lokalnie                  >0 (każdy)  >0 (każdy)  >0 (każdy)  >0 (każdy)  >0 (każdy)  >0 (każdy)
+    Amazon S3 Vectors                                        ∞  >0 (każdy)  >0 (każdy)  >0 (każdy)  >0 (każdy)  >0 (każdy)
+    Aurora Serverless v2, auto-pause (min 0 ACU)             ∞           ∞  >0 (każdy)  >0 (każdy)  >0 (każdy)  >0 (każdy)
+    Aurora Serverless v2, min 0,5 ACU                        ∞      38,533      17,441      13,693      12,365      11,978
+    RDS for PostgreSQL db.t4g.micro                      7,264       4,263       3,864       3,692       3,611       3,585
+
+----------------------------------------------------------------------------------------------------
+ [9] WARIANT B: pliki napływają co miesiąc (ciągłe ładowanie na S3)
+----------------------------------------------------------------------------------------------------
+    Zwrot przy napływie 100 GB / mies.:
+    PostgreSQL + pgvector lokalnie                 zwrot: 0.51 mies. (~15.6 dni)       pierwszy miesiąc na plus: 1
+    Amazon S3 Vectors                              zwrot: 4.84 mies. (~147.3 dni)      pierwszy miesiąc na plus: 3
+    Aurora Serverless v2, auto-pause (min 0 ACU)   zwrot: 6.66 mies. (~202.7 dni)      pierwszy miesiąc na plus: 4
+    Aurora Serverless v2, min 0,5 ACU              zwrot: nigdy (w horyzoncie)         pierwszy miesiąc na plus: 115
+    RDS for PostgreSQL db.t4g.micro                zwrot: 70.70 mies. (~2,151.9 dni)   pierwszy miesiąc na plus: 36
+
+    Minimalny miesięczny napływ v [GB/mies.], aby po M miesiącach wyjść na zero:
+    Backend                                                M=1         M=3         M=6        M=12        M=24        M=36
+    PostgreSQL + pgvector lokalnie                  >0 (każdy)  >0 (każdy)  >0 (każdy)  >0 (każdy)  >0 (każdy)  >0 (każdy)
+    Amazon S3 Vectors                                        ∞           ∞  >0 (każdy)  >0 (każdy)  >0 (każdy)  >0 (każdy)
+    Aurora Serverless v2, auto-pause (min 0 ACU)             ∞           ∞           ∞  >0 (każdy)  >0 (każdy)  >0 (każdy)
+    Aurora Serverless v2, min 0,5 ACU                        ∞           ∞     8,182.3     2,574.8     1,086.1       688.2
+    RDS for PostgreSQL db.t4g.micro                    7,264.2     2,377.2     1,183.2       590.3       294.8       196.5
+====================================================================================================
+
+zapisano CSV w ..\..\results\finops\eu-central-1-measured-2.5mb
+zapisano wykresy W11 i W12 w ..\..\results\finops\eu-central-1-measured-2.5mb
