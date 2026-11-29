@@ -2,7 +2,7 @@
 \section{Moduł sztucznej inteligencji i analiza semantyczna obrazów}
 \label{chap:modul-ai}
 
-AI Worker rozpoznaje duplikaty percepcyjne, czyli pliki o innej zawartości bajtowej, ale o tej samej treści wizualnej, np. ponownie skompresowane, przeskalowane lub przycięte kopie. Funkcje skrótu kryptograficznego nie wykrywają takich par, ponieważ zmiana kodowania obrazu daje inny skrót pliku~\cite{pizzi2022sscd}. Moduł składa się z trzech części: ekstrakcji wektora cech modelem SSCD, wyszukiwania najbliższego sąsiada w PostgreSQL z rozszerzeniem \texttt{pgvector} oraz bezreferencyjnej oceny jakości. Podstawy teoretyczne, czyli GeM, funkcję straty InfoNCE, regularyzację KoLeo i miarę kosinusową, przedstawiono w rozdziale~\ref{chap:przeglad-technologii}. Transport gRPC, buforowanie strumienia i mapowanie statusów w bramie opisano w podrozdziale~\ref{subsec:similarity-grpc-pipeline}, a ten rozdział obejmuje elementy potrzebne do zrozumienia decyzji podejmowanej przez AI Workera.
+AI Worker rozpoznaje duplikaty percepcyjne, czyli pliki o innej zawartości bajtowej, ale o tej samej treści wizualnej, np. ponownie skompresowane, przeskalowane lub przycięte kopie. Funkcje skrótu kryptograficznego nie wykrywają takich par, ponieważ zmiana kodowania obrazu daje inny skrót pliku~\cite{pizzi2022sscd,zauner2010}. Moduł składa się z trzech części: ekstrakcji wektora cech modelem SSCD, wyszukiwania najbliższego sąsiada w PostgreSQL z rozszerzeniem \texttt{pgvector} oraz bezreferencyjnej oceny jakości. Podstawy teoretyczne, czyli GeM, funkcję straty InfoNCE, regularyzację KoLeo i miarę kosinusową, przedstawiono w rozdziale~\ref{chap:przeglad-technologii}. Transport gRPC, buforowanie strumienia i mapowanie statusów w bramie opisano w podrozdziale~\ref{subsec:similarity-grpc-pipeline}, a ten rozdział obejmuje elementy potrzebne do zrozumienia decyzji podejmowanej przez AI Workera.
 
 % ------------------------------------------------------------------
 \subsection{Ekstrakcja cech i model SSCD}
@@ -18,8 +18,7 @@ Z tego powodu sieci wytrenowane z nadzorem na zbiorze ImageNet~\cite{deng2009ima
 \centering
 \caption{Skuteczność wybranych deskryptorów w wykrywaniu kopii na
 zbiorze DISC2021. \(\mu\mathrm{AP}_{\mathrm{SN}}\) oznacza wynik po normalizacji
-podobieństwa zbiorem tła. Opracowanie własne na podstawie
-\cite{pizzi2022sscd}.}
+podobieństwa zbiorem tła. Opracowanie własne na podstawie~\cite{pizzi2022sscd}.}
 \label{tab:sscd-uap}
 \begin{tabular}{|l|r|r|r|}
 \hline
@@ -56,9 +55,9 @@ Model był trenowany metodą samonadzorowaną, bez etykiet klas, a pary pozytywn
 
 \subsubsection{Implementacja w AI Workerze}
 
-Model ładowany jest z pliku TorchScript \texttt{sscd\_disc\_mixup.torchscript.pt}, pobieranego z repozytorium Hugging Face \texttt{m3/sscd-copy-detection}~\cite{hf_m3_sscd}. Repozytorium to nie jest publikowane przez autorów SSCD, ale jego opis odsyła do oficjalnego repozytorium Meta~\cite{hf_m3_sscd,sscd_repo}, w którym udostępniono model o tej samej nazwie: ResNet-50, rozszerzenia adv.+mixup, wektor 512-wymiarowy~\cite{sscd_repo}. Funkcja \texttt{hf\_hub\_download} pobiera plik z ustalonej rewizji repozytorium (\texttt{a76722d3}), a przed wczytaniem modelu AI Worker porównuje sumę SHA-256 pliku z wartością zapisaną w kodzie i przerywa start przy niezgodności. Obraz kontenera zbudowany w innym terminie korzysta więc z tych samych wag, których sumę podaje załącznik~\ref{app:parametry}.
+Model ładowany jest z pliku TorchScript \texttt{sscd\_disc\_mixup.torchscript.pt}, pobieranego z repozytorium Hugging Face \texttt{m3/sscd-copy-detection}~\cite{hf_m3_sscd}. Repozytorium to nie jest publikowane przez autorów SSCD, ale jego opis odsyła do oficjalnego repozytorium Meta~\cite{hf_m3_sscd,sscd_repo}, w którym udostępniono model o tej samej nazwie: ResNet-50, rozszerzenia adv.+mixup, wektor 512-wymiarowy~\cite{sscd_repo}. Funkcja \texttt{hf\_hub\_download} pobiera plik z ustalonej rewizji repozytorium (\texttt{a76722d3}), a przed wczytaniem modelu AI Worker porównuje sumę SHA-256 pliku z wartością zapisaną w kodzie i przerywa start przy niezgodności~\cite{hf_hub_download_docs}. Obraz kontenera zbudowany w innym terminie korzysta więc z tych samych wag, których sumę podaje załącznik~\ref{app:parametry}.
 
-Model wczytywany jest funkcją \texttt{torch.jit.load} na procesor CPU i przełączany w tryb ewaluacji. Obiekt \texttt{SscdEmbedder} działa jako singleton procesu, którego pierwsze załadowanie chroni blokada \texttt{threading.Lock}, a serwer wywołuje ładowanie przed przyjęciem pierwszego żądania, dzięki czemu czas pobrania wag nie wlicza się do obsługi pierwszego obrazu.
+Model wczytywany jest funkcją \texttt{torch.jit.load}~\cite{pytorch_torchscript} na procesor CPU i przełączany w tryb ewaluacji. Obiekt \texttt{SscdEmbedder} działa jako singleton procesu, którego pierwsze załadowanie chroni blokada \texttt{threading.Lock}, a serwer wywołuje ładowanie przed przyjęciem pierwszego żądania, dzięki czemu czas pobrania wag nie wlicza się do obsługi pierwszego obrazu.
 
 Przetwarzanie wstępne odpowiada zaleceniom autorów modelu. Repozytorium SSCD zaleca skalowanie krótszego boku do 288 pikseli albo skalowanie do kwadratu \(320\times320\)~\cite{sscd_repo}. W pracy SSCD trening prowadzono w rozdzielczości \(224\times224\), a ocenę po przeskalowaniu krótszego boku do 288 pikseli z zachowaniem proporcji~\cite{pizzi2022sscd}. AI Worker stosuje pierwszy wariant, w którym dla obrazu o wymiarach \(w\times h\) docelowy rozmiar wynosi:
 
@@ -104,7 +103,7 @@ ImageNet; równanie~\eqref{eq:sscd-normalize}. \\
 \hline
 Układ tensora & NCHW, partia o rozmiarze 1, typ \texttt{float32}. \\
 \hline
-Wnioskowanie & \texttt{torch.inference\_mode()}, CPU. \\
+Wnioskowanie & \texttt{torch.inference\_mode()}~\cite{pytorch_inference_mode}, CPU. \\
 \hline
 Kontrola wyjścia & Sprawdzenie liczby wymiarów (512) i ponowna
 normalizacja L2 z dolnym ograniczeniem normy \(10^{-12}\). \\
@@ -422,7 +421,7 @@ Próg \(t\) dzieli pary obrazów na uznane i nieuznane za duplikaty. Niech \(P\)
 \mathrm{FPR}(t)=\frac{\left|\{(a,b)\in N: d_{\cos}(a,b)\leq t\}\right|}{|N|}.
 \end{equation}
 
-Przebieg obu wielkości przy zmianie \(t\) tworzy krzywą ROC~\cite{fawcett2006roc}, a pole pod nią (AUC) jest prawdopodobieństwem, że losowa para pozytywna ma mniejszą odległość niż losowa para negatywna. W deduplikacji koszty błędów są niesymetryczne: fałszywy alarm prowadzi do pominięcia zapisu albo usunięcia innego obrazu, czyli do utraty danych, podczas gdy pominięcie duplikatu powoduje jedynie dodatkowy koszt przechowywania. Próg powinien więc w pierwszej kolejności ograniczać FPR, a dopiero przy spełnieniu tego warunku maksymalizować TPR. Proporcje szacowane na skończonej próbie podawane są z 95-procentowym przedziałem ufności Wilsona.
+Przebieg obu wielkości przy zmianie \(t\) tworzy krzywą ROC~\cite{fawcett2006roc}, a pole pod nią (AUC) jest prawdopodobieństwem, że losowa para pozytywna ma mniejszą odległość niż losowa para negatywna. W deduplikacji koszty błędów są niesymetryczne: fałszywy alarm prowadzi do pominięcia zapisu albo usunięcia innego obrazu, czyli do utraty danych, podczas gdy pominięcie duplikatu powoduje jedynie dodatkowy koszt przechowywania. Próg powinien więc w pierwszej kolejności ograniczać FPR, a dopiero przy spełnieniu tego warunku maksymalizować TPR. Proporcje szacowane na skończonej próbie podawane są z 95-procentowym przedziałem ufności Wilsona~\cite{wilson1927}.
 
 W repozytorium przygotowano dwa notatniki: \texttt{tune\_threshold.ipynb} do analizy rozkładu odległości par oraz \texttt{eval\_meta.ipynb} do oceny całego potoku na zbiorze DISC2021. Logika doboru próby, etykietowania i agregacji wyników znajduje się w module \texttt{scripts/\allowbreak evalkit.py} objętym testami jednostkowymi. Skrypt \texttt{scripts/\allowbreak fetch\_\allowbreak dataset.py} sprawdza obecność i strukturę zbiorów, liczy pliki i sumy SHA-256 archiwów oraz podaje instrukcję ręcznego pobrania brakujących części, ponieważ licencje obu zbiorów wymagają akceptacji na stronach wydawców.
 

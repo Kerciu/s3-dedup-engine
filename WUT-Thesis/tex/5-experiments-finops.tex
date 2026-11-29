@@ -205,7 +205,7 @@ Suma obu kroków & 162,5 & 134,1 & 234,8 & 706,3 \\
 \end{tabular}
 \end{table}
 
-Czas oceny jakości rośnie z rozdzielczością oryginału (współczynnik korelacji rang Spearmana z liczbą pikseli równy 0,62), ponieważ czas dekodowania zależy od rozmiaru pliku, mimo że obraz jest dekodowany w zmniejszonej skali i sprowadzany do 512 pikseli. Czas wyznaczenia wektora praktycznie od niej nie zależy (\(\rho=-0{,}17\)), bo model przetwarza obraz o krótszym boku 288 pikseli, a rozmiar jego wejścia zależy tylko od proporcji boków. Na tej samej próbie korelacja składnika ostrości ze składnikiem rozdzielczości wskaźnika InfoGain wynosi zaledwie 0,06, choć obrazy DISC2021 mają co najwyżej około miliona pikseli, więc obejmują tylko dolny zakres składnika \(q_{\mathrm{res}}\).
+Czas oceny jakości rośnie z rozdzielczością oryginału (współczynnik korelacji rang Spearmana~\cite{spearman1904} z liczbą pikseli równy 0,62), ponieważ czas dekodowania zależy od rozmiaru pliku, mimo że obraz jest dekodowany w zmniejszonej skali i sprowadzany do 512 pikseli. Czas wyznaczenia wektora praktycznie od niej nie zależy (\(\rho=-0{,}17\)), bo model przetwarza obraz o krótszym boku 288 pikseli, a rozmiar jego wejścia zależy tylko od proporcji boków. Na tej samej próbie korelacja składnika ostrości ze składnikiem rozdzielczości wskaźnika InfoGain wynosi zaledwie 0,06, choć obrazy DISC2021 mają co najwyżej około miliona pikseli, więc obejmują tylko dolny zakres składnika \(q_{\mathrm{res}}\).
 
 Wyniki te dotyczą pojedynczych, kolejnych wywołań na CPU gospodarza. W działającym systemie cztery wątki gRPC AI Workera liczą wektory jednocześnie i dzielą rdzenie maszyny wirtualnej, a do czasu obsługi dochodzą transfer strumienia, rozstrzygnięcie w PostgreSQL oraz operacje S3 i DynamoDB w bramie. Te składniki zmierzono w trybie A.
 
@@ -301,8 +301,8 @@ Odrzucenie duplikatu prawie nie zwiększa kosztu API, ponieważ zapis JSON zast�
 \textbf{Indeks wektorowy} & \textbf{Próg \(V_{\min}\) [GB]} & \textbf{Zwrot A [mies.]} & \textbf{Bilans A po 12 mies. [USD]} & \textbf{Zwrot B [mies.]} \\
 \hline
 PostgreSQL lokalnie & każdy & 0,12 & 145,05 & 0,12 \\
-Amazon S3 Vectors & każdy & 0,65 & 138,31 & 0,63 \\
-Aurora Serverless v2, min. 0 ACU & każdy & 1,12 & 131,64 & 1,62 \\
+Amazon S3 Vectors~\cite{aws_s3_vectors} & każdy & 0,65 & 138,31 & 0,63 \\
+Aurora Serverless v2, min. 0 ACU~\cite{aws_aurora_autopause} & każdy & 1,12 & 131,64 & 1,62 \\
 RDS \texttt{db.t4g.micro} & 1360,52 & brak & \(-54{,}27\) & 26,44 \\
 Aurora Serverless v2, min. 0,5 ACU & 4221,74 & brak & \(-475{,}59\) & 84,70 \\
 \hline
@@ -327,7 +327,7 @@ Wynik zależy niemal liniowo od łącznego udziału duplikatów \(R = X + Y + Z\
     \label{fig:finops-wolumen}
 \end{figure}
 
-Model ma trzy istotne założenia. Pierwszym jest zerowy koszt obliczeń w wariancie lokalnym: jeżeli maszyna z AI Workerem i PostgreSQL kosztuje dodatkowo \(F\) miesięcznie, zwrot zależy od wolumenu, jak pokazuje tabela~\ref{tab:finops-koszt-staly}. Przy \(F = 10\)~USD wariant lokalny wymaga 819,1~GB danych, czyli zbliża się do progu instancji RDS. Drugim założeniem jest równy rozmiar wersji przy podmianie; skrypt pozwala go zmienić parametrem \texttt{-{}-z-size-ratio}, a przy danych z oceny potoku wyznacza go z rozmiarów plików zastępowanych i zastępujących. Trzecim jest pominięcie bezpłatnych 25~GB przechowywania DynamoDB, które przy tej skali danych pokryłyby cały indeks, więc wyniki są ostrożne. Udziały X, Y i Z w scenariuszu są przyjęte; opcja \texttt{-{}-from-eval} podstawia w ich miejsce udziały zmierzone w trybie A, których wynik opisano poniżej.
+Model ma trzy istotne założenia. Pierwszym jest zerowy koszt obliczeń w wariancie lokalnym: jeżeli maszyna z AI Workerem i PostgreSQL kosztuje dodatkowo \(F\) miesięcznie, zwrot zależy od wolumenu, jak pokazuje tabela~\ref{tab:finops-koszt-staly}. Przy \(F = 10\)~USD wariant lokalny wymaga 819,1~GB danych, czyli zbliża się do progu instancji RDS. Drugim założeniem jest równy rozmiar wersji przy podmianie; skrypt pozwala go zmienić parametrem \texttt{-{}-z-size-ratio}, a przy danych z oceny potoku wyznacza go z rozmiarów plików zastępowanych i zastępujących. Trzecim jest pominięcie bezpłatnych 25~GB przechowywania DynamoDB~\cite{aws_dynamodb_pricing}, które przy tej skali danych pokryłyby cały indeks, więc wyniki są ostrożne. Udziały X, Y i Z w scenariuszu są przyjęte; opcja \texttt{-{}-from-eval} podstawia w ich miejsce udziały zmierzone w trybie A, których wynik opisano poniżej.
 
 \begin{table}[!htbp]
 \centering

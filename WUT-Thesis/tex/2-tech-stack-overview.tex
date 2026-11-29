@@ -10,7 +10,7 @@ Brama deduplikacyjna łączy trzy grupy technologii: obiektowy magazyn Amazon S3
 \begin{figure}[!h]
     \centering
     \includegraphics[width=0.12\linewidth]{Amazon_Web_Services_Logo.png}
-    \caption{Logo Amazon Web Services. Źródło: Wikimedia Commons \cite{commons_wikimedia_aws}.}
+    \caption{Logo Amazon Web Services. Źródło: Wikimedia Commons~\cite{commons_wikimedia_aws}.}
     \label{fig:aws-icon}
 \end{figure}
 
@@ -18,7 +18,7 @@ Amazon Web Services (AWS, rys.~\ref{fig:aws-icon}) stanowi zbiór usług chmurow
 
 W opracowywanej bramie deduplikacyjnej wykorzystano trzy usługi tej platformy. Amazon S3 służy jako magazyn obiektowy dla plików graficznych wraz z metadanymi. Amazon DynamoDB pełni funkcję indeksu dokładnych duplikatów, przeszukiwanego za pomocą operacji \texttt{Query} i \texttt{GetItem}~\cite{aws_query_api,awsGetItem}. Komponent obliczeniowy pracuje lokalnie i komunikuje się z usługami AWS przez oficjalne SDK~\cite{aws_sdk_docs}, więc zamiast emulatora LocalStack można wskazać rzeczywiste usługi zmianą konfiguracji punktów końcowych; przeniesienie samego przetwarzania do chmury jest kierunkiem dalszego rozwoju.
 
-Rozliczenia w AWS opierają się na modelu Pay-As-You-Go: koszt usługi zależy od zajętej przestrzeni dyskowej, liczby wykonanych operacji API oraz objętości transferu danych~\cite{aws_pricing, aws_pricing_how_it_works}. Zależność ta stanowi bezpośrednią motywację dla deduplikacji, ponieważ odrzucenie każdej kopii obrazu eliminuje koszt przechowywania i zapisu jej danych binarnych.
+Rozliczenia w AWS opierają się na modelu Pay-As-You-Go: koszt usługi zależy od zajętej przestrzeni dyskowej, liczby wykonanych operacji API oraz objętości transferu danych~\cite{aws_pricing, aws_pricing_how_it_works, aws_pricing_whitepaper}. Zależność ta stanowi bezpośrednią motywację dla deduplikacji, ponieważ odrzucenie każdej kopii obrazu eliminuje koszt przechowywania i zapisu jej danych binarnych.
 
 % =========== Amazon Simple Storage Service ===========
 
@@ -28,7 +28,7 @@ Rozliczenia w AWS opierają się na modelu Pay-As-You-Go: koszt usługi zależy 
 \begin{figure}[!h]
     \centering
     \includegraphics[width=0.12\linewidth]{Arch_Amazon-Simple-Storage-Service_64@5x.png}
-    \caption{Ikona usługi Amazon S3. Źródło: AWS Architecture Icons \cite{aws_architecture_icons}.}
+    \caption{Ikona usługi Amazon S3. Źródło: AWS Architecture Icons~\cite{aws_architecture_icons}.}
     \label{fig:aws-s3-icon}
 \end{figure}
 
@@ -79,7 +79,7 @@ Brama ogranicza przede wszystkim pierwszy składnik: odrzucony obraz nie zajmuje
 \begin{figure}[!h]
     \centering
     \includegraphics[width=0.12\linewidth]{Arch_Amazon-DynamoDB_64@5x.png}
-    \caption{Ikona usługi Amazon DynamoDB. Źródło: AWS Architecture Icons \cite{aws_architecture_icons}.}
+    \caption{Ikona usługi Amazon DynamoDB. Źródło: AWS Architecture Icons~\cite{aws_architecture_icons}.}
     \label{fig:aws-dynamodb-icon}
 \end{figure}
 
@@ -107,7 +107,7 @@ Weryfikacja polega na wyliczeniu skrótu $H_{\mathrm{new}}$ dla nowego pliku $F_
 \subsubsection{Algorytm MD5}
 
 
-MD5 przetwarza dane w 512-bitowych blokach i zwraca 128-bitowy skrót, a każdy blok przechodzi przez 64 kroki wykorzystujące nieliniowe funkcje logiczne na słowach 32-bitowych~\cite{rfc1321}. Ze względu na znane metody konstruowania kolizji algorytm wycofano z zastosowań kryptograficznych, choć niska złożoność obliczeniowa sprawia, że nadal bywa używany do prostej deduplikacji. W bramie zastosowano SHA-256, którego dłuższy skrót pozwala traktować zgodność skrótów jako kryterium tożsamości bez porównywania plików bajt po bajcie.
+MD5 przetwarza dane w 512-bitowych blokach i zwraca 128-bitowy skrót, a każdy blok przechodzi przez 64 kroki wykorzystujące nieliniowe funkcje logiczne na słowach 32-bitowych~\cite{rfc1321}. Ze względu na znane metody konstruowania kolizji algorytm wycofano z zastosowań kryptograficznych, choć niska złożoność obliczeniowa sprawia, że nadal bywa używany do prostej deduplikacji~\cite{wang2005md5,rfc6151}. W bramie zastosowano SHA-256, którego dłuższy skrót pozwala traktować zgodność skrótów jako kryterium tożsamości bez porównywania plików bajt po bajcie.
 
 
 \subsubsection{Algorytm SHA-256 (rodzina SHA-2)}
@@ -178,10 +178,10 @@ gdzie $\mathcal{X}_k$ to zbiór aktywacji $k$-tego kanału mapy cech, a $p$ to p
 Proces generowania wektorów $\mathbf{z}$ wymaga uprzedniego zebrania rozległego zbioru treningowego, na przykład zbioru DISC21, który zawiera milion obrazów treningowych i milion obrazów referencyjnych~\cite{douze2021disc, pizzi2022sscd}. W odróżnieniu od klasycznej klasyfikacji obrazów, uczenie samonadzorowane nie wymaga ręcznie przygotowanych etykiet -- sieć uczy się wyłącznie na podstawie samych obrazów~\cite{chen2020simclr}.
 
 
-W każdym kroku treningu algorytm (np. SimCLR) pobiera partię $N$ obrazów i dla każdego z nich tworzy dwie augmentacje, czyli losowo zmodyfikowane wersje, np. przycięte, rozmyte lub o zmienionych kolorach~\cite{chen2020simclr}. Daje to łącznie $2N$ wektorów, przy czym dwie wersje tego samego obrazu tworzą parę pozytywną, a wszystkie pozostałe obrazy w partii traktowane są jako przykłady negatywne~\cite{chen2020simclr}. W przypadku SSCD zestaw modyfikacji rozszerzono o przekształcenia typowe dla obrazów kopiowanych w sieci: kompresję JPEG, obrót, nałożenie tekstu lub emoji, a także mieszanie dwóch obrazów (techniki MixUp i CutMix)~\cite{pizzi2022sscd}.
+W każdym kroku treningu algorytm (np. SimCLR) pobiera partię $N$ obrazów i dla każdego z nich tworzy dwie augmentacje, czyli losowo zmodyfikowane wersje, np. przycięte, rozmyte lub o zmienionych kolorach~\cite{chen2020simclr}. Daje to łącznie $2N$ wektorów, przy czym dwie wersje tego samego obrazu tworzą parę pozytywną, a wszystkie pozostałe obrazy w partii traktowane są jako przykłady negatywne~\cite{chen2020simclr}. W przypadku SSCD zestaw modyfikacji rozszerzono o przekształcenia typowe dla obrazów kopiowanych w sieci: kompresję JPEG, obrót, nałożenie tekstu lub emoji, a także mieszanie dwóch obrazów (techniki MixUp i CutMix)~\cite{pizzi2022sscd,zhang2018mixup,yun2019cutmix}.
 
 
-Dysponując wektorami, sieć oblicza ich wzajemne podobieństwo jako iloczyn skalarny wektorów znormalizowanych, skalowany parametrem temperatury $\tau$ (w SSCD $\tau = 0{,}05$)~\cite{chen2020simclr, pizzi2022sscd}. Funkcja straty InfoNCE dla pary pozytywnej $(i, j)$ przyjmuje postać~\cite{pizzi2022sscd}:
+Dysponując wektorami, sieć oblicza ich wzajemne podobieństwo jako iloczyn skalarny wektorów znormalizowanych, skalowany parametrem temperatury $\tau$ (w SSCD $\tau = 0{,}05$)~\cite{chen2020simclr, pizzi2022sscd}. Funkcja straty InfoNCE~\cite{oord2018cpc} dla pary pozytywnej $(i, j)$ przyjmuje postać~\cite{pizzi2022sscd}:
 \begin{equation}
 \label{eq:tech-infonce}
 \ell_{i,j} = -\log \frac{\exp(\mathbf{z}_i \cdot \mathbf{z}_j / \tau)}{\sum_{k \neq i} \exp(\mathbf{z}_i \cdot \mathbf{z}_k / \tau)}.
@@ -223,7 +223,7 @@ Większe podobieństwo odpowiada mniejszej odległości; przy niezerowych wektor
 \subsection{PostgreSQL z rozszerzeniem pgvector}
 \label{subsec:tech-pgvector}
 
-Rozszerzenie \texttt{pgvector} dodaje do PostgreSQL typ \texttt{vector(n)} oraz operatory odległości, dzięki czemu reprezentacje obrazów można przechowywać i porównywać w zapytaniach SQL~\cite{pgvector_docs}. Domyślnie dostępne jest dokładne wyszukiwanie najbliższych sąsiadów. Indeksy przybliżone, w tym hierarchiczny graf nawigowalnego małego świata (HNSW), pozwalają przyspieszyć wyszukiwanie kosztem możliwości pominięcia części najbliższych wyników~\cite{pgvector_docs}.
+Rozszerzenie \texttt{pgvector} dodaje do PostgreSQL typ \texttt{vector(n)} oraz operatory odległości, dzięki czemu reprezentacje obrazów można przechowywać i porównywać w zapytaniach SQL~\cite{pgvector_docs}. Domyślnie dostępne jest dokładne wyszukiwanie najbliższych sąsiadów. Indeksy przybliżone, w tym hierarchiczny graf nawigowalnego małego świata (HNSW), pozwalają przyspieszyć wyszukiwanie kosztem możliwości pominięcia części najbliższych wyników~\cite{malkov2020hnsw,pgvector_docs}.
 
 HNSW organizuje wektory w wielowarstwowy graf, a przy wyszukiwaniu według odległości kosinusowej używana jest klasa operatorów \texttt{vector\_cosine\_ops}~\cite{pgvector_docs}. W projekcie PostgreSQL pełni rolę magazynu reprezentacji obsługiwanego przez AI Workera. Przepływ decyzji i aktualizacji bazy przedstawiono w podrozdziale~\ref{subsec:similarity-grpc-pipeline}, a sposób wyznaczania wektorów w podrozdziale~\ref{sec:reprezentacja-wektorowa}.
 
