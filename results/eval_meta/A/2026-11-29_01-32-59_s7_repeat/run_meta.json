@@ -1,0 +1,74 @@
+{
+  "date": "2026-11-29T01:33:59+01:00",
+  "commit": "5efa918782db6392c12c2c41c2cc17954f5426d1",
+  "dirty_files": [
+    "M WUT-Thesis/main.aux",
+    " D WUT-Thesis/main.bbl",
+    " M WUT-Thesis/main.bbl-SAVE-ERROR",
+    " D WUT-Thesis/main.bcf",
+    " D WUT-Thesis/main.blg",
+    " D WUT-Thesis/main.lof",
+    " M WUT-Thesis/main.log",
+    " D WUT-Thesis/main.lot",
+    " M WUT-Thesis/main.out",
+    " D WUT-Thesis/main.run.xml",
+    " D WUT-Thesis/main.synctex.gz",
+    " D WUT-Thesis/main.toc",
+    "?? WUT-Thesis/main.bcf-SAVE-ERROR",
+    "?? WUT-Thesis/main.fdb_latexmk",
+    "?? WUT-Thesis/main.fls",
+    "?? results/eval_meta/"
+  ],
+  "params": {
+    "mode": "A",
+    "n_pos": 200,
+    "n_ref_extra": 800,
+    "n_distract": 200,
+    "dup_fraction": 0.2,
+    "seed": 7,
+    "threshold": 0.6,
+    "workers": 10,
+    "batch_size": 400,
+    "repeat": 0,
+    "truth_range": [
+      "Q00003",
+      "Q49996"
+    ],
+    "candidate_queries": 529,
+    "distractor_pool": 39994,
+    "background_pool": 49471,
+    "cohort_counts": {
+      "ref": 1000,
+      "exact_dup": 200,
+      "augmented": 200,
+      "distractor": 200
+    }
+  },
+  "python": "3.12.6",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "cpu": "AMD Ryzen 5 4600H with Radeon Graphics",
+  "logical_cpus": 12,
+  "ram_bytes": 17042837504,
+  "go": "go version go1.26.0 windows/amd64",
+  "libraries": {
+    "numpy": "2.5.3",
+    "pandas": "3.1.1",
+    "matplotlib": "3.11.2",
+    "boto3": "1.44.13",
+    "psycopg": "3.3.6",
+    "PyYAML": "6.0.3"
+  },
+  "ai_worker_torch_and_weights_sha256": "2.14.1+cpu 9f26bd4c848cc19b73d2ae92eea6e04886f61a7b764ceb7a13aeee62e6a6db56",
+  "pgvector_extversion": "0.8.7",
+  "docker_info": "28.0.4 cpus=12 mem=4107030528",
+  "docker_compose_ps": "{\"Command\":\"\\\"python main.py\\\"\",\"CreatedAt\":\"2026-11-29 00:22:41 +0100 CET\",\"ExitCode\":0,\"Health\":\"\",\"ID\":\"4d683a24025b\",\"Image\":\"docker-ai_worker\",\"Labels\":\"com.docker.compose.project.working_dir=C:\\\\Users\\\\Kacper\\\\Desktop\\\\s3-dedup-engine\\\\infra\\\\docker,com.docker.compose.version=2.34.0,com.docker.compose.config-hash=7a12ae81bbbcefff7bfd09b40f0423a6cc078dd38855dd841559637dd0978bfc,com.docker.compose.depends_on=postgres:service_healthy:false,com.docker.compose.image=sha256:976e0bc0882af5a11cda40f4663d6d05f01de38d565b2931c3a3d84b8ca8805d,com.docker.compose.project=docker,com.docker.compose.project.config_files=C:\\\\Users\\\\Kacper\\\\Desktop\\\\s3-dedup-engine\\\\infra\\\\docker\\\\docker-compose.yml,desktop.docker.io/binds/0/Target=/events,com.docker.compose.container-number=1,com.docker.compose.oneoff=False,com.docker.compose.service=ai_worker,desktop.docker.io/binds/0/Source=C:\\\\Users\\\\Kacper\\\\Desktop\\\\s3-dedup-engine\\\\services\\\\gateway\\\\dedup-log,desktop.docker.io/binds/0/SourceKind=hostFile\",\"LocalVolumes\":\"0\",\"Mounts\":\"/run/desktop/m…\",\"Name\":\"s3-dedup-ai-worker\",\"Names\":\"s3-dedup-ai-worker\",\"Networks\":\"docker_default\",\"Ports\":\"0.0.0.0:50051-\\u003e50051/tcp\",\"Project\":\"docker\",\"Publishers\":[{\"URL\":\"0.0.0.0\",\"TargetPort\":50051,\"PublishedPort\":50051,\"Protocol\":\"tcp\"}],\"RunningFor\":\"About an hour ago\",\"Service\":\"ai_worker\",\"Size\":\"0B\",\"State\":\"running\",\"Status\":\"Up About an hour\"}\n{\"Command\":\"\\\"docker-entrypoint.sh\\\"\",\"CreatedAt\":\"2026-11-29 00:22:40 +0100 CET\",\"ExitCode\":0,\"Health\":\"healthy\",\"ID\":\"f3fd7ed83e21\",\"Image\":\"localstack/localstack:3.7.2\",\"Labels\":\"authors=LocalStack Contributors,com.docker.compose.config-hash=deea10f3a4c0c73768e6502c9dd4ed208e270c46a447e0c40ba0edaa54d457a0,com.docker.compose.container-number=1,com.docker.compose.depends_on=,com.docker.compose.project=docker,com.docker.compose.project.config_files=C:\\\\Users\\\\Kacper\\\\Desktop\\\\s3-dedup-engine\\\\infra\\\\docker\\\\docker-compose.yml,com.docker.compose.project.working_dir=C:\\\\Users\\\\Kacper\\\\Desktop\\\\s3-dedup-engine\\\\infra\\\\docker,com.docker.compose.version=2.34.0,com.docker.compose.image=sha256:811d4cd67e6cc833cd5849ddaac454abd90c0d0fc00d402f8f82ee47926c5e10,com.docker.compose.oneoff=False,com.docker.compose.service=localstack,description=LocalStack Docker image,maintainer=LocalStack Team (info@localstack.cloud)\",\"LocalVolumes\":\"1\",\"Mounts\":\"docker_localst…\",\"Name\":\"s3-dedup-localstack\",\"Names\":\"s3-dedup-localstack\",\"Networks\":\"docker_default\",\"Ports\":\"4510-4559/tcp, 5678/tcp, 0.0.0.0:4566-\\u003e4566/tcp\",\"Project\":\"docker\",\"Publishers\":[{\"URL\":\"\",\"TargetPort\":4510,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4511,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4512,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4513,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4514,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4515,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4516,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4517,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4518,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4519,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4520,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4521,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4522,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4523,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4524,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4525,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4526,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4527,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4528,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4529,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4530,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4531,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4532,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4533,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4534,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4535,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4536,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4537,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4538,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4539,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4540,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4541,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4542,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4543,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4544,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4545,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4546,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4547,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4548,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4549,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4550,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4551,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4552,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4553,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4554,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4555,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4556,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4557,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4558,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":4559,\"PublishedPort\":0,\"Protocol\":\"tcp\"},{\"URL\":\"0.0.0.0\",\"TargetPort\":4566,\"PublishedPort\":4566,\"Protocol\":\"tcp\"},{\"URL\":\"\",\"TargetPort\":5678,\"PublishedPort\":0,\"Protocol\":\"tcp\"}],\"RunningFor\":\"About an hour ago\",\"Service\":\"localstack\",\"Size\":\"0B\",\"State\":\"running\",\"Status\":\"Up About an hour (healthy)\"}\n{\"Command\":\"\\\"docker-entrypoint.s…\\\"\",\"CreatedAt\":\"2026-11-29 01:08:27 +0100 CET\",\"ExitCode\":0,\"Health\":\"healthy\",\"ID\":\"97377af808d2\",\"Image\":\"pgvector/pgvector:0.8.7-pg16-bookworm\",\"Labels\":\"com.docker.compose.depends_on=,com.docker.compose.oneoff=False,com.docker.compose.project=docker,com.docker.compose.project.working_dir=C:\\\\Users\\\\Kacper\\\\Desktop\\\\s3-dedup-engine\\\\infra\\\\docker,com.docker.compose.replace=f70e3dc8dfc464824c619fb1444968a73825f512d929443add1ced1413326938,com.docker.compose.service=postgres,com.docker.compose.config-hash=105c77492d9780376d9e1d25b0b53d2464632e0ea89e25dd2038b8658da9d6ef,com.docker.compose.container-number=1,com.docker.compose.version=2.34.0,com.docker.compose.image=sha256:484e838076e04939d27d3e176e91c86eea96236126023be8d3059761122e579f,com.docker.compose.project.config_files=C:\\\\Users\\\\Kacper\\\\Desktop\\\\s3-dedup-engine\\\\infra\\\\docker\\\\docker-compose.yml\",\"LocalVolumes\":\"1\",\"Mounts\":\"docker_postgre…\",\"Name\":\"s3-dedup-postgres\",\"Names\":\"s3-dedup-postgres\",\"Networks\":\"docker_default\",\"Ports\":\"0.0.0.0:55432-\\u003e5432/tcp\",\"Project\":\"docker\",\"Publishers\":[{\"URL\":\"0.0.0.0\",\"TargetPort\":5432,\"PublishedPort\":55432,\"Protocol\":\"tcp\"}],\"RunningFor\":\"25 minutes ago\",\"Service\":\"postgres\",\"Size\":\"0B\",\"State\":\"running\",\"Status\":\"Up 25 minutes (healthy)\"}",
+  "reset": {
+    "removed_objects": 2833,
+    "removed_items": 2562,
+    "truncated_rows": 1281
+  },
+  "finished": "2026-11-29T01:40:07+01:00",
+  "ai_worker_torch_threads": [
+    3
+  ]
+}

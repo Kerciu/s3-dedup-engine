@@ -1,0 +1,224 @@
+{
+  "mode": "A",
+  "seed": 13,
+  "repeat": 0,
+  "threshold": 0.6,
+  "workers": 10,
+  "gateway_totals": {
+    "total_processed_count": 1600,
+    "total_processed_bytes": 270495841,
+    "uploaded_unique_count": 1281,
+    "uploaded_unique_bytes": 217632448,
+    "full_hash_duplicate_count": 200,
+    "full_hash_saved_bytes": 35750371,
+    "semantic_duplicate_count": 71,
+    "semantic_saved_bytes": 7771315,
+    "replaced_count": 48,
+    "replaced_deleted_bytes": 7317100,
+    "failed_count": 0,
+    "failed_bytes": 0,
+    "bytes_not_uploaded": 43521686,
+    "bytes_removed_from_bucket": 7317100,
+    "total_storage_saved_bytes": 50838786,
+    "elapsed_seconds": 340.094,
+    "bytes_not_uploaded_percent": 16.089595255551455,
+    "ai_bypass_rate_percent": 12.5,
+    "images_per_second": 4.7045816744782325,
+    "megabytes_per_second": 0.7585106948561536,
+    "estimated_monthly_savings_usd": 0.001088988108560443,
+    "batches": 5
+  },
+  "label_matrix": {
+    "ref": {
+      "TP_dedup": 0,
+      "TP_substitute": 0,
+      "FP_dedup": 0,
+      "FP_substitute": 1,
+      "FN": 0,
+      "TN": 999,
+      "failed": 0
+    },
+    "exact_dup": {
+      "TP_dedup": 200,
+      "TP_substitute": 0,
+      "FP_dedup": 0,
+      "FP_substitute": 0,
+      "FN": 0,
+      "TN": 0,
+      "failed": 0
+    },
+    "augmented": {
+      "TP_dedup": 70,
+      "TP_substitute": 47,
+      "FP_dedup": 1,
+      "FP_substitute": 0,
+      "FN": 82,
+      "TN": 0,
+      "failed": 0
+    },
+    "distractor": {
+      "TP_dedup": 0,
+      "TP_substitute": 0,
+      "FP_dedup": 0,
+      "FP_substitute": 0,
+      "FN": 0,
+      "TN": 200,
+      "failed": 0
+    }
+  },
+  "outcome_matrix": {
+    "ref": {
+      "inserted": 999,
+      "hash_duplicate": 0,
+      "semantic_duplicate": 0,
+      "replaced": 1,
+      "failed": 0
+    },
+    "exact_dup": {
+      "inserted": 0,
+      "hash_duplicate": 200,
+      "semantic_duplicate": 0,
+      "replaced": 0,
+      "failed": 0
+    },
+    "augmented": {
+      "inserted": 82,
+      "hash_duplicate": 0,
+      "semantic_duplicate": 71,
+      "replaced": 47,
+      "failed": 0
+    },
+    "distractor": {
+      "inserted": 200,
+      "hash_duplicate": 0,
+      "semantic_duplicate": 0,
+      "replaced": 0,
+      "failed": 0
+    }
+  },
+  "rates": {
+    "tpr": {
+      "k": 317,
+      "n": 400,
+      "value": 0.7925,
+      "ci_low": 0.7500694660392275,
+      "ci_high": 0.829365841775209
+    },
+    "fpr": {
+      "k": 1,
+      "n": 1200,
+      "value": 0.0008333333333333334,
+      "ci_low": 0.00014711894493048142,
+      "ci_high": 0.0047052299901332185
+    },
+    "precision": {
+      "k": 317,
+      "n": 319,
+      "value": 0.9937304075235109,
+      "ci_low": 0.9774321513311163,
+      "ci_high": 0.9982789644303532
+    },
+    "counts": {
+      "positives": 400,
+      "negatives": 1200,
+      "tp": 317,
+      "fn": 82,
+      "tn": 1199,
+      "fp_on_negatives": 1,
+      "fp_on_positives": 1,
+      "failed": 0
+    },
+    "per_cohort": {
+      "ref": {
+        "files": 1000,
+        "tpr": {
+          "k": 0,
+          "n": 0,
+          "value": null,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "fpr": {
+          "k": 1,
+          "n": 1000,
+          "value": 0.001,
+          "ci_low": 0.00017654637062607809,
+          "ci_high": 0.0056425585979579355
+        }
+      },
+      "exact_dup": {
+        "files": 200,
+        "tpr": {
+          "k": 200,
+          "n": 200,
+          "value": 1.0,
+          "ci_low": 0.9811546736227335,
+          "ci_high": 1.0
+        },
+        "fpr": {
+          "k": 0,
+          "n": 0,
+          "value": null,
+          "ci_low": null,
+          "ci_high": null
+        }
+      },
+      "augmented": {
+        "files": 200,
+        "tpr": {
+          "k": 117,
+          "n": 200,
+          "value": 0.585,
+          "ci_low": 0.5157391490134403,
+          "ci_high": 0.6510571455024242
+        },
+        "fpr": {
+          "k": 0,
+          "n": 0,
+          "value": null,
+          "ci_low": null,
+          "ci_high": null
+        }
+      },
+      "distractor": {
+        "files": 200,
+        "tpr": {
+          "k": 0,
+          "n": 0,
+          "value": null,
+          "ci_low": null,
+          "ci_high": null
+        },
+        "fpr": {
+          "k": 0,
+          "n": 200,
+          "value": 0.0,
+          "ci_low": 0.0,
+          "ci_high": 0.018845326377266575
+        }
+      }
+    }
+  },
+  "finops_inputs": {
+    "files": 1600,
+    "x_semantic": 0.044375,
+    "y_full": 0.125,
+    "z_substituted": 0.03,
+    "avg_file_mb": 0.16122808516025544,
+    "z_size_ratio": 1.2766952754506566,
+    "replaced_files": 48
+  },
+  "ai_events_matched": 1400,
+  "hash_rep_unresolved": 0,
+  "truth_range": [
+    "Q00003",
+    "Q49996"
+  ],
+  "log_dirs": [
+    "services/gateway/dedup-log/29-11-2026_01-26-52",
+    "services/gateway/dedup-log/29-11-2026_01-28-25",
+    "services/gateway/dedup-log/29-11-2026_01-30-03",
+    "services/gateway/dedup-log/29-11-2026_01-30-47",
+    "services/gateway/dedup-log/29-11-2026_01-31-19"
+  ]
+}
