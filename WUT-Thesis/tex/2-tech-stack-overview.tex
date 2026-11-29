@@ -14,7 +14,7 @@ Brama deduplikacyjna łączy trzy grupy technologii: obiektowy magazyn Amazon S3
     \label{fig:aws-icon}
 \end{figure}
 
-Amazon Web Services (AWS, rys.~\ref{fig:aws-icon}) stanowi zbiór usług chmurowych udostępnianych przez firmę Amazon, obejmujący ponad dwieście produktów przeznaczonych do przechowywania, przetwarzania oraz analizy danych~\cite{aws_overview}. Zasoby przydzielane są na żądanie, a opłaty naliczane według rzeczywistego zużycia -- bez obowiązku wcześniejszej rezerwacji infrastruktury~\cite{aws_pricing}. Platforma działa w ramach regionów geograficznych. Każdy z nich obejmuje co najmniej dwie odseparowane strefy dostępności, połączone siecią o niskich opóźnieniach~\cite{aws_global_infrastructure}.
+Amazon Web Services (AWS, rys.~\ref{fig:aws-icon}) stanowi zbiór usług chmurowych udostępnianych przez firmę Amazon, obejmujący ponad dwieście produktów przeznaczonych do przechowywania, przetwarzania oraz analizy danych~\cite{aws_overview}. Zasoby przydzielane są na żądanie, a opłaty naliczane według rzeczywistego zużycia -- bez obowiązku wcześniejszej rezerwacji infrastruktury~\cite{aws_pricing}. Platforma działa w ramach regionów geograficznych. Każdy z nich obejmuje co najmniej trzy odseparowane strefy dostępności, połączone siecią o niskich opóźnieniach~\cite{aws_global_infrastructure}.
 
 W opracowywanej bramie deduplikacyjnej wykorzystano trzy usługi tej platformy. Amazon S3 służy jako magazyn obiektowy dla plików graficznych wraz z metadanymi. Amazon DynamoDB pełni funkcję indeksu dokładnych duplikatów, przeszukiwanego za pomocą operacji \texttt{Query} i \texttt{GetItem}~\cite{aws_query_api,awsGetItem}. Komponent obliczeniowy pracuje lokalnie i komunikuje się z usługami AWS przez oficjalne SDK~\cite{aws_sdk_docs}, więc zamiast emulatora LocalStack można wskazać rzeczywiste usługi zmianą konfiguracji punktów końcowych; przeniesienie samego przetwarzania do chmury jest kierunkiem dalszego rozwoju.
 
@@ -65,7 +65,7 @@ Użycie usług takich jak S3 wiąże się z modelem płatności \textit{Pay-As-Y
 \begin{enumerate}
     \item \textbf{Wolumen danych} -- miesięczna opłata za fizycznie zajętą przestrzeń.
     \item \textbf{Transfer wychodzący} -- koszt przesyłania danych poza infrastrukturę AWS.
-    \item \textbf{Operacje API} -- opłaty za żądania sieciowe, przy czym operacje modyfikujące stan (\texttt{PUT}, \texttt{COPY}, \texttt{POST}) są znacznie droższe niż operacje odczytu (\texttt{GET}).
+    \item \textbf{Operacje API} -- opłaty za żądania sieciowe, przy czym \texttt{PUT}, \texttt{COPY}, \texttt{POST} i \texttt{LIST} kosztują około 12,5 raza więcej niż \texttt{GET}, np. w regionie \texttt{eu-central-1} 0,0054 wobec 0,00043~USD za tysiąc żądań~\cite{aws_s3_pricing}.
 \end{enumerate}
 
 
@@ -199,7 +199,7 @@ gdzie $\hat{P}_i$ oznacza zbiór wersji tego samego obrazu co $\mathbf{z}_i$. Wa
 \subsubsection{Porównywanie obrazów i miara kosinusowa}
 
 
-Modele takie jak SSCD przekształcają każdy obraz w pojedynczy wektor o stałej liczbie wymiarów, niezależnie od jego rozdzielczości czy formatu. Przed wyliczeniem wektora obraz jest skalowany do ustalonego rozmiaru (np. krótszy bok do 288 pikseli) i normalizowany~\cite{sscd_repo}. Dzięki temu pliki takie jak oryginalne zdjęcie produktu zapisane w formacie PNG oraz jego pomniejszona, silnie skompresowana kopia w formacie JPEG dają wektory o tej samej liczbie wymiarów, które można bezpośrednio ze sobą porównać. Ponieważ model był trenowany tak, aby kopie tego samego obrazu leżały blisko siebie w przestrzeni wektorowej~\cite{pizzi2022sscd}, wektory obu plików będą do siebie zbliżone.
+Modele takie jak SSCD przekształcają każdy obraz w pojedynczy wektor o stałej liczbie wymiarów, niezależnie od jego rozdzielczości czy formatu. Przed wyliczeniem wektora obraz jest skalowany z zachowaniem proporcji, tak aby krótszy bok miał 288 pikseli, i normalizowany~\cite{sscd_repo}. Dzięki temu pliki takie jak oryginalne zdjęcie produktu zapisane w formacie PNG oraz jego pomniejszona, silnie skompresowana kopia w formacie JPEG dają wektory o tej samej liczbie wymiarów, które można bezpośrednio ze sobą porównać. Ponieważ model był trenowany tak, aby kopie tego samego obrazu leżały blisko siebie w przestrzeni wektorowej~\cite{pizzi2022sscd}, wektory obu plików będą do siebie zbliżone.
 
 
 Do porównania dwóch wektorów $\mathbf{x}$ i $\mathbf{y}$, reprezentujących odpowiednio nowo przesłany obraz oraz obraz referencyjny z bazy danych, standardowo stosuje się kosinus kąta zawartego między nimi~\cite{jm3}. Oblicza się go, dzieląc iloczyn skalarny wektorów przez iloczyn ich długości~\cite{jm3}:

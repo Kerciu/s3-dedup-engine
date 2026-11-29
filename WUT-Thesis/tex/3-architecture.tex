@@ -25,7 +25,7 @@ Przy projektowaniu uwzględniono wolumen przechowywanych danych, liczbę operacj
     i skutków przerwania operacji obejmującej kilka magazynów.
 \end{itemize}
 
-Przepustowość, zużycie zasobów i efekty deduplikacji weryfikuje rozdział~\ref{chap:ewaluacja-i-finops}.
+Skuteczność deduplikacji, czas etapów przetwarzania i koszty weryfikuje rozdział~\ref{chap:ewaluacja-i-finops}.
 
 \subsection{Podział na komponenty i warstwę danych}
 \label{subsec:architektura-hybrydowa}
@@ -286,7 +286,7 @@ Do ograniczenia współbieżności użyto pakietu \texttt{errgroup}: grupę twor
 
 Wewnętrznie \texttt{errgroup} może anulować kontekst po zwróceniu pierwszego błędu przez zadanie~\cite{go_errgroup}, jednak w tej aplikacji błędy pojedynczych obrazów są rejestrowane, a funkcja zadania zwraca \texttt{nil}. Niepowodzenie jednego pliku nie przerywa więc całego zbioru, a po zakończeniu zliczane są nieudane operacje; kontekst obsługuje natomiast przerwanie sygnałem \texttt{SIGINT} lub \texttt{SIGTERM}.
 
-AI Worker wykorzystuje \texttt{ThreadPoolExecutor} z limitem czterech wątków obsługi gRPC, a przed rozpoczęciem przyjmowania wywołań inicjalizuje schemat bazy i ładuje model. PyTorch domyślnie zrównolegla obliczenia jednego wywołania na wszystkie rdzenie, więc cztery równoczesne żądania uruchamiałyby czterokrotnie więcej wątków niż rdzeni. Dlatego przy starcie serwera liczba wątków PyTorch ustawiana jest funkcją \texttt{torch.\allowbreak set\_\allowbreak num\_\allowbreak threads}~\cite{pytorch_set_num_threads} na liczbę dostępnych procesorów podzieloną przez cztery, a użyta wartość trafia do każdego zdarzenia AI Workera. Wpływ liczby zadań bramy na przepustowość przy tym limicie mierzy podrozdział~\ref{sec:wydajonsc-potoku}. Próg buforowania \(20\,\mathrm{MiB}\) dotyczy pojedynczego strumienia, nie sumy danych wszystkich żądań.
+AI Worker wykorzystuje \texttt{ThreadPoolExecutor} z limitem czterech wątków obsługi gRPC, a przed rozpoczęciem przyjmowania wywołań inicjalizuje schemat bazy i ładuje model. PyTorch domyślnie zrównolegla obliczenia jednego wywołania na wszystkie rdzenie, więc cztery równoczesne żądania uruchamiałyby czterokrotnie więcej wątków niż rdzeni. Dlatego przy starcie serwera liczba wątków PyTorch ustawiana jest funkcją \texttt{torch.\allowbreak set\_\allowbreak num\_\allowbreak threads}~\cite{pytorch_set_num_threads} na liczbę dostępnych procesorów podzieloną przez cztery, a użyta wartość trafia do każdego zdarzenia AI Workera. Wpływ tego limitu na czas etapu \texttt{similarity} przy dziesięciu zadaniach bramy opisuje podrozdział~\ref{sec:wydajonsc-potoku}. Próg buforowania \(20\,\mathrm{MiB}\) dotyczy pojedynczego strumienia, nie sumy danych wszystkich żądań.
 
 \subsubsection{Transakcja decyzji i operacje między magazynami}
 
