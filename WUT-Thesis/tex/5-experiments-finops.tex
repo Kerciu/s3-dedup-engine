@@ -2,7 +2,7 @@
 \section{Ewaluacja, strojenie progów i analiza efektywności (FinOps)}
 \label{chap:ewaluacja-i-finops}
 
-Pomiary potwierdzają, że model SSCD oddziela kopie od różnych obrazów: na trudnych parach ze zbioru DISC2021 domyślny próg \(0{,}60\) nie dał żadnego fałszywego alarmu, natomiast na zdjęciach produktów z \textit{Near Duplicate Dataset} ten sam próg przepuszcza 1,2\% par różnych przedmiotów. Koszt analizy obrazu w AI Workerze wyznacza prawie w całości obliczenie wektora SSCD, a analiza FinOps pokazuje, że przy połowie duplikatów w strumieniu lokalny indeks wektorowy zwraca się w ciągu kilku dni, podczas gdy stałe instancje baz danych wymagają ponad tysiąca gigabajtów danych.
+Pomiary potwierdzają, że model SSCD oddziela kopie od różnych obrazów. Na trudnych parach ze zbioru DISC2021 domyślny próg \(0{,}60\) nie dał żadnego fałszywego alarmu, a w działającym potoku błędnie dopasowano jeden z 1200 plików bez odpowiednika w magazynie. Dla zdjęć produktów z \textit{Near Duplicate Dataset} ten sam próg jest za wysoki: w około połowie przypadków pierwsze zdjęcie nowego produktu ma w zasięgu progu zdjęcie innego produktu. Koszt analizy obrazu w AI Workerze wyznacza prawie w całości obliczenie wektora SSCD. Analiza FinOps pokazuje z kolei, że opłacalność bramy zależy przede wszystkim od rozmiaru plików. Przy pliku 2,5~MB lokalny indeks wektorowy zwraca się w ciągu kilku dni, gdy duplikaty stanowią połowę strumienia, i w ciągu około dwóch tygodni przy udziałach zmierzonych w próbie. Przy plikach z próby DISC2021, średnio 0,16~MB, zwrot następuje dopiero po prawie dziesięciu miesiącach.
 
 % -------------------------------------------------------------------------
 \subsection{Metodologia eksperymentu i przygotowanie danych}
@@ -14,7 +14,7 @@ Wykorzystano dwa zbiory danych opisane w podrozdziale~\ref{sec:ewaluacja-progów
 
 \begin{table}[!htbp]
 \centering
-\caption{Zbiory danych i kohorty użyte w pomiarach. Opracowanie własne na podstawie plików \texttt{results/tune\_threshold/crystal\_metrics.json} i \texttt{disc\_metrics.json} (przebieg z 22.11.2026).}
+\caption{Zbiory danych i kohorty użyte w pomiarach. Opracowanie własne na podstawie plików \texttt{results/tune\_threshold/crystal\_metrics.json} i \texttt{disc\_metrics.json} (przebieg z 28.11.2026).}
 \label{tab:zbiory}
 \begin{tabular}{|p{0.30\textwidth}|p{0.60\textwidth}|}
 \hline
@@ -31,7 +31,7 @@ DISC2021, pary do analizy progu & 200 par pozytywnych (zapytanie i jego referenc
 \end{tabular}
 \end{table}
 
-Strojenie progu wykonuje notatnik \texttt{tune\_threshold.ipynb}, który wyznacza wektory wszystkich zdjęć i odległości wszystkich par. Czas kroków AI Workera przed transakcją PostgreSQL, czyli oceny jakości i wyznaczenia wektora, zmierzył skrypt \texttt{bench\_ai.py}, wywołujący te same funkcje co serwer gRPC kolejno dla każdego obrazu próby DISC2021, a model kosztów liczy skrypt \texttt{finops.py} z cennikiem regionu \texttt{eu-central-1}; oba znajdują się w katalogu \texttt{scripts} repozytorium. Przebiegi deterministyczne, czyli analiza par i model kosztów, nie wymagały powtórzeń; ocena całego potoku w trybach A i B, opisana w podrozdziale~\ref{sec:ewaluacja-progów}, zakłada trzy ziarna w trybie A i trzy powtórzenia każdej liczby zadań w trybie B, każde od czystego stanu magazynów.
+Strojenie progu wykonuje notatnik \texttt{tune\_threshold.ipynb}, który wyznacza wektory wszystkich zdjęć i odległości wszystkich par. Czas kroków AI Workera przed transakcją PostgreSQL, czyli oceny jakości i wyznaczenia wektora, zmierzył skrypt \texttt{bench\_ai.py}, wywołujący te same funkcje co serwer gRPC kolejno dla każdego obrazu próby DISC2021, a model kosztów liczy skrypt \texttt{finops.py} z cennikiem regionu \texttt{eu-central-1}; oba znajdują się w katalogu \texttt{scripts} repozytorium. Przebiegi deterministyczne, czyli analiza par i model kosztów, nie wymagały powtórzeń. Ocenę całego potoku w trybie A, opisaną w podrozdziale~\ref{sec:ewaluacja-progów}, wykonano dla ziaren 7, 11 i 13, każdą od czystego stanu magazynów, a przebieg z ziarnem 7 powtórzono w celu sprawdzenia powtarzalności. Notatnik \texttt{eval\_meta.ipynb} uruchomił bramę na komputerze gospodarza, a AI Workera, PostgreSQL i LocalStack w kontenerach maszyny wirtualnej Docker z 12 procesorami i 3,8~GiB pamięci.
 
 % -------------------------------------------------------------------------
 \subsection{Wyniki strojenia progu podobieństwa}
@@ -48,7 +48,7 @@ Rozkłady odległości kosinusowej par pozytywnych i negatywnych przedstawia rys
 
 \begin{table}[!htbp]
 \centering
-\caption{Rozkład odległości kosinusowej SSCD na zbiorze \textit{Near Duplicate Dataset}: wszystkie pary oraz próba 200 par każdej klasy (ziarno 7). Opracowanie własne na podstawie pliku \texttt{crystal\_metrics.json} (\texttt{tune\_threshold.ipynb}, 22.11.2026).}
+\caption{Rozkład odległości kosinusowej SSCD na zbiorze \textit{Near Duplicate Dataset}: wszystkie pary oraz próba 200 par każdej klasy (ziarno 7). Opracowanie własne na podstawie pliku \texttt{crystal\_metrics.json} (\texttt{tune\_threshold.ipynb}, 28.11.2026).}
 \label{tab:tune-threshold}
 \begin{tabular}{|l|r|r|r|r|r|}
 \hline
@@ -148,16 +148,34 @@ dHash & 0,854 & 32,0 & 24,1 & 0,328 & 10,5 \\
 
 Z wyników wynikają dwie rekomendacje. Dla danych, w których duplikaty są kopiami w sensie SSCD, domyślny próg \(0{,}60\) jest bezpieczny: żadna z 400 trudnych par negatywnych DISC2021 nie spadła poniżej progu, a FPR równy zeru utrzymuje się na siatce progów aż do \(0{,}73\), przy którym wykrywanych jest 75\% kopii. Dla zdjęć produktów ten sam próg jest za wysoki. Pierwsze zdjęcie nowego produktu zostałoby w około połowie przypadków odrzucone albo podmieniłoby zdjęcie innego produktu, a próg \(0{,}57\), który ogranicza FPR par do 1\%, prawie tego nie zmienia (46,3\%). Odsetek ten spada do 4,8\% dopiero przy progu \(0{,}24\), zbliżonym do progu 0,25 podanego przez autorów modelu dla kopii~\cite{sscd_repo}. Wtedy jednak najbliższe zdjęcie tego samego produktu w zasięgu progu ma tylko 52,6\% zdjęć. Odrębne ujęcia jednego przedmiotu nie są kopiami w sensie SSCD, dlatego w katalogach zdjęć produktów brama powinna pracować z progiem około \(0{,}25\), a pewne wykrywanie takich par wymagałoby innego modelu.
 
-% Wynik całego potoku w trybie A (eval_meta.ipynb, ziarna 7, 11, 13) - do uzupełnienia po przebiegu:
-% \begin{figure}[!htbp]
-%     \centering
-%     \includegraphics[width=\linewidth]{ch5/w5-macierz-etykiet.pdf}
-%     \caption{Macierz wyników potoku w trybie A: kohorty i etykiety zdarzeń. Opracowanie własne na podstawie pliku events_labeled.csv (eval_meta.ipynb, tryb A, ziarno 7, <data>).}
-%     \label{fig:macierz-etykiet}
-% \end{figure}
-% Tabela z results/eval_meta/A/tables/label_matrix_<przebieg>.csv oraz TPR i FPR systemu
-% z rates_per_seed.csv (przedziały Wilsona); w tekście 2-3 liczby: TPR i FPR systemu przy 0,60,
-% liczba FP_dedup w kohorcie distractor, liczba FN w kohorcie augmented.
+\subsubsection{Wynik całego potoku}
+\label{subsec:wynik-potoku}
+
+Ocena w trybie A sprawdza decyzje działającego systemu przy progu \(0{,}60\) i dziesięciu zadaniach bramy. Wszystkie 4800 plików z trzech prób zakończyło się decyzją, bez żadnego wyniku \texttt{failed}. Macierz etykiet dla ziarna 7 przedstawia rysunek~\ref{fig:macierz-etykiet}, a TPR i FPR systemu dla trzech ziaren tabela~\ref{tab:potok-tpr-fpr}. Powtórny przebieg z ziarnem 7 dał identyczną macierz etykiet.
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=\linewidth]{ch5/w5-macierz-etykiet.pdf}
+    \caption{Macierz wyników potoku w trybie A: liczba plików każdej kohorty według etykiety zdarzenia. Opracowanie własne na podstawie pliku \texttt{events\_labeled.csv} (\texttt{eval\_meta.ipynb}, tryb A, ziarno 7, 29.11.2026).}
+    \label{fig:macierz-etykiet}
+\end{figure}
+
+\begin{table}[!htbp]
+\centering
+\caption{TPR, FPR i precyzja systemu w trybie A przy progu 0,60 z 95-procentowymi przedziałami Wilsona; pozytywem jest plik, którego reprezentant grupy był zapisany w chwili przetwarzania. Opracowanie własne na podstawie pliku \texttt{results/eval\_meta/A/tables/rates\_per\_seed.csv} (\texttt{eval\_meta.ipynb}, 29.11.2026).}
+\label{tab:potok-tpr-fpr}
+\begin{tabular}{|c|r|r|r|}
+\hline
+\textbf{Ziarno} & \textbf{TPR [\%]} & \textbf{FPR [\%]} & \textbf{Precyzja [\%]} \\
+\hline
+7 & 80,5 [76,3; 84,1] & 0,08 [0,01; 0,47] & 99,7 \\
+11 & 81,2 [77,1; 84,7] & 0,08 [0,01; 0,47] & 99,7 \\
+13 & 79,3 [75,0; 82,9] & 0,08 [0,01; 0,47] & 99,4 \\
+\hline
+\end{tabular}
+\end{table}
+
+W próbie z ziarnem 7 wszystkie 200 kopii binarnych brama odrzuciła już na etapie skrótów, bez udziału AI Workera. Z 200 przekształconych zapytań, których referencja była zapisana, 122 dopasowano do właściwej referencji: 69 odrzucono, a 53 podmieniły referencję na wersję o wyższej ocenie jakości. Pozostałe 78 zapisano jako nowe obrazy. Udział wykrytych zapytań, 61\%, jest równy TPR par DISC2021 przy tym samym progu (tabela~\ref{tab:progi-metryki}), bo obie analizy korzystają z tej samej próby, więc potok nie traci skuteczności względem samego modelu. Wyższy TPR systemu wynika z kopii binarnych, wykrywanych zawsze. Żaden z 200 obrazów rozpraszających nie został dopasowany. Jedynym fałszywym alarmem w każdej próbie było dopasowanie jednej referencji tła do innej, a w próbie z ziarnem 13 dodatkowo jedno zapytanie trafiło do niewłaściwej referencji.
 
 % -------------------------------------------------------------------------
 \subsection{Wydajność potoku deduplikacyjnego}
@@ -168,7 +186,7 @@ Każdy obraz, który nie jest duplikatem binarnym, przechodzi w AI Workerze prze
 \begin{figure}[!htbp]
     \centering
     \includegraphics[width=\linewidth]{ch5/w8-czas-ai-host.pdf}
-    \caption{Czas oceny jakości i wyznaczenia wektora SSCD na obraz: rozkłady (z lewej) i zależność od liczby pikseli oryginału (z prawej). Opracowanie własne na podstawie pliku \texttt{results/bench\_ai/ai\_times.csv} (\texttt{bench\_ai.py}, CPU gospodarza, 22.11.2026).}
+    \caption{Czas oceny jakości i wyznaczenia wektora SSCD na obraz, zmierzony na CPU gospodarza z \texttt{torch} 2.14.1 i sześcioma wątkami: rozkłady (z lewej; wąsy obejmują 1,5 rozstępu ćwiartkowego) i zależność od liczby pikseli oryginału (z prawej). Opracowanie własne na podstawie pliku \texttt{results/bench\_ai/ai\_times.csv} (\texttt{bench\_ai.py}, 22.11.2026).}
     \label{fig:czas-ai}
 \end{figure}
 
@@ -189,15 +207,64 @@ Suma obu kroków & 162,5 & 134,1 & 234,8 & 706,3 \\
 
 Czas oceny jakości rośnie z rozdzielczością oryginału (współczynnik korelacji rang Spearmana z liczbą pikseli równy 0,62), ponieważ czas dekodowania zależy od rozmiaru pliku, mimo że obraz jest dekodowany w zmniejszonej skali i sprowadzany do 512 pikseli. Czas wyznaczenia wektora praktycznie od niej nie zależy (\(\rho=-0{,}17\)), bo model przetwarza obraz o krótszym boku 288 pikseli, a rozmiar jego wejścia zależy tylko od proporcji boków. Na tej samej próbie korelacja składnika ostrości ze składnikiem rozdzielczości wskaźnika InfoGain wynosi zaledwie 0,06, choć obrazy DISC2021 mają co najwyżej około miliona pikseli, więc obejmują tylko dolny zakres składnika \(q_{\mathrm{res}}\).
 
-Wyniki dotyczą pojedynczych, kolejnych wywołań na CPU gospodarza. W AI Workerze cztery wątki gRPC mogą jednocześnie liczyć wektory dla różnych obrazów i dzielą przy tym rdzenie procesora, a do czasu obsługi dochodzą transfer strumienia, rozstrzygnięcie w PostgreSQL oraz operacje S3 i DynamoDB w bramie. Te składniki mierzy notatnik \texttt{eval\_meta.ipynb} w trybach A i B. Ponieważ usługi AWS emuluje LocalStack, mierzone przez niego czasy operacji S3 i DynamoDB opisują środowisko lokalne, a nie opóźnienia chmury.
+Wyniki te dotyczą pojedynczych, kolejnych wywołań na CPU gospodarza. W działającym systemie cztery wątki gRPC AI Workera liczą wektory jednocześnie i dzielą rdzenie maszyny wirtualnej, a do czasu obsługi dochodzą transfer strumienia, rozstrzygnięcie w PostgreSQL oraz operacje S3 i DynamoDB w bramie. Te składniki zmierzono w trybie A.
 
-% Wyniki eval_meta (tryb A: udział plików zakończonych przed AI Workerem i czasy etapów;
-% tryb B: przepustowość od -{}-workers) - do uzupełnienia po przebiegu:
-% \includegraphics{ch5/w6-lejek-etapow.pdf}      lejek etapów + tabela funnel_<przebieg>.csv
-% \includegraphics{ch5/w7-czasy-etapow.pdf}      czasy etapów + stage_times_all_seeds.csv (mediana, p95)
-% \includegraphics{ch5/w8-czas-ai-workera.pdf}   score/embed/resolve z ai-events.jsonl
-% \includegraphics{ch5/w9-przepustowosc.pdf}     obrazy/s od -{}-workers (średnia +- odch. std.)
-% \includegraphics{ch5/w10-czas-od-rozmiaru.pdf} czas etapów od rozmiaru pliku
+Rysunek~\ref{fig:lejek-etapow} pokazuje, na którym etapie kończy się przetwarzanie plików próby z ziarnem 7. Etap \texttt{full\_hash} oblicza pełny skrót tylko dla 200 plików, dla których istnieje kandydat w indeksie fragmentów; są to dokładnie kopie binarne i wszystkie kończą się na tym etapie. Pozostałe 1400 plików, czyli 87,5\%, trafia do AI Workera. Ten udział wynika z konstrukcji próby, w której kopie binarne stanowią 12,5\% plików. Tylko 10 z 1600 plików próby ma co najmniej 512~KiB. Dla pozostałych pierwszy fragment CDC obejmuje cały plik, więc skrót fragmentu jest równy pełnemu skrótowi, a etap \texttt{full\_hash} liczy ten sam SHA-256 po raz drugi.
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=\linewidth]{ch5/w6-lejek-etapow.pdf}
+    \caption{Liczba plików wchodzących do kolejnych etapów potoku i kończących na nich przetwarzanie decyzją (\texttt{soft\_dedup} albo zapis); etap \texttt{full\_hash} oblicza pełny skrót tylko przy trafieniu w indeksie fragmentów. Opracowanie własne na podstawie pliku \texttt{funnel\_2026-11-29\_01-10-27\_s7.csv} (\texttt{eval\_meta.ipynb}, tryb A, ziarno 7, 29.11.2026).}
+    \label{fig:lejek-etapow}
+\end{figure}
+
+Czasy etapów dla wszystkich trzech prób przedstawiają rysunek~\ref{fig:czasy-etapow} i tabela~\ref{tab:czasy-etapow}. Najdłużej trwa etap \texttt{similarity}, w medianie 570,9~ms. Składa się na niego przesłanie strumienia, oczekiwanie na wolny wątek AI Workera, bo dziesięć zadań bramy dzieli cztery wątki, oraz kroki samego AI Workera, których mediany sumują się do około 240~ms. Wyznaczenie wektora trwa w kontenerze w medianie 211,6~ms, dłużej niż 153,8~ms na gospodarzu, ponieważ każde żądanie korzysta z trzech wątków, a równoległe żądania konkurują o rdzenie. Rozstrzygnięcie w PostgreSQL, łącznie z blokadą i wyszukiwaniem w indeksie HNSW, trwa w medianie 24,3~ms. Etapy \texttt{chunk} i \texttt{upload} zależą głównie od czasu odpowiedzi LocalStack, który emuluje usługi AWS lokalnie, więc ich wartości nie opisują opóźnień chmury.
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=\linewidth]{ch5/w7-czasy-etapow.pdf}
+    \caption{Czas etapów potoku na plik w trybie A (oś logarytmiczna; wąsy obejmują 1,5 rozstępu ćwiartkowego). Opracowanie własne na podstawie plików \texttt{events\_labeled.csv} ziaren 7, 11 i 13 (\texttt{eval\_meta.ipynb}, 29.11.2026).}
+    \label{fig:czasy-etapow}
+\end{figure}
+
+\begin{table}[!htbp]
+\centering
+\caption{Mediana i 95.~percentyl czasu etapów bramy oraz kroków AI Workera w kontenerze, trzy próby trybu A. Opracowanie własne na podstawie plików \texttt{stage\_times\_all\_seeds.csv} i \texttt{ai\_times\_all\_seeds.csv} (\texttt{eval\_meta.ipynb}, 29.11.2026).}
+\label{tab:czasy-etapow}
+\begin{tabular}{|p{0.42\textwidth}|>{\raggedleft\arraybackslash}p{0.13\textwidth}|>{\raggedleft\arraybackslash}p{0.12\textwidth}|>{\raggedleft\arraybackslash}p{0.12\textwidth}|}
+\hline
+\textbf{Etap lub krok} & \textbf{Liczba pomiarów} & \textbf{Mediana [ms]} & \textbf{Perc.~95 [ms]} \\
+\hline
+\texttt{chunk} & 4800 & 53,8 & 297,9 \\
+\texttt{full\_hash} (z obliczeniem skrótu) & 600 & 267,7 & 607,8 \\
+\texttt{similarity} & 4200 & 570,9 & 1188,7 \\
+\quad w tym ocena jakości (\texttt{score\_ms}) & 4200 & 6,4 & 14,4 \\
+\quad w tym wektor SSCD (\texttt{embed\_ms}) & 4200 & 211,6 & 482,5 \\
+\quad w tym decyzja w PostgreSQL (\texttt{resolve\_ms}) & 4200 & 24,3 & 46,1 \\
+\texttt{upload} & 3982 & 188,4 & 370,0 \\
+\texttt{retire} & 149 & 460,0 & 786,6 \\
+\hline
+\end{tabular}
+\end{table}
+
+Rozkład czasu kroków AI Workera w kontenerze przedstawia rysunek~\ref{fig:czas-ai-workera}. Łączny czas etapów nie zależy wyraźnie od rozmiaru pliku w zakresie od 6,7 do 812~KiB, co pokazuje rysunek~\ref{fig:czas-od-rozmiaru}. Wydłuża go natomiast podmiana: pliki ze statusem \texttt{replaced} przechodzą dodatkowo zapis i wycofanie poprzedniej wersji.
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=\linewidth]{ch5/w8-czas-ai-workera.pdf}
+    \caption{Czas kroków AI Workera w kontenerze na obraz: ocena jakości, wektor SSCD i decyzja w PostgreSQL (oś logarytmiczna; wąsy obejmują 1,5 rozstępu ćwiartkowego). Opracowanie własne na podstawie pól \texttt{score\_ms}, \texttt{embed\_ms} i \texttt{resolve\_ms} w plikach \texttt{events\_labeled.csv} ziaren 7, 11 i 13 (\texttt{eval\_meta.ipynb}, 29.11.2026).}
+    \label{fig:czas-ai-workera}
+\end{figure}
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=\linewidth]{ch5/w10-czas-od-rozmiaru.pdf}
+    \caption{Łączny czas etapów bramy na plik w funkcji rozmiaru pliku, osobno dla każdego wyniku przetwarzania (szare punkty: pozostałe wyniki; obie osie logarytmiczne). Opracowanie własne na podstawie plików \texttt{events\_labeled.csv} ziaren 7, 11 i 13 (\texttt{eval\_meta.ipynb}, 29.11.2026).}
+    \label{fig:czas-od-rozmiaru}
+\end{figure}
+
+% Tryb B (przepustowość od -{}-workers, W9: ch5/w9-przepustowosc.pdf, plik throughput.csv)
+% - do uzupełnienia po przebiegu serii trybu B.
 
 % -------------------------------------------------------------------------
 \subsection{Analiza finansowa i optymalizacja kosztów chmurowych (FinOps)}
@@ -207,7 +274,7 @@ Model kosztów porównuje zapis każdego pliku bezpośrednio do S3 z przetwarzan
 
 \begin{table}[!htbp]
 \centering
-\caption{Wywołania usług na jeden plik i koszt API bramy na tysiąc plików w regionie \texttt{eu-central-1}. Opracowanie własne na podstawie pliku \texttt{results/finops/report\_eu-central-1.txt} (\texttt{finops.py}, 22.11.2026).}
+\caption{Wywołania usług na jeden plik i koszt API bramy na tysiąc plików w regionie \texttt{eu-central-1}. Opracowanie własne na podstawie pliku \texttt{results/finops/report\_eu-central-1.txt} (\texttt{finops.py}, 28.11.2026).}
 \label{tab:finops-wywolania}
 \small
 \begin{tabular}{|l|c|c|c|c|c|c|r|}
@@ -227,7 +294,7 @@ Odrzucenie duplikatu prawie nie zwiększa kosztu API, ponieważ zapis JSON zast�
 
 \begin{table}[!htbp]
 \centering
-\caption{Opłacalność wariantów indeksu wektorowego w scenariuszu X = Y = 0,25, Z = 0, region \texttt{eu-central-1}; wariant A: 1000~GB jednorazowo, wariant B: 100~GB/mies. Opracowanie własne na podstawie pliku \texttt{results/finops/report\_eu-central-1.txt} (\texttt{finops.py}, 22.11.2026).}
+\caption{Opłacalność wariantów indeksu wektorowego w scenariuszu X = Y = 0,25, Z = 0, region \texttt{eu-central-1}; wariant A: 1000~GB jednorazowo, wariant B: 100~GB/mies. Opracowanie własne na podstawie pliku \texttt{results/finops/report\_eu-central-1.txt} (\texttt{finops.py}, 28.11.2026).}
 \label{tab:finops-zwrot}
 \begin{tabular}{|p{0.30\textwidth}|>{\raggedleft\arraybackslash}p{0.12\textwidth}|>{\raggedleft\arraybackslash}p{0.12\textwidth}|>{\raggedleft\arraybackslash}p{0.14\textwidth}|>{\raggedleft\arraybackslash}p{0.12\textwidth}|}
 \hline
@@ -247,7 +314,7 @@ Skumulowany wynik netto dla wszystkich wariantów przedstawia rysunek~\ref{fig:f
 \begin{figure}[!htbp]
     \centering
     \includegraphics[width=\linewidth]{ch5/w11-wynik-skumulowany.pdf}
-    \caption{Skumulowany wynik netto względem zapisu bez bramy w wariantach A i B; punkty oznaczają zwrot. Opracowanie własne na podstawie pliku \texttt{w11\_ledger\_eu-central-1.csv} (\texttt{finops.py -{}-plot}, scenariusz, \texttt{eu-central-1}, 22.11.2026).}
+    \caption{Skumulowany wynik netto względem zapisu bez bramy w wariantach A i B; punkty oznaczają zwrot, a dolny rząd powiększa pierwsze dwa miesiące, w których przypadają zwroty wariantów bez stałej opłaty. Opracowanie własne na podstawie pliku \texttt{w11\_ledger\_eu-central-1.csv} (\texttt{finops.py -{}-plot}, scenariusz, \texttt{eu-central-1}, 28.11.2026).}
     \label{fig:finops-wynik}
 \end{figure}
 
@@ -256,15 +323,15 @@ Wynik zależy niemal liniowo od łącznego udziału duplikatów \(R = X + Y + Z\
 \begin{figure}[!htbp]
     \centering
     \includegraphics[width=\linewidth]{ch5/w12-wolumen-progowy.pdf}
-    \caption{Wolumen progowy jednorazowego wsadu zwracającego się w 12 miesięcy w funkcji \(R = X + Y + Z\) (\(X = Y = R/2\), \(Z = 0\)); linie pionowe oznaczają udział, od którego wariant bez stałej opłaty zwraca się przy dowolnym wolumenie. Opracowanie własne na podstawie pliku \texttt{sweep\_R\_eu-central-1.csv} (\texttt{finops.py -{}-sweep}, scenariusz, 22.11.2026).}
+    \caption{Wolumen progowy jednorazowego wsadu zwracającego się w 12 miesięcy w funkcji \(R = X + Y + Z\) (\(X = Y = R/2\), \(Z = 0\)); kolorowe linie pionowe oznaczają udział, od którego wariant bez stałej opłaty zwraca się przy dowolnym wolumenie, czarna ciągła \(R\) scenariusza, a czarna przerywana \(R = 0{,}20\) zmierzone w trybie A. Opracowanie własne na podstawie pliku \texttt{sweep\_R\_eu-central-1.csv} (\texttt{finops.py -{}-sweep -{}-mark-r}, scenariusz, 29.11.2026).}
     \label{fig:finops-wolumen}
 \end{figure}
 
-Model ma trzy istotne założenia. Pierwszym jest zerowy koszt obliczeń w wariancie lokalnym: jeżeli maszyna z AI Workerem i PostgreSQL kosztuje dodatkowo \(F\) miesięcznie, zwrot zależy od wolumenu, jak pokazuje tabela~\ref{tab:finops-koszt-staly}. Przy \(F = 10\)~USD wariant lokalny wymaga 819,1~GB danych, czyli zbliża się do progu instancji RDS. Drugim założeniem jest równy rozmiar wersji przy podmianie; skrypt pozwala go zmienić parametrem \texttt{-{}-z-size-ratio}, a przy danych z oceny potoku wyznacza go z rozmiarów plików zastępowanych i zastępujących. Trzecim jest pominięcie bezpłatnych 25~GB przechowywania DynamoDB, które przy tej skali danych pokryłyby cały indeks, więc wyniki są ostrożne. Udziały X, Y i Z w scenariuszu są przyjęte; opcja \texttt{-{}-from-eval} podstawia w ich miejsce udziały zmierzone w trybie A oceny potoku, które jednak opisują skład próby testowej, a nie rzeczywistego strumienia plików.
+Model ma trzy istotne założenia. Pierwszym jest zerowy koszt obliczeń w wariancie lokalnym: jeżeli maszyna z AI Workerem i PostgreSQL kosztuje dodatkowo \(F\) miesięcznie, zwrot zależy od wolumenu, jak pokazuje tabela~\ref{tab:finops-koszt-staly}. Przy \(F = 10\)~USD wariant lokalny wymaga 819,1~GB danych, czyli zbliża się do progu instancji RDS. Drugim założeniem jest równy rozmiar wersji przy podmianie; skrypt pozwala go zmienić parametrem \texttt{-{}-z-size-ratio}, a przy danych z oceny potoku wyznacza go z rozmiarów plików zastępowanych i zastępujących. Trzecim jest pominięcie bezpłatnych 25~GB przechowywania DynamoDB, które przy tej skali danych pokryłyby cały indeks, więc wyniki są ostrożne. Udziały X, Y i Z w scenariuszu są przyjęte; opcja \texttt{-{}-from-eval} podstawia w ich miejsce udziały zmierzone w trybie A, których wynik opisano poniżej.
 
 \begin{table}[!htbp]
 \centering
-\caption{Wpływ stałego miesięcznego kosztu \(F\) maszyny z AI Workerem i PostgreSQL na opłacalność wariantu lokalnego; wsad 1000~GB, napływ 100~GB/mies. Opracowanie własne na podstawie pliku \texttt{sweep\_local\_fixed\_eu-central-1.csv} (\texttt{finops.py -{}-sweep}, 22.11.2026).}
+\caption{Wpływ stałego miesięcznego kosztu \(F\) maszyny z AI Workerem i PostgreSQL na opłacalność wariantu lokalnego; wsad 1000~GB, napływ 100~GB/mies. Opracowanie własne na podstawie pliku \texttt{sweep\_local\_fixed\_eu-central-1.csv} (\texttt{finops.py -{}-sweep}, 28.11.2026).}
 \label{tab:finops-koszt-staly}
 \begin{tabular}{|r|r|r|r|}
 \hline
@@ -278,7 +345,24 @@ Model ma trzy istotne założenia. Pierwszym jest zerowy koszt obliczeń w waria
 \end{tabular}
 \end{table}
 
-% Wyniki dla udziałów zmierzonych - do uzupełnienia po przebiegu eval_meta (tryb A):
-% python scripts/finops/finops.py --from-eval results/eval_meta/A/<s7>/summary.json <s11> <s13> \
-%     --sweep results/finops/eu-central-1-measured --plot results/finops/eu-central-1-measured
-% oraz zaznaczenie zmierzonego R na rysunku W12.
+Udziały zmierzone w trybie A wynoszą X = 4,54\%, Y = 12,50\% i Z = 3,10\%, czyli \(R = 0{,}20\), a plik podmieniający jest średnio 1,29 raza większy od zastępowanego. Wynikają one z konstrukcji próby, w której kopie binarne stanowią 200 z 1600 plików, a nie z rzeczywistego strumienia. Tabela~\ref{tab:finops-zmierzone} porównuje czas zwrotu jednorazowego wsadu 1000~GB w scenariuszu i przy udziałach zmierzonych, a zmierzone \(R\) zaznaczono na rysunku~\ref{fig:finops-wolumen}. Przy pliku 2,5~MB mniejszy udział duplikatów wydłuża zwrot lokalnego indeksu z 0,12 do 0,51 miesiąca, a S3 Vectors z 0,65 do 2,87 miesiąca.
+
+Znacznie silniej działa rozmiar pliku. Średni plik próby DISC2021 ma 0,16~MB, więc gigabajt danych to 6332 pliki zamiast 410, a koszt wywołań API na gigabajt rośnie piętnastokrotnie. Lokalny indeks zwraca się wtedy dopiero po 9,89 miesiąca, a pozostałe warianty w ogóle. Brama opłaca się więc przy dużych plikach, takich jak zdjęcia z aparatów, natomiast przy miniaturach koszt dodatkowych wywołań API może przewyższyć oszczędność na przechowywaniu.
+
+\begin{table}[!htbp]
+\centering
+\caption{Czas zwrotu wsadu 1000~GB (wariant A) w scenariuszu i przy udziałach duplikatów zmierzonych w trybie A, region \texttt{eu-central-1}; ,,brak'' oznacza wariant, który nie zwraca się przy tym wolumenie. Opracowanie własne na podstawie plików \texttt{report\_\allowbreak eu-central-1.txt}, \texttt{report\_\allowbreak eu-central-1-\allowbreak measured-\allowbreak 2.5mb.txt} i \texttt{report\_\allowbreak eu-central-1-\allowbreak measured.txt} (\texttt{finops.py}, 29.11.2026).}
+\label{tab:finops-zmierzone}
+\small
+\begin{tabular}{|p{0.3\textwidth}|>{\raggedleft\arraybackslash}p{0.17\textwidth}|>{\raggedleft\arraybackslash}p{0.17\textwidth}|>{\raggedleft\arraybackslash}p{0.17\textwidth}|}
+\hline
+\textbf{Indeks wektorowy} & \textbf{Scenariusz: R = 0,5, plik 2,5~MB [mies.]} & \textbf{Zmierzone R = 0,20, plik 2,5~MB [mies.]} & \textbf{Zmierzone R = 0,20, plik 0,16~MB [mies.]} \\
+\hline
+PostgreSQL lokalnie & 0,12 & 0,51 & 9,89 \\
+Amazon S3 Vectors & 0,65 & 2,87 & 82,88 \\
+Aurora Serverless v2, min. 0 ACU & 1,12 & 3,66 & brak \\
+RDS \texttt{db.t4g.micro} & brak & brak & brak \\
+Aurora Serverless v2, min. 0,5 ACU & brak & brak & brak \\
+\hline
+\end{tabular}
+\end{table}
