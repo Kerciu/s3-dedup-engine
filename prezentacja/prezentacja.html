@@ -42,6 +42,10 @@
   .reveal li::marker { color: var(--blue); }
   .reveal img { margin: 0; }
   .reveal strong { color: var(--navy); }
+  .reveal code {
+    font-family: ui-monospace, Consolas, monospace; font-size: 0.9em;
+    background: #fff; border: 1px solid var(--line); border-radius: 5px; padding: 0 5px;
+  }
   .num { color: var(--blue); font-weight: 700; }
   .warn { color: var(--orange); font-weight: 700; }
   .muted { color: var(--muted); }
@@ -50,9 +54,6 @@
   .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 44px; align-items: start; }
   .cols-60 { display: grid; grid-template-columns: 1.25fr 1fr; gap: 40px; align-items: start; }
   .cols-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 26px; align-items: start; }
-  .fig { margin: 0; }
-  .fig img { width: 100%; display: block; }
-  .fig figcaption { font-size: 0.5em; color: var(--muted); margin-top: 6px; line-height: 1.3; }
   .card {
     border: 1px solid var(--line);
     border-radius: 12px;
@@ -62,6 +63,7 @@
   .card h3 { font-size: 0.8em; margin: 0 0 0.35em 0; color: var(--navy); text-transform: none; }
   .card p, .card li { font-size: 0.68em; margin: 0.2em 0; line-height: 1.35; }
   .card ul { margin-left: 1em; }
+  .card.lg li { font-size: 0.8em; margin: 0.45em 0; }
   .card.blue { background: var(--blue-soft); border-color: #b9d3f3; }
   .card.orange { background: var(--orange-soft); border-color: #f5c9b5; }
   .card.green { background: var(--green-soft); border-color: #b4e3cf; }
@@ -96,15 +98,61 @@
   .variant svg { display: block; margin: 0 auto 8px auto; }
   .variant .meta { font-size: 0.5em; color: var(--muted); line-height: 1.35; }
   .variant .hash { font-family: ui-monospace, Consolas, monospace; font-size: 0.46em; color: var(--orange); margin-top: 6px; }
-  table.simple { border-collapse: collapse; font-size: 0.62em; width: 100%; }
-  table.simple th, table.simple td { border-bottom: 1px solid var(--line); padding: 8px 10px; text-align: right; }
-  table.simple th:first-child, table.simple td:first-child { text-align: left; }
-  table.simple th { color: var(--navy); font-weight: 700; border-bottom: 2px solid var(--navy); }
-  .placeholder {
-    border: 2px dashed var(--line); border-radius: 12px; padding: 22px; color: var(--muted);
-    font-size: 0.56em; line-height: 1.4; background: #fcfcfb; min-height: 250px;
-    display: flex; flex-direction: column; justify-content: center;
+
+  /* przykład: liczby plików na drodze przez bramę */
+  .flow-title { font-size: 0.66em; color: var(--muted); margin: 26px 0 12px 0; }
+  .flow { display: flex; gap: 12px; align-items: stretch; }
+  .flow .box {
+    flex: 1; border-radius: 12px; padding: 14px 16px; text-align: center;
+    border: 1px solid var(--line); background: #fff;
   }
+  .flow .box .big { font-size: 1.75em; font-weight: 700; color: var(--navy); line-height: 1.1; }
+  .flow .box .lbl { font-size: 0.62em; color: var(--muted); line-height: 1.35; margin-top: 4px; }
+  .flow .box.stop { background: var(--orange-soft); border-color: #f5c9b5; }
+  .flow .box.ai { background: var(--blue-soft); border-color: #b9d3f3; }
+  .flow .box.out { background: var(--green-soft); border-color: #b4e3cf; flex: 1.5; }
+  .flow .box.out .split { display: flex; justify-content: space-around; gap: 8px; }
+  .flow .box.out .big { font-size: 1.4em; }
+  .flow .sep { align-self: center; color: var(--muted); font-size: 1.2em; }
+
+  /* trzy magazyny */
+  .store { border-radius: 14px; padding: 16px 18px; border: 1px solid var(--line); background: var(--paper); }
+  .store .head { display: flex; align-items: center; gap: 12px; margin-bottom: 10px; }
+  .store .head img, .store .head svg { width: 52px; height: 52px; flex: none; }
+  .store .head b { font-size: 0.86em; color: var(--navy); line-height: 1.2; }
+  .store .head span { display: block; font-size: 0.56em; color: var(--muted); font-weight: 400; }
+  .store p { font-size: 0.64em; line-height: 1.4; margin: 0.6em 0; }
+  .store.s3 { background: var(--green-soft); border-color: #b4e3cf; }
+  .store.ddb { background: var(--blue-soft); border-color: #b9d3f3; }
+  .store.pg { background: #eef0f8; border-color: #c6cbe3; }
+
+  /* kafelki z liczbami */
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 24px 28px; margin-top: 10px; }
+  .tile { display: flex; gap: 20px; align-items: center; border: 1px solid var(--line); border-radius: 14px; padding: 24px 22px; background: var(--paper); }
+  .tile .big { flex: none; min-width: 3.5em; font-size: 1.5em; font-weight: 700; color: var(--blue); }
+  .tile .lbl { font-size: 0.7em; line-height: 1.35; }
+
+  /* ranking wariantów kosztowych */
+  .rank { display: grid; gap: 10px; }
+  .rank .row {
+    display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 16px;
+    border: 1px solid var(--line); border-radius: 12px; padding: 10px 16px; background: #fff;
+  }
+  .rank .row .name { font-size: 0.6em; line-height: 1.3; }
+  .rank .row .name span { display: block; font-size: 0.85em; color: var(--muted); }
+  .rank .row .t { font-size: 0.78em; font-weight: 700; color: var(--green); white-space: nowrap; }
+  .rank .row.bad { background: var(--orange-soft); border-color: #f5c9b5; }
+  .rank .row.bad .t { color: var(--orange); }
+
+  /* dziś → w chmurze */
+  table.map { border-collapse: collapse; width: 100%; font-size: 0.6em; }
+  table.map th, table.map td { border-bottom: 1px solid var(--line); padding: 11px 10px; text-align: left; vertical-align: top; line-height: 1.32; }
+  table.map th { color: var(--navy); font-weight: 700; border-bottom: 2px solid var(--navy); }
+  table.map td:first-child { font-weight: 700; color: var(--navy); width: 17%; }
+  table.map td:nth-child(2) { color: var(--muted); width: 22%; }
+  table.map td:nth-child(3) { width: 29%; }
+  .note-line { margin-top: 18px; font-size: 0.64em; line-height: 1.4; border-left: 4px solid var(--orange); padding: 6px 12px; background: var(--orange-soft); border-radius: 0 8px 8px 0; }
+
   .footer {
     position: fixed; left: 28px; bottom: 14px; font-size: 13px; color: #8a8985; z-index: 10;
     font-family: "Source Sans Pro", Helvetica, sans-serif;
@@ -131,7 +179,7 @@
   <div class="where">Seminarium dyplomowe · Instytut Informatyki<br>Wydział Elektroniki i Technik Informacyjnych · 2026</div>
   <aside class="notes">
     Dzień dobry. Nazywam się Kacper Górski, a moja praca dotyczy bramy, która przed zapisem do chmury wyłapuje powtarzające się obrazy, także wtedy, gdy nie są identyczne co do bajtu. Promotorem pracy jest dr inż. Łukasz Lepak.
-    Przez najbliższe kilkanaście minut pokażę, skąd wziął się problem, jak wygląda zbudowany system, jak go sprawdziłem i kiedy takie rozwiązanie się opłaca.
+    Pokażę, skąd wziął się problem, jak zbudowany jest system i gdzie trzyma dane, czy to się opłaca, a na koniec, jak przeniósłbym całość do chmury AWS.
   </aside>
 </section>
 
@@ -191,7 +239,7 @@
   <p class="small muted" style="margin-top:30px">Zakres: narzędzie CLI w Go · mikroserwis AI Worker w Pythonie · notatniki ewaluacyjne i model kosztów AWS</p>
   <aside class="notes">
     Celem pracy było zbudowanie bramy, która stoi przed magazynem i zanim plik trafi do S3, sprawdza, czy podobny obraz już tam jest. Ma rozpoznać zarówno identyczne kopie, jak i kopie po przekształceniach, a jeśli przychodzi lepsza wersja, zachować lepszą.
-    Część badawcza odpowiada na dwa pytania. Pierwsze: od jakiej odległości uznajemy dwa obrazy za kopie, czyli jak dobrać próg. Drugie, z perspektywy FinOps: przy jakiej skali danych i jakim udziale duplikatów dodatkowe przetwarzanie się zwraca.
+    Praca odpowiada na dwa pytania. Pierwsze: od jakiej odległości uznajemy dwa obrazy za kopie, czyli jak dobrać próg. Drugie, z perspektywy FinOps: przy jakiej skali danych i jakim udziale duplikatów dodatkowe przetwarzanie się zwraca.
     Na projekt składają się trzy elementy: narzędzie wiersza poleceń w Go, mikroserwis AI Worker w Pythonie oraz notatniki ewaluacyjne z modelem kosztów.
   </aside>
 </section>
@@ -273,7 +321,7 @@
     Tak wygląda architektura. Po lewej część lokalna. Użytkownik uruchamia bramę, czyli narzędzie wiersza poleceń w Go, które przyjmuje pojedynczy plik, katalog albo listę plików i przetwarza je równolegle.
     Brama sama liczy skróty i rozmawia z AWS przez oficjalne SDK: w DynamoDB trzyma indeks skrótów, a w S3 zapisuje obrazy i ich opisy w JSON-ie.
     Gdy potrzebna jest analiza wizualna, brama przesyła plik strumieniowo przez gRPC do AI Workera. To osobny serwis w Pythonie, który liczy wektor cech i ocenę jakości, a decyzję podejmuje w PostgreSQL z rozszerzeniem pgvector.
-    W badaniach usługi AWS emulował lokalnie LocalStack, a serwisy uruchamia Docker Compose. Podział na dwa komponenty pozwala osobno skalować część z modelem.
+    W badaniach usługi AWS emulował lokalnie LocalStack, a serwisy uruchamia Docker Compose. Ten sam kod bramy łączy się z prawdziwym AWS po zmianie adresów usług w zmiennych środowiskowych. Podział na dwa komponenty pozwala osobno skalować część z modelem.
   </aside>
 </section>
 
@@ -286,14 +334,26 @@
     <div class="step"><span class="n">3</span><b>AI Worker</b>strumień gRPC, decyzja w PostgreSQL</div>
     <div class="step"><span class="n">4</span><b>Zapis do S3</b>obraz i opis JSON; przy podmianie usunięcie poprzednika</div>
   </div>
-  <figure class="fig" style="width:760px; margin:0 auto">
-    <img src="../WUT-Thesis/tex/img/ch5/w6-lejek-etapow.png" alt="Lejek etapów potoku dla próby 1600 plików">
-    <figcaption>Liczba plików na kolejnych etapach, próba DISC2021 z ziarnem 7 (1600 plików). Źródło: rozdz. 5, rys. lejka etapów.</figcaption>
-  </figure>
+  <p class="flow-title">Przykład z testu na 1600 plikach:</p>
+  <div class="flow">
+    <div class="box"><div class="big">1600</div><div class="lbl">plików na wejściu</div></div>
+    <div class="sep">→</div>
+    <div class="box stop"><div class="big">200</div><div class="lbl">kopii binarnych zatrzymanych samym skrótem, bez modelu</div></div>
+    <div class="sep">→</div>
+    <div class="box ai"><div class="big">1400</div><div class="lbl">plików przeanalizował AI Worker</div></div>
+    <div class="sep">→</div>
+    <div class="box out">
+      <div class="split">
+        <div><div class="big">1277</div><div class="lbl">nowych</div></div>
+        <div><div class="big">70</div><div class="lbl">odrzuconych</div></div>
+        <div><div class="big">53</div><div class="lbl">podmian</div></div>
+      </div>
+    </div>
+  </div>
   <aside class="notes">
-    Prześledźmy jeden plik. Najpierw brama wyznacza pierwszy fragment pliku metodą porcjowania zależnego od treści i liczy jego skrót. To jedno zapytanie do DynamoDB. Jeśli nic nie pasuje, plik idzie od razu dalej.
-    Jeśli jest trafienie, brama liczy pełny skrót. Zgodny oznacza kopię binarną i na tym koniec, model nie jest potrzebny. Pozostałe pliki trafiają do AI Workera, a na końcu do S3.
-    Wykres pokazuje to na próbie 1600 plików: 200 kopii binarnych zatrzymało się na etapie skrótu, 1400 plików poszło do modelu, 70 z nich odrzucono jako duplikaty wizualne, a w 53 przypadkach nowa wersja zastąpiła starszą.
+    Prześledźmy jeden plik. Najpierw brama wyznacza pierwszy fragment pliku i liczy jego skrót. To jedno zapytanie do DynamoDB. Jeśli nic nie pasuje, plik idzie od razu do AI Workera.
+    Jeśli jest trafienie, brama liczy skrót całego pliku. Zgodny oznacza kopię binarną i na tym koniec: model nie jest potrzebny, a do S3 trafia tylko opis.
+    Na dole przykład z jednego testu na 1600 plikach. 200 kopii binarnych zatrzymał sam skrót. Pozostałe 1400 przeanalizował AI Worker: 70 odrzucił jako duplikaty wizualne, w 53 przypadkach nowa wersja zastąpiła starszą, a 1277 obrazów trafiło do magazynu jako nowe.
   </aside>
 </section>
 
@@ -343,158 +403,117 @@
     <li>Próg jest parametrem bramy, domyślnie <span class="num">0,60</span> odległości kosinusowej</li>
   </ul>
   <aside class="notes">
-    Najważniejsza część systemu to decyzja AI Workera. Dla nowego obrazu liczony jest wektor cech i ocena jakości. Potem baza szuka najbliższego zapisanego obrazu.
+    Sercem systemu jest decyzja AI Workera. Dla nowego obrazu liczony jest wektor cech i ocena jakości. Potem baza szuka najbliższego zapisanego obrazu.
     Jeśli jest dalej niż próg, obraz jest nowy i trafia do magazynu. Jeśli jest w progu, porównujemy jakość. Wersja gorsza albo równa zostaje odrzucona i zapisujemy tylko jej opis. Lepsza zastępuje dotychczasową: nowy plik trafia do S3, a stary jest usuwany.
     Całe rozstrzygnięcie odbywa się w jednej transakcji z blokadą. Brama przetwarza wiele plików naraz, a blokada gwarantuje, że dwa podobne obrazy przetwarzane w tej samej chwili nie podejmą sprzecznych decyzji.
-    Próg odległości jest parametrem bramy. Domyślnie wynosi 0,60, a za chwilę pokażę, skąd ta wartość i kiedy jest za duża.
+    Próg odległości jest parametrem bramy, domyślnie 0,60. Do tego, jak go dobrać, wrócę za chwilę.
   </aside>
 </section>
 
-<!-- 8. Metodologia -->
+<!-- 8. Dane -->
 <section>
-  <h2>Jak sprawdzono rozwiązanie</h2>
-  <div class="cols">
-    <div class="card">
-      <h3>Near Duplicate Dataset</h3>
-      <p>Zdjęcia produktów: ten sam przedmiot w kilku ujęciach.</p>
-      <p class="muted">2113 par tego samego produktu, 101 627 par różnych produktów</p>
-    </div>
-    <div class="card">
-      <h3>DISC2021</h3>
-      <p>Zbiór Meta z konkursu wykrywania kopii: przerobione kopie i obrazy rozpraszające.</p>
-      <p class="muted">200 par kopii, 400 trudnych par różnych obrazów</p>
-    </div>
-  </div>
-  <ul style="margin-top:24px">
-    <li>Strojenie progu na samym modelu</li>
-    <li>Ocena całego potoku: <span class="num">3 próby × 1600 plików</span> i powtórzenie przebiegu</li>
-    <li>Przepustowość dla 1–16 równoległych zadań bramy, po 3 powtórzenia</li>
-    <li>Model kosztów na cenniku AWS, region eu-central-1</li>
-  </ul>
-  <p class="xsmall muted" style="margin-top:14px">Środowisko: Docker Compose, LocalStack zamiast S3 i DynamoDB, laptop z AMD Ryzen 5 4600H i 16 GB RAM, obliczenia na CPU.</p>
-  <aside class="notes">
-    Rozwiązanie sprawdziłem na dwóch zbiorach danych o różnym charakterze. Near Duplicate Dataset to zdjęcia produktów: ten sam przedmiot sfotografowany kilka razy, czyli bardzo podobne, ale nie identyczne ujęcia. DISC2021 to zbiór Mety z konkursu na wykrywanie kopii: obrazy celowo przerabiane, kadrowane, nakładane na inne, kompresowane, do tego obrazy rozpraszające bez odpowiednika.
-    Przeprowadziłem cztery rodzaje pomiarów: strojenie progu na samym modelu, ocenę całego potoku na trzech próbach po 1600 plików, pomiar przepustowości dla różnej liczby równoległych zadań oraz model kosztów oparty na cenniku AWS.
-    Wszystko działało lokalnie, na laptopie bez GPU, z usługami AWS emulowanymi przez LocalStack. Dlatego czasy operacji S3 i DynamoDB nie przenoszą się wprost na chmurę.
-  </aside>
-</section>
-
-<!-- 9. Próg -->
-<section>
-  <h2>Wynik 1: próg odległości</h2>
-  <div class="cols-60">
-    <figure class="fig">
-      <img src="../WUT-Thesis/tex/img/ch5/w3-tpr-fpr.png" alt="TPR i FPR w funkcji progu dla obu zbiorów">
-      <figcaption>Odsetek wykrytych par (niebieska linia) i błędnie dopasowanych par (pomarańczowa) w funkcji progu; zielona linia: zdjęcia, które mają w progu zdjęcie innego produktu. Źródło: rozdz. 5.</figcaption>
-    </figure>
-    <ul class="small">
-      <li>Próg 0,60: wykryte <span class="num">97,8%</span> par zdjęć tego samego produktu, <span class="num">1,2%</span> pomyłek</li>
-      <li>Kopie z DISC2021: wykryte <span class="num">61%</span>, zero pomyłek na <span class="num">400</span> trudnych parach</li>
-      <li>Ale <span class="warn">52,4%</span> zdjęć produktów ma w progu inny produkt, więc dla katalogów produktów próg <strong>ok. 0,25</strong></li>
-      <li>Skróty percepcyjne pHash i dHash wypadają wyraźnie gorzej</li>
-    </ul>
-  </div>
-  <aside class="notes">
-    Pierwszy wynik dotyczy progu. Na wykresie widać, jak przy rosnącym progu rośnie odsetek wykrytych par, niebieska linia, i odsetek pomyłek, pomarańczowa.
-    Przy domyślnym progu 0,60 brama rozpoznaje prawie 98 procent par zdjęć tego samego produktu przy 1,2 procent pomyłek. Na kopiach z DISC2021 wykrywa 61 procent bez ani jednej pomyłki wśród 400 trudnych par.
-    Zielona linia pokazuje jednak haczyk. Przy tym progu ponad połowa zdjęć produktów ma w zasięgu zdjęcie innego produktu, więc pierwsze zdjęcie nowego produktu często zostałoby odrzucone. Dla katalogów produktów zalecam próg około 0,25.
-    Dla porównania sprawdziłem klasyczne skróty percepcyjne, pHash i dHash. Na tych samych danych wypadają wyraźnie gorzej.
-  </aside>
-</section>
-
-<!-- 10. Cały potok -->
-<section>
-  <h2>Wynik 2: cały potok</h2>
-  <div class="cols-60">
-    <figure class="fig">
-      <img src="../WUT-Thesis/tex/img/ch5/w5-macierz-etykiet.png" alt="Macierz etykiet dla próby z ziarnem 7">
-      <figcaption>Decyzje systemu dla próby z ziarnem 7 (1600 plików). Źródło: rozdz. 5.</figcaption>
-    </figure>
-    <ul class="small">
-      <li>Wykryte duplikaty: <span class="num">79–81%</span> w trzech próbach</li>
-      <li>Pomyłki: <span class="num">1 na 1200</span> plików bez odpowiednika</li>
-      <li>Wszystkie <span class="num">200</span> kopii binarnych odrzucone przed modelem</li>
-      <li>Przekształcone kopie: 61% wykrytych, tyle samo co sam model</li>
-    </ul>
-  </div>
-  <aside class="notes">
-    Drugi wynik to ocena całego potoku, czyli bramy razem z AI Workerem i magazynami. W trzech próbach po 1600 plików system wykrył od 79 do 81 procent duplikatów. Fałszywy alarm zdarzył się w jednym przypadku na 1200 plików, które nie miały odpowiednika w magazynie.
-    Macierz pokazuje decyzje dla jednej próby. Wszystkie 200 kopii binarnych zatrzymał skrót. Z przekształconych kopii 69 odrzucono, 53 zastąpiły gorszą wersję, a 78 przeszło jako nowe obrazy.
-    Wykrytych zostało więc 61 procent przekształconych kopii, dokładnie tyle, ile wykrywa sam model. Potok nie traci skuteczności. Powtórzenie przebiegu z tym samym ziarnem dało identyczne etykiety.
-  </aside>
-</section>
-
-<!-- 11. Czas -->
-<section>
-  <h2>Wynik 3: czas przetwarzania</h2>
-  <div class="cols-60">
-    <div>
-      <figure class="fig">
-        <img src="../WUT-Thesis/tex/img/ch5/w7-czasy-etapow.png" alt="Czasy etapów potoku">
-        <figcaption>Czas etapów na plik, trzy próby trybu A, oś logarytmiczna. Źródło: rozdz. 5.</figcaption>
-      </figure>
-      <ul class="small" style="margin-top:14px">
-        <li>Analiza wizualna: ok. <span class="num">0,6 s</span> na plik (mediana)</li>
-        <li>Sam model ok. 0,2 s, decyzja w bazie ok. 0,02 s</li>
-        <li>Reszta to przesłanie pliku i oczekiwanie na wolny wątek</li>
-      </ul>
-    </div>
-    <div class="placeholder" id="w9-slot">
-      <b style="color:var(--navy)">Przepustowość w funkcji liczby zadań bramy (W9)</b>
-      <span>Wykres zostanie podpięty po zakończeniu serii pomiarowej trybu B.</span>
-    </div>
-  </div>
-  <aside class="notes">
-    Trzeci wynik dotyczy czasu. Najdłużej trwa analiza wizualna: w medianie około 570 milisekund na plik. Sam AI Worker potrzebuje z tego około 240. Wektor cech liczy się w około 210 milisekund, a decyzja w PostgreSQL razem z wyszukiwaniem w indeksie trwa około 24 milisekund.
-    Resztę czasu zajmuje przesłanie pliku i czekanie na wolny wątek, bo dziesięć zadań bramy dzieli cztery wątki AI Workera.
-    [Przepustowość: do uzupełnienia po pomiarze trybu B.]
-    Czasy etapów S3 i DynamoDB pochodzą z LocalStacka, więc traktuję je ostrożnie.
-  </aside>
-</section>
-
-<!-- 12. FinOps -->
-<section>
-  <h2>Wynik 4: czy to się opłaca?</h2>
-  <div class="cols">
-    <div>
-      <p class="small" style="margin-top:0">Zwrot lokalnego indeksu wektorowego, region eu-central-1, bez kosztu maszyny lokalnej:</p>
-      <table class="simple">
-        <tr><th>Udział duplikatów</th><th>plik 2,5 MB</th><th>plik 0,16 MB</th></tr>
-        <tr><td>50% (scenariusz)</td><td><span class="num">ok. 3,6 dnia</span></td><td class="muted">—</td></tr>
-        <tr><td>20% (zmierzone)</td><td>ok. 2 tygodnie</td><td><span class="warn">prawie 10 miesięcy</span></td></tr>
-      </table>
-      <ul class="small" style="margin-top:20px">
-        <li>Stała instancja RDS opłaca się dopiero od ok. <span class="num">1361 GB</span> danych</li>
-        <li>O opłacalności decyduje przede wszystkim <strong>rozmiar plików</strong></li>
-      </ul>
-    </div>
-    <figure class="fig">
-      <img src="../WUT-Thesis/tex/img/ch5/w12-wolumen-progowy.png" alt="Wolumen progowy w funkcji udziału duplikatów">
-      <figcaption>Wolumen danych, od którego wariant się zwraca, w funkcji udziału duplikatów R; zaznaczone R zmierzone i R scenariusza. Źródło: rozdz. 5.</figcaption>
-    </figure>
-  </div>
-  <aside class="notes">
-    Czwarte pytanie brzmi: czy to się opłaca. Model kosztów porównuje oszczędność na przechowywaniu z dodatkowymi kosztami, czyli operacjami API i utrzymaniem indeksu wektorowego.
-    W scenariuszu, w którym połowa plików to duplikaty, a średni plik ma 2,5 MB, lokalny indeks zwraca się po około 3,6 dnia, jeśli pominąć koszt samej maszyny. Przy udziale duplikatów zmierzonym w próbie, około 20 procent, to około dwa tygodnie. Przy małych plikach, średnio 0,16 MB, zwrot przychodzi dopiero po prawie dziesięciu miesiącach.
-    Stała instancja bazy RDS opłaca się dopiero od około 1361 GB danych.
-    Wniosek: o opłacalności decyduje przede wszystkim rozmiar plików, a dopiero potem udział duplikatów.
-  </aside>
-</section>
-
-<!-- 13. Wnioski -->
-<section>
-  <h2>Wnioski, ograniczenia, dalsze prace</h2>
+  <h2>Gdzie system trzyma dane</h2>
   <div class="cols-3">
-    <div class="card green">
+    <div class="store s3">
+      <div class="head"><img src="img/aws/Arch_Amazon-Simple-Storage-Service_64.svg" alt=""><b>Amazon S3<span>obrazy i opisy</span></b></div>
+      <p><code>payloads/&lt;plik&gt;</code><br>obraz, tylko gdy nie jest duplikatem</p>
+      <p><code>metadata/&lt;plik&gt;.json</code><br>opis, zawsze; przy duplikacie wskazuje zachowaną wersję</p>
+    </div>
+    <div class="store ddb">
+      <div class="head"><img src="img/aws/Arch_Amazon-DynamoDB_64.svg" alt=""><b>Amazon DynamoDB<span>indeks skrótów</span></b></div>
+      <p><code>CHUNK#&lt;c&gt; / FULL#&lt;h&gt;</code><br>skrót fragmentu i pełny skrót: kopia binarna w 1–2 odczytach po kluczu</p>
+      <p><code>FILE#&lt;plik&gt; / META</code><br>rekord pliku, potrzebny przy podmianie do usunięcia wpisów poprzednika</p>
+    </div>
+    <div class="store pg">
+      <div class="head">
+        <svg viewBox="0 0 52 52" aria-hidden="true"><ellipse cx="26" cy="11" rx="18" ry="6" fill="#5b6bb5"/><path d="M8 11 v28 a18 6 0 0 0 36 0 v-28 a18 6 0 0 1 -36 0z" fill="#7584c8"/><path d="M8 25 a18 6 0 0 0 36 0" fill="none" stroke="#eef0f8" stroke-width="2"/></svg>
+        <b>PostgreSQL + pgvector<span>wektory i jakość</span></b>
+      </div>
+      <p><code>image_embeddings</code><br>wektor 512 liczb, ocena jakości i nazwa obrazu w magazynie</p>
+      <p>indeks HNSW szuka najbliższego sąsiada; decyzja w jednej transakcji</p>
+    </div>
+  </div>
+  <p class="small" style="margin-top:26px">Każdy magazyn robi to, co robi tanio: <strong>S3</strong> trzyma bajty, <strong>DynamoDB</strong> odpowiada po kluczu, <strong>PostgreSQL</strong> szuka podobnych wektorów.</p>
+  <aside class="notes">
+    Teraz o tym, gdzie system trzyma dane, bo każdy z trzech magazynów ma inne zadanie.
+    S3 przechowuje same obrazy, pod prefiksem payloads, oraz ich opisy w JSON-ie, pod prefiksem metadata. Obraz trafia tam tylko wtedy, gdy nie jest duplikatem. Opis zapisujemy zawsze. Dla odrzuconego pliku wskazuje, która wersja została zachowana.
+    DynamoDB to indeks skrótów. Klucz partycji to skrót pierwszego fragmentu, a klucz sortowania to pełny skrót, więc kopię binarną rozpoznajemy w jednym albo dwóch odczytach po kluczu. Osobny rekord pliku jest potrzebny przy podmianie, żeby usunąć wpisy poprzedniej wersji.
+    PostgreSQL z rozszerzeniem pgvector trzyma dla każdego zachowanego obrazu wektor 512 liczb, ocenę jakości i nazwę w magazynie. Indeks HNSW szybko znajduje najbliższego sąsiada, a transakcja pilnuje, żeby decyzje się nie wykluczały.
+    Krótko mówiąc: S3 trzyma bajty, DynamoDB odpowiada po kluczu, a PostgreSQL szuka podobnych wektorów.
+  </aside>
+</section>
+
+<!-- 9. Czy to działa -->
+<section>
+  <h2>Czy to działa?</h2>
+  <p class="small muted" style="margin:0 0 10px 0">Test lokalny na dwóch publicznych zbiorach obrazów, trzy próby po 1600 plików:</p>
+  <div class="tiles">
+    <div class="tile"><div class="big">200/200</div><div class="lbl">kopii binarnych zatrzymanych samym skrótem, <strong>bez uruchamiania modelu</strong></div></div>
+    <div class="tile"><div class="big">ok. 80%</div><div class="lbl">duplikatów wykrytych przez cały system</div></div>
+    <div class="tile"><div class="big">1 na 1200</div><div class="lbl">fałszywy alarm wśród plików, które nie miały odpowiednika</div></div>
+    <div class="tile"><div class="big">ok. 0,6 s</div><div class="lbl">analiza wizualna jednego pliku na laptopie bez karty graficznej</div></div>
+  </div>
+  <p class="small" style="margin-top:24px">Próg trzeba dobrać do danych: <span class="num">0,60</span> dla kopii obrazów, ok. <span class="num">0,25</span> dla zdjęć produktów.</p>
+  <aside class="notes">
+    Krótko o tym, czy to działa. Bramę sprawdziłem lokalnie na dwóch publicznych zbiorach obrazów: na zdjęciach produktów i na zbiorze Mety z celowo przerabianymi kopiami.
+    Cztery liczby. Wszystkie 200 kopii binarnych zatrzymał sam skrót, bez uruchamiania modelu. W trzech próbach po 1600 plików system wykrył około 80 procent duplikatów. Fałszywy alarm, czyli odrzucenie obrazu, który nie miał odpowiednika, zdarzył się raz na 1200 plików. Analiza wizualna jednego pliku trwa około 0,6 sekundy na zwykłym laptopie bez karty graficznej.
+    Jedna obserwacja praktyczna: próg trzeba dobrać do danych. Domyślne 0,60 dobrze działa dla kopii obrazów, ale dla zdjęć produktów lepsze jest około 0,25, bo zdjęcia różnych produktów bywają do siebie bardzo podobne.
+    Szczegółowe wykresy są w rozdziale piątym pracy.
+  </aside>
+</section>
+
+<!-- 10. FinOps -->
+<section>
+  <h2>Czy to się opłaca?</h2>
+  <p class="small" style="margin:0 0 14px 0"><strong>Zysk:</strong> mniej bajtów w S3. <strong>Koszt:</strong> zapytania do DynamoDB, opisy JSON i baza wektorów.</p>
+  <div class="cols-60">
+    <div>
+      <p class="xsmall muted" style="margin:0 0 8px 0">Po jakim czasie się zwraca? 1000 GB, połowa duplikatów, plik 2,5 MB:</p>
+      <div class="rank">
+        <div class="row"><div class="name">PostgreSQL lokalnie<span>bez kosztu samej maszyny</span></div><div class="t">ok. 4 dni</div></div>
+        <div class="row"><div class="name">Amazon S3 Vectors</div><div class="t">ok. 20 dni</div></div>
+        <div class="row"><div class="name">Aurora Serverless v2<span>z automatycznym wstrzymaniem</span></div><div class="t">ok. miesiąc</div></div>
+        <div class="row bad"><div class="name">Baza pracująca stale<span>RDS dopiero od ok. 1361 GB danych</span></div><div class="t">nie zwraca się</div></div>
+      </div>
+    </div>
+    <div>
+      <div class="card green">
+        <h3>Przechowywanie 1000 GB</h3>
+        <p><span class="num">24,50</span> → <span class="num">12,29 USD</span> miesięcznie przy połowie duplikatów</p>
+      </div>
+      <div class="card orange" style="margin-top:16px">
+        <h3>Rozmiar plików decyduje</h3>
+        <p>Pliki 0,16 MB: nawet lokalnie zwrot dopiero po <strong>prawie 10 miesiącach</strong></p>
+      </div>
+      <div class="card blue" style="margin-top:16px">
+        <h3>Wniosek dla chmury</h3>
+        <p>Tylko usługi rozliczane za użycie, bez stałych instancji</p>
+      </div>
+    </div>
+  </div>
+  <p class="xsmall muted" style="margin-top:14px">Model kosztów na cenniku AWS, region eu-central-1. Źródło: rozdz. 5.</p>
+  <aside class="notes">
+    Drugie pytanie pracy: czy to się opłaca. Rachunek jest prosty. Zyskujemy na tym, że w S3 leży mniej bajtów. Płacimy za dodatkowe zapytania do DynamoDB, za zapis opisu w JSON-ie i za utrzymanie bazy z wektorami.
+    Przy 1000 GB danych, z których połowa to duplikaty, miesięczny koszt przechowywania spada z 24,50 do 12,29 dolara. To, jak szybko oszczędność pokryje dodatkowe koszty, zależy od tego, gdzie trzymamy wektory. Lokalny PostgreSQL zwraca się po około czterech dniach, jeśli pominąć koszt samej maszyny. Amazon S3 Vectors po około 20 dniach, Aurora Serverless z automatycznym wstrzymaniem po nieco ponad miesiącu. Baza, która pracuje stale, przy takim wolumenie nie zwraca się wcale. Instancja RDS zaczyna się opłacać dopiero od około 1361 GB.
+    Drugi wniosek: liczy się rozmiar plików. Przy małych plikach, średnio 0,16 MB, nawet wariant lokalny zwraca się dopiero po prawie dziesięciu miesiącach, bo na gigabajt przypada piętnaście razy więcej wywołań API.
+    Z tego wynika założenie dla wersji chmurowej, którą pokażę za chwilę: tylko usługi rozliczane za użycie.
+  </aside>
+</section>
+
+<!-- 11. Wnioski -->
+<section>
+  <h2>Wnioski i ograniczenia</h2>
+  <div class="cols">
+    <div class="card green lg">
       <h3>Wnioski</h3>
       <ul>
         <li>Kopie binarne odrzucane bez uruchamiania modelu</li>
-        <li>Przekształcone kopie wykrywane przy 1 fałszywym alarmie na 1200 plików</li>
-        <li>Próg zależy od danych: 0,60 dla kopii, ok. 0,25 dla zdjęć produktów</li>
+        <li>Kopie po przekształceniach wykrywane przy rzadkich pomyłkach</li>
+        <li>Próg trzeba dobrać do rodzaju obrazów</li>
         <li>Opłacalność zależy głównie od rozmiaru plików</li>
       </ul>
     </div>
-    <div class="card orange">
+    <div class="card orange lg">
       <h3>Ograniczenia</h3>
       <ul>
         <li>Pomiary lokalne, AWS emulowany przez LocalStack</li>
@@ -503,27 +522,19 @@
         <li>Wskaźnik jakości nieskalibrowany na ocenach ludzi</li>
       </ul>
     </div>
-    <div class="card blue">
-      <h3>Dalsze prace</h3>
-      <ul>
-        <li>Wdrożenie w pełni w chmurze AWS (następny slajd)</li>
-        <li>Protokół dwufazowy dla spójności magazynów</li>
-        <li>Normalizacja podobieństwa zbiorem tła</li>
-        <li>Miara artefaktów kompresji w ocenie jakości</li>
-      </ul>
-    </div>
   </div>
+  <p class="small" style="margin-top:26px"><strong>Dalsze prace:</strong> wdrożenie w pełni w chmurze AWS (następne slajdy), protokół dwufazowy dla spójności magazynów, lepsza ocena jakości.</p>
   <aside class="notes">
-    Na koniec wnioski. Brama działa od początku do końca: kopie binarne odrzuca bez uruchamiania modelu, a przekształcone kopie wykrywa przy jednym fałszywym alarmie na 1200 plików. Próg trzeba dobrać do danych: 0,60 sprawdza się dla kopii, a dla zdjęć produktów lepsze jest około 0,25.
+    Podsumowując wyniki. Brama działa od początku do końca: kopie binarne odrzuca bez uruchamiania modelu, a kopie po przekształceniach wykrywa przy rzadkich pomyłkach. Próg trzeba dobrać do rodzaju obrazów, a o opłacalności decyduje głównie rozmiar plików.
     Rozwiązanie ma ograniczenia. Pomiary są lokalne. Zapisy do S3, DynamoDB i PostgreSQL nie tworzą wspólnej transakcji, więc przerwanie w złym momencie może zostawić niespójny stan. Wynik zależy też od kolejności przesyłania plików, a wskaźnik jakości nie był kalibrowany na ocenach ludzi.
-    Najważniejszym kolejnym krokiem jest przeniesienie całości do chmury, które pokażę na następnym slajdzie. Do tego protokół dwufazowy, który rozwiąże problem spójności.
+    Najważniejszym kolejnym krokiem jest przeniesienie całości do chmury i temu poświęcę ostatnie dwa slajdy.
   </aside>
 </section>
 
-<!-- 14. Dalsze prace: architektura w chmurze -->
+<!-- 12. Chmura: schemat -->
 <section>
   <h2>Dalsze prace: wdrożenie w pełni w chmurze AWS</h2>
-  <svg viewBox="0 0 1200 480" width="1100" role="img" aria-label="Architektura docelowa: CLI, S3, SQS, Lambda, SageMaker, Lambda oceny jakości, Aurora, DynamoDB">
+  <svg viewBox="0 0 1200 480" width="1180" role="img" aria-label="Architektura docelowa: CLI, S3, SQS, Lambda, SageMaker, Lambda oceny jakości, Aurora, DynamoDB">
     <defs>
       <marker id="ah3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#3a3a38"/></marker>
     </defs>
@@ -585,16 +596,34 @@
     <path d="M 704 190 V 60 H 304" fill="none" stroke="#3a3a38" stroke-width="2" stroke-dasharray="6 5" marker-end="url(#ah3)"/>
     <text x="500" y="52" text-anchor="middle" font-size="13" fill="#52514e">8. wynik i status</text>
   </svg>
-  <div class="cols-3" style="margin-top:4px">
-    <div class="card"><p>Kopie binarne odrzuca CLI <strong>przed wysyłką</strong>: bez transferu i bez zapisu do S3</p></div>
-    <div class="card"><p>SQS dostarcza co najmniej raz i bez kolejności: <strong>przetwarzanie idempotentne</strong>, kolejka błędów</p></div>
-    <div class="card"><p>Bez stałych instancji: SageMaker <strong>Serverless Inference</strong>, Aurora z automatycznym wstrzymaniem</p></div>
-  </div>
   <aside class="notes">
-    Na koniec kierunek, który uważam za najważniejszy: przeniesienie całości do chmury. Kopie binarne dalej odrzuca CLI, zanim plik w ogóle zostanie wysłany. To ważne, bo analiza po zapisie nie oszczędza już transferu ani pierwszego zapisu do S3.
-    Pozostałe pliki trafiają do strefy przychodzącej w S3. Zdarzenie S3 wpada do kolejki SQS, a kolejka wybudza Lambdę, która steruje całym procesem. Orkiestrator równolegle prosi SageMakera o wektor cech z modelu SSCD i drugą Lambdę o ocenę jakości. Obie usługi dostają tylko klucz obiektu w S3, a nie sam obraz.
-    Decyzja zapada tak jak dziś, w jednej transakcji z blokadą, tylko w bazie Aurora z pgvector. Potem orkiestrator przenosi obiekt do docelowego miejsca albo go usuwa i zapisuje wynik w DynamoDB, skąd CLI go odczytuje.
-    SQS może dostarczyć tę samą wiadomość dwa razy i w innej kolejności, więc przetwarzanie musi być idempotentne. A żeby nie płacić za stałe maszyny, model działa w trybie bezserwerowym, który skaluje się do zera.
+    Teraz kierunek, który uważam za najważniejszy: przeniesienie całości do chmury. Przejdę po numerach na schemacie.
+    Jeden: kopie binarne dalej odrzuca CLI, zanim plik w ogóle zostanie wysłany. Wystarczy skrót i jedno zapytanie do DynamoDB.
+    Dwa i trzy: pozostałe pliki trafiają do strefy przychodzącej w S3, a zdarzenie S3 wpada do kolejki SQS. Cztery: kolejka wybudza Lambdę, która steruje całym procesem.
+    Pięć: orkiestrator równolegle prosi SageMakera o wektor cech z modelu SSCD i drugą Lambdę o ocenę jakości. Obie usługi dostają tylko klucz obiektu w S3, a nie sam obraz.
+    Sześć: decyzja zapada tak jak dziś, w jednej transakcji z blokadą, tylko w bazie Aurora z pgvector. Siedem: orkiestrator przenosi obiekt do docelowego miejsca albo go usuwa i zapisuje opis. Osiem i dziewięć: wynik trafia do DynamoDB, skąd CLI go odczytuje.
+  </aside>
+</section>
+
+<!-- 13. Chmura: co się zmienia -->
+<section>
+  <h2>Co się zmienia w chmurze i dlaczego</h2>
+  <table class="map">
+    <tr><th>Element</th><th>Dziś</th><th>W chmurze</th><th>Dlaczego</th></tr>
+    <tr><td>Kopie binarne</td><td>brama CLI i DynamoDB</td><td>bez zmian, przed wysyłką</td><td>duplikat nie kosztuje transferu ani zapisu do S3</td></tr>
+    <tr><td>Przekazanie pliku</td><td>strumień gRPC do AI Workera</td><td>zdarzenie S3 → kolejka SQS</td><td>kolejka buforuje szczyty, ponawia nieudane próby, uszkodzone pliki trafiają do kolejki błędów</td></tr>
+    <tr><td>Wektor i jakość</td><td>AI Worker w kontenerze</td><td>SageMaker Serverless (SSCD) i Lambda (jakość), równolegle</td><td>skalowanie do zera, płatność tylko za wywołania; model działa na CPU</td></tr>
+    <tr><td>Wektory i decyzja</td><td>PostgreSQL + pgvector w Dockerze</td><td>Aurora Serverless v2 + pgvector</td><td>ta sama transakcja z blokadą; z automatycznym wstrzymaniem zwrot po ok. miesiącu</td></tr>
+    <tr><td>S3 i DynamoDB</td><td>LocalStack</td><td>prawdziwe usługi AWS</td><td>ten sam kod bramy, inne adresy w zmiennych środowiskowych</td></tr>
+  </table>
+  <div class="note-line"><strong>Uwaga:</strong> SQS dostarcza wiadomość co najmniej raz i bez gwarancji kolejności, więc przetwarzanie musi być idempotentne: zapis warunkowy w DynamoDB po kluczu obiektu i ETag.</div>
+  <aside class="notes">
+    Na koniec, co dokładnie się zmienia i dlaczego.
+    Wykrywanie kopii binarnych zostaje w CLI. Gdyby analiza zaczynała się dopiero po zapisie do S3, nie oszczędzilibyśmy ani transferu, ani pierwszego zapisu. To wniosek z mojej pracy.
+    Strumień gRPC zastępuje zdarzenie S3 i kolejka SQS. Kolejka przyjmuje szczyty ruchu, ponawia nieudane próby, a pliki, których nie da się przetworzyć, odkłada do osobnej kolejki błędów.
+    AI Worker rozpada się na dwie usługi: SageMaker w trybie bezserwerowym liczy wektor SSCD, a osobna Lambda ocenia jakość. Obie skalują się do zera, więc płacimy tylko za wywołania. Model działa na procesorze, więc brak karty graficznej nie przeszkadza.
+    PostgreSQL zastępuje Aurora Serverless z pgvector. Decyzja jest ta sama, w jednej transakcji z blokadą. Z analizy kosztów wiemy, że Aurora z automatycznym wstrzymaniem zwraca się po około miesiącu, a ta sama baza pracująca stale przy 1000 GB nie zwraca się wcale.
+    Jedna rzecz wymaga uwagi. SQS może dostarczyć tę samą wiadomość dwa razy i w innej kolejności, więc przetwarzanie musi być idempotentne. Wystarczy warunkowy zapis w DynamoDB po kluczu obiektu i jego ETagu.
   </aside>
 </section>
 
@@ -602,7 +631,6 @@
 <section>
   <h2>Dziękuję za uwagę</h2>
   <p class="bigq">Pytania?</p>
-  <p class="small muted" style="margin-top:2em">Kod: brama w Go, AI Worker w Pythonie, notatniki ewaluacyjne i model kosztów w jednym repozytorium.</p>
   <aside class="notes">
     Dziękuję za uwagę. Chętnie odpowiem na pytania.
   </aside>
