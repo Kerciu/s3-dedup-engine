@@ -56,12 +56,13 @@ Plan na ok. 17 minut wystąpienia i kilka minut pytań (14 slajdów). Środek ci
 - Puenta: S3 trzyma bajty, DynamoDB odpowiada po kluczu, PostgreSQL szuka podobnych wektorów
 
 ## 9. Czy to działa? (ok. 1:10)
-- Test lokalny, dwa publiczne zbiory: zdjęcia produktów i zbiór Mety z przerabianymi kopiami (DISC2021)
+- Test całego systemu: DISC2021 (Meta, konkurs wykrywania kopii); próba = 1600 plików: 1200 bez duplikatu, 200 kopii binarnych, 200 kopii przekształconych (przycięte, nałożone, skompresowane)
 - 200 z 200 kopii binarnych zatrzymanych samym skrótem
-- Ok. 80% duplikatów wykrytych (79–81% w trzech próbach po 1600 plików)
-- 1 fałszywy alarm na 1200 plików bez odpowiednika
+- 122 z 200 kopii przekształconych wykrytych (61%): 69 odrzuconych, 53 podmiany; tyle samo co sam model, więc potok nic nie gubi
+- 1 fałszywy alarm na 1200 plików bez duplikatu
 - Ok. 0,6 s na analizę wizualną pliku, laptop bez karty graficznej
-- Próg: 0,60 dla kopii, ok. 0,25 dla zdjęć produktów; szczegóły w rozdz. 5
+- Próg sprawdzony osobno na parach: 0,60 → zero pomyłek na 400 trudnych parach DISC2021; zdjęcia produktów (Near Duplicate Dataset) → lepiej ok. 0,25
+- Trzy różne próby, podobny wynik; szczegóły w rozdz. 5
 
 ## 10. Czy to się opłaca? (ok. 1:40)
 - Zysk: mniej bajtów w S3; koszt: zapytania do DynamoDB, opisy JSON, baza wektorów
@@ -72,7 +73,7 @@ Plan na ok. 17 minut wystąpienia i kilka minut pytań (14 slajdów). Środek ci
 - Wniosek dla chmury: tylko usługi rozliczane za użycie
 
 ## 11. Wnioski i ograniczenia (ok. 1:00)
-- Wnioski: kopie binarne bez modelu; kopie po przekształceniach przy rzadkich pomyłkach; próg zależny od danych; opłacalność zależna od rozmiaru plików
+- Wnioski: kopie binarne bez modelu; oczywiste duplikaty semantyczne (umiarkowane przeróbki) wykrywane przy bardzo rzadkich pomyłkach; próg zależny od danych; opłacalność zależna od rozmiaru plików
 - Ograniczenia: pomiary lokalne; brak wspólnej transakcji S3/DynamoDB/PostgreSQL; zależność od kolejności przesyłania; wskaźnik jakości bez kalibracji na ocenach ludzi
 - Dalej: chmura (dwa następne slajdy), protokół dwufazowy, lepsza ocena jakości
 
@@ -88,13 +89,14 @@ Plan na ok. 17 minut wystąpienia i kilka minut pytań (14 slajdów). Środek ci
   8. wynik i status w DynamoDB
   9. CLI odczytuje wynik
 
-## 13. Chmura: co się zmienia i dlaczego (ok. 1:40)
-- Kopie binarne zostają w CLI: analiza po zapisie nie oszczędza transferu ani pierwszego zapisu do S3 (wniosek z pracy)
-- gRPC → zdarzenie S3 + SQS: bufor przy szczytach, ponowienia, kolejka błędów dla uszkodzonych plików
-- AI Worker → SageMaker Serverless (SSCD) + Lambda (jakość): skalowanie do zera, płatność za wywołania, model działa na CPU
-- PostgreSQL → Aurora Serverless v2 + pgvector: ta sama transakcja; z automatycznym wstrzymaniem zwrot po ok. miesiącu, stale włączona przy 1000 GB się nie zwraca
-- LocalStack → prawdziwe S3 i DynamoDB: ten sam kod bramy, inne zmienne środowiskowe
-- Uwaga: SQS dostarcza co najmniej raz i bez kolejności → idempotencja (warunkowy zapis w DynamoDB po kluczu obiektu i ETag)
+## 13. Pełna chmura: co zyskujemy i ile to kosztuje (ok. 1:40)
+- Zalety: bez własnej maszyny (Docker, AI Worker, baza); płatność za użycie (SageMaker, Lambda, Aurora skalują się do zera); odporność (SQS: szczyty, ponowienia, kolejka błędów); skalowanie (wektory równolegle, w bazie szeregowana tylko decyzja, ok. 0,02 s)
+- Tabela, scenariusz z pracy: 1000 GB jednorazowo, połowa duplikatów, plik 2,5 MB
+- Bez bramy 24,50 USD miesięcznie, z bramą ok. 12,30 → oszczędność ok. 12 USD miesięcznie na każde 1000 GB
+- Lokalnie: jednorazowo 1,46 USD, zwrot ok. 4 dni, po roku +145 USD, ale bez kosztu maszyny; z maszyną za 10 USD/mies. po roku ok. +25 USD
+- Pełna chmura: jednorazowo ok. 47 USD (Aurora ok. 14 + obliczenia ok. 34, głównie SageMaker), zwrot ok. 4 miesiące, po roku ok. +98 USD i żadnej maszyny
+- Powiedzieć wprost: kolumna chmury to mój szacunek na cenniku AWS, a nie pomiar z pracy
+- Przy wdrożeniu: SQS dostarcza co najmniej raz → przetwarzanie idempotentne (warunkowy zapis w DynamoDB po kluczu obiektu i ETag)
 
 ## 14. Pytania
 - Podziękowanie, zaproszenie do pytań
@@ -109,13 +111,21 @@ Plan na ok. 17 minut wystąpienia i kilka minut pytań (14 slajdów). Środek ci
 - **Dlaczego w chmurze osobna Lambda do oceny jakości?** Ocena jakości jest tania i niezależna od modelu, więc można ją zmieniać bez wdrażania nowego punktu końcowego SageMaker. Prostsza alternatywa: liczyć ją w samym orkiestratorze. Trzeba ją wywoływać równolegle z SageMakerem i przekazywać klucz S3, bo synchroniczne wywołanie Lambdy ma limit rozmiaru żądania (ok. 6 MB).
 - **Dlaczego nie stały punkt końcowy SageMaker?** Płaci się za każdą godzinę działania instancji, tak jak za stałą instancję RDS w analizie kosztów, która opłaca się dopiero od ok. 1361 GB danych. Tryb bezserwerowy rozlicza tylko wywołania; model działa na CPU, więc brak GPU nie przeszkadza.
 - **Dlaczego Aurora, skoro S3 Vectors zwraca się szybciej (ok. 20 dni wobec ok. miesiąca)?** Decyzja opiera się na transakcji z blokadą, która pilnuje, żeby równoległe pliki nie podjęły sprzecznych decyzji. PostgreSQL z pgvector to daje, a S3 Vectors nie ma takich transakcji.
+- **Skąd koszt pełnej chmury (ok. 47 USD jednorazowo)?** Dwie części. Aurora z automatycznym wstrzymaniem: ok. 13,56 USD, z modelu kosztów w pracy. Obliczenia: szacunek na cenniku AWS eu-central-1 z 30.11.2026 dla 307 200 plików analizowanych w chmurze (kopie binarne, 102 400, CLI odrzuca przed wysyłką):
+  - SageMaker Serverless, 4 GB, 0,00008 USD/s, założona 1 s na plik: ok. 24,60 USD
+  - Lambda orkiestrator (0,75 GB-s na plik): ok. 3,90 USD; Lambda jakości (0,5 GB-s): ok. 2,60 USD
+  - dodatkowy PUT/COPY w S3 i dwa odczyty obrazu: ok. 1,90 USD; SQS (3 żądania na plik): ok. 0,40 USD; DynamoDB status: ok. 0,30 USD
+  - Razem obliczenia ok. 33,70 USD. Lokalnie wektor liczy się w ok. 0,21 s, więc 1 s to założenie ostrożne. Wrażliwość: przy 0,5 s zwrot ok. 2,9 miesiąca i po roku ok. +110 USD, przy 2 s ok. 5,9 miesiąca i ok. +73 USD.
+- **Dlaczego chmura, skoro lokalnie wychodzi więcej?** Lokalne +145 USD zakłada maszynę za darmo. Maszyna za 10 USD miesięcznie zjada z tego 120 USD rocznie, a do tego trzeba ją utrzymywać. Chmura płaci tylko za przetworzone pliki i sama się skaluje.
 - **Co z kolejnością i duplikatami wiadomości w SQS?** S3 nie wysyła zdarzeń do kolejek FIFO, więc kolejka jest standardowa. Ta sama wiadomość może przyjść dwa razy, dlatego przetwarzanie sprawdza w DynamoDB, czy obiekt o tym kluczu i ETag został już obsłużony. Decyzje i tak szereguje blokada w bazie.
 - **Co, jeśli przetwarzanie przerwie się w połowie?** Decyzja w PostgreSQL jest transakcyjna, ale zapisy do S3 i DynamoDB nie są z nią wspólną transakcją. Ponowne przesłanie tego samego pliku naprawia typowy przypadek; pełne rozwiązanie to protokół dwufazowy (dalsze prace).
 - **Dlaczego dwa komponenty, Go i Python?** Model i biblioteki do obrazów są w Pythonie (PyTorch), a brama w Go łatwo przetwarza wiele plików równolegle i jest jednym plikiem wykonywalnym. Rozdzielenie pozwala skalować część z modelem osobno, co w chmurze przechodzi w osobne usługi.
 
 ### O wynikach (gdyby ktoś dopytał)
 - **Na jakich danych testowano?** Near Duplicate Dataset: zdjęcia produktów, 2113 par tego samego produktu i 101 627 par różnych. DISC2021 (Meta): przerabiane kopie i obrazy rozpraszające, 200 par kopii i 400 trudnych par różnych obrazów. Ocena całego systemu: trzy próby po 1600 plików.
-- **Dlaczego wykryto tylko ok. 80%?** Wszystkie kopie binarne są wykrywane. Z kopii przekształconych system wykrywa 61%, dokładnie tyle co sam model; nie wykrywa najmocniej przerobionych obrazów, które leżą dalej od oryginału niż próg.
+- **Ile to jest łącznie?** 400 duplikatów w próbie (200 binarnych + 200 przekształconych), wykryte 322, czyli 80,5%; w trzech próbach 79–81%.
+- **Dlaczego tylko 61% kopii przekształconych?** Tyle wykrywa sam model przy progu 0,60. DISC2021 jest celowo trudny: ok. jedna dziesiąta kopii leży dalej od oryginału niż jakakolwiek para różnych obrazów, więc żaden próg ich nie złapie bez fałszywych alarmów. Dla takich danych próg można podnieść: zero pomyłek utrzymuje się do 0,73, przy którym wykrywa się 75% kopii.
+- **Jak stroiłeś próg?** Osobny notatnik liczy odległości między parami obrazów na samym modelu, bez bramy. Na DISC2021 (200 par kopii, 400 trudnych par różnych obrazów) próg 0,60 daje zero pomyłek. Na zdjęciach produktów wykrywa 97,8% par tego samego produktu przy 1,2% pomyłek na parach, ale 52,4% zdjęć ma w zasięgu zdjęcie innego produktu, stąd zalecenie ok. 0,25. Walidacja krzyżowa na zdjęciach produktów (reguła: pomyłki na parach ≤ 1%) dała progi 0,54–0,59. 0,60 to domyślny próg bramy, który pomiar potwierdził dla kopii; nie był optymalizowany pod DISC2021.
 - **Dlaczego SSCD, a nie skróty percepcyjne?** Na tych samych danych pHash i dHash mają pole pod krzywą ROC 0,83–0,85 na zdjęciach produktów i ok. 0,32 na DISC2021, SSCD odpowiednio 0,998 i 0,856.
 - **Dlaczego domyślny próg 0,60, skoro dla produktów zalecane jest 0,25?** 0,60 dobrze oddziela kopie w sensie SSCD (zero fałszywych alarmów na trudnych parach DISC2021). Zdjęcia produktów to różne ujęcia, nie kopie, a zdjęcia różnych produktów bywają bardzo podobne, więc tam trzeba niższego progu. Próg jest parametrem bramy.
 - **Gdzie idzie czas?** Analiza wizualna ok. 0,57 s na plik (mediana). Sam AI Worker ok. 0,24 s: wektor SSCD ok. 0,21 s, decyzja w bazie ok. 0,02 s. Reszta to przesłanie pliku i czekanie na wolny wątek (10 zadań bramy, 4 wątki AI Workera). Czasy S3 i DynamoDB pochodzą z LocalStacka, więc są orientacyjne.

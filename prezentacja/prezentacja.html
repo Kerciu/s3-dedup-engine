@@ -151,6 +151,16 @@
   table.map td:first-child { font-weight: 700; color: var(--navy); width: 17%; }
   table.map td:nth-child(2) { color: var(--muted); width: 22%; }
   table.map td:nth-child(3) { width: 29%; }
+  .pros { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .pro { border: 1px solid #b9d3f3; background: var(--blue-soft); border-radius: 12px; padding: 12px 14px; font-size: 0.56em; line-height: 1.35; }
+  .pro b { display: block; font-size: 1.15em; color: var(--navy); margin-bottom: 4px; }
+  table.cost { border-collapse: collapse; width: 100%; font-size: 0.62em; }
+  table.cost th, table.cost td { border-bottom: 1px solid var(--line); padding: 9px 14px; text-align: right; }
+  table.cost th:first-child, table.cost td:first-child { text-align: left; color: var(--navy); font-weight: 700; }
+  table.cost th { color: var(--navy); border-bottom: 2px solid var(--navy); }
+  table.cost .hl { background: var(--green-soft); font-weight: 700; }
+  table.cost tr.sum td { border-top: 2px solid var(--navy); font-size: 1.08em; }
+  table.cost sup { font-size: 0.6em; color: var(--muted); }
   .note-line { margin-top: 18px; font-size: 0.64em; line-height: 1.4; border-left: 4px solid var(--orange); padding: 6px 12px; background: var(--orange-soft); border-radius: 0 8px 8px 0; }
 
   .footer {
@@ -446,19 +456,20 @@
 <!-- 9. Czy to działa -->
 <section>
   <h2>Czy to działa?</h2>
-  <p class="small muted" style="margin:0 0 10px 0">Test lokalny na dwóch publicznych zbiorach obrazów, trzy próby po 1600 plików:</p>
+  <p class="small muted" style="margin:0 0 10px 0">Test na zbiorze DISC2021: 1600 plików, w tym 200 kopii binarnych i 200 kopii przekształconych</p>
   <div class="tiles">
-    <div class="tile"><div class="big">200/200</div><div class="lbl">kopii binarnych zatrzymanych samym skrótem, <strong>bez uruchamiania modelu</strong></div></div>
-    <div class="tile"><div class="big">ok. 80%</div><div class="lbl">duplikatów wykrytych przez cały system</div></div>
-    <div class="tile"><div class="big">1 na 1200</div><div class="lbl">fałszywy alarm wśród plików, które nie miały odpowiednika</div></div>
+    <div class="tile"><div class="big">200 / 200</div><div class="lbl">kopii binarnych wykrytych samym skrótem, <strong>bez uruchamiania modelu</strong></div></div>
+    <div class="tile"><div class="big">122 / 200</div><div class="lbl">kopii przekształconych wykrytych (61%), <strong>tyle samo co sam model</strong></div></div>
+    <div class="tile"><div class="big">1 na 1200</div><div class="lbl">fałszywy alarm wśród plików bez duplikatu</div></div>
     <div class="tile"><div class="big">ok. 0,6 s</div><div class="lbl">analiza wizualna jednego pliku na laptopie bez karty graficznej</div></div>
   </div>
-  <p class="small" style="margin-top:24px">Próg trzeba dobrać do danych: <span class="num">0,60</span> dla kopii obrazów, ok. <span class="num">0,25</span> dla zdjęć produktów.</p>
+  <p class="small" style="margin-top:24px">Próg <span class="num">0,60</span>: zero pomyłek na 400 trudnych parach. Dla zdjęć produktów (inny zbiór) lepiej ok. <span class="num">0,25</span>.</p>
   <aside class="notes">
-    Krótko o tym, czy to działa. Bramę sprawdziłem lokalnie na dwóch publicznych zbiorach obrazów: na zdjęciach produktów i na zbiorze Mety z celowo przerabianymi kopiami.
-    Cztery liczby. Wszystkie 200 kopii binarnych zatrzymał sam skrót, bez uruchamiania modelu. W trzech próbach po 1600 plików system wykrył około 80 procent duplikatów. Fałszywy alarm, czyli odrzucenie obrazu, który nie miał odpowiednika, zdarzył się raz na 1200 plików. Analiza wizualna jednego pliku trwa około 0,6 sekundy na zwykłym laptopie bez karty graficznej.
-    Jedna obserwacja praktyczna: próg trzeba dobrać do danych. Domyślne 0,60 dobrze działa dla kopii obrazów, ale dla zdjęć produktów lepsze jest około 0,25, bo zdjęcia różnych produktów bywają do siebie bardzo podobne.
-    Szczegółowe wykresy są w rozdziale piątym pracy.
+    Krótko o tym, czy to działa. Cały system przetestowałem na zbiorze DISC2021 Mety, z konkursu na wykrywanie kopii obrazów. Jedna próba to 1600 plików: 1200 bez duplikatu, 200 kopii identycznych co do bajtu i 200 kopii przerobionych, czyli przyciętych, nałożonych na inne obrazy albo skompresowanych.
+    Wszystkie 200 kopii binarnych zatrzymał sam skrót, bez uruchamiania modelu. Z 200 kopii przerobionych system wykrył 122, czyli 61 procent: 69 odrzucił, a w 53 przypadkach nowa wersja zastąpiła gorszą. To dokładnie tyle, ile wykrywa sam model, więc potok po drodze niczego nie gubi. Nie wykrył najmocniej przerobionych obrazów, a ten zbiór był celowo trudny.
+    Pomyłka, czyli odrzucenie obrazu, który nie miał duplikatu, zdarzyła się raz na 1200 plików. Analiza wizualna jednego pliku trwa około 0,6 sekundy na laptopie bez karty graficznej.
+    Sam próg sprawdziłem osobno, na parach obrazów. Przy 0,60 na 400 trudnych parach różnych obrazów nie było ani jednej pomyłki. Na drugim zbiorze, ze zdjęciami produktów, ten próg jest za wysoki, bo zdjęcia różnych produktów bywają bardzo podobne, i tam lepsze jest około 0,25.
+    Test powtórzyłem na trzech różnych próbach z podobnym wynikiem. Szczegóły są w rozdziale piątym.
   </aside>
 </section>
 
@@ -508,7 +519,7 @@
       <h3>Wnioski</h3>
       <ul>
         <li>Kopie binarne odrzucane bez uruchamiania modelu</li>
-        <li>Kopie po przekształceniach wykrywane przy rzadkich pomyłkach</li>
+        <li>Wykrywanie oczywistych duplikatów semantycznych</li>
         <li>Próg trzeba dobrać do rodzaju obrazów</li>
         <li>Opłacalność zależy głównie od rozmiaru plików</li>
       </ul>
@@ -525,7 +536,7 @@
   </div>
   <p class="small" style="margin-top:26px"><strong>Dalsze prace:</strong> wdrożenie w pełni w chmurze AWS (następne slajdy), protokół dwufazowy dla spójności magazynów, lepsza ocena jakości.</p>
   <aside class="notes">
-    Podsumowując wyniki. Brama działa od początku do końca: kopie binarne odrzuca bez uruchamiania modelu, a kopie po przekształceniach wykrywa przy rzadkich pomyłkach. Próg trzeba dobrać do rodzaju obrazów, a o opłacalności decyduje głównie rozmiar plików.
+    Podsumowując wyniki. Brama działa od początku do końca: kopie binarne odrzuca bez uruchamiania modelu, a oczywiste duplikaty semantyczne, czyli kopie po umiarkowanych przeróbkach, wykrywa przy bardzo rzadkich pomyłkach. Próg trzeba dobrać do rodzaju obrazów, a o opłacalności decyduje głównie rozmiar plików.
     Rozwiązanie ma ograniczenia. Pomiary są lokalne. Zapisy do S3, DynamoDB i PostgreSQL nie tworzą wspólnej transakcji, więc przerwanie w złym momencie może zostawić niespójny stan. Wynik zależy też od kolejności przesyłania plików, a wskaźnik jakości nie był kalibrowany na ocenach ludzi.
     Najważniejszym kolejnym krokiem jest przeniesienie całości do chmury i temu poświęcę ostatnie dwa slajdy.
   </aside>
@@ -605,25 +616,31 @@
   </aside>
 </section>
 
-<!-- 13. Chmura: co się zmienia -->
+<!-- 13. Chmura: zalety i koszt -->
 <section>
-  <h2>Co się zmienia w chmurze i dlaczego</h2>
-  <table class="map">
-    <tr><th>Element</th><th>Dziś</th><th>W chmurze</th><th>Dlaczego</th></tr>
-    <tr><td>Kopie binarne</td><td>brama CLI i DynamoDB</td><td>bez zmian, przed wysyłką</td><td>duplikat nie kosztuje transferu ani zapisu do S3</td></tr>
-    <tr><td>Przekazanie pliku</td><td>strumień gRPC do AI Workera</td><td>zdarzenie S3 → kolejka SQS</td><td>kolejka buforuje szczyty, ponawia nieudane próby, uszkodzone pliki trafiają do kolejki błędów</td></tr>
-    <tr><td>Wektor i jakość</td><td>AI Worker w kontenerze</td><td>SageMaker Serverless (SSCD) i Lambda (jakość), równolegle</td><td>skalowanie do zera, płatność tylko za wywołania; model działa na CPU</td></tr>
-    <tr><td>Wektory i decyzja</td><td>PostgreSQL + pgvector w Dockerze</td><td>Aurora Serverless v2 + pgvector</td><td>ta sama transakcja z blokadą; z automatycznym wstrzymaniem zwrot po ok. miesiącu</td></tr>
-    <tr><td>S3 i DynamoDB</td><td>LocalStack</td><td>prawdziwe usługi AWS</td><td>ten sam kod bramy, inne adresy w zmiennych środowiskowych</td></tr>
+  <h2>Pełna chmura: co zyskujemy i ile to kosztuje</h2>
+  <div class="pros">
+    <div class="pro"><b>Bez własnej maszyny</b>nie trzeba utrzymywać Dockera, AI Workera ani bazy</div>
+    <div class="pro"><b>Płatność za użycie</b>SageMaker, Lambda i Aurora skalują się do zera</div>
+    <div class="pro"><b>Odporność</b>kolejka SQS przyjmuje szczyty, ponawia próby, odkłada błędne pliki</div>
+    <div class="pro"><b>Skalowanie</b>wektory liczone równolegle, w bazie szeregowana tylko decyzja (ok. 0,02 s)</div>
+  </div>
+  <p class="xsmall muted" style="margin:18px 0 6px 0">1000 GB wgranych jednorazowo, połowa duplikatów, plik 2,5 MB, region eu-central-1:</p>
+  <table class="cost">
+    <tr><th></th><th>Bez bramy</th><th>Dziś: lokalnie</th><th class="hl">Pełna chmura</th></tr>
+    <tr><td>Przechowywanie i indeks, miesięcznie</td><td>24,50 USD</td><td>12,29 USD</td><td class="hl">12,40 USD</td></tr>
+    <tr><td>Dodatkowy koszt jednorazowy</td><td>—</td><td>1,46 USD</td><td class="hl">ok. 47 USD<sup>1</sup></td></tr>
+    <tr><td>Zwrot</td><td>—</td><td>ok. 4 dni<sup>2</sup></td><td class="hl">ok. 4 miesiące<sup>1</sup></td></tr>
+    <tr class="sum"><td>Bilans po roku</td><td>0</td><td>+145 USD<sup>2</sup></td><td class="hl">ok. +98 USD<sup>1</sup></td></tr>
   </table>
-  <div class="note-line"><strong>Uwaga:</strong> SQS dostarcza wiadomość co najmniej raz i bez gwarancji kolejności, więc przetwarzanie musi być idempotentne: zapis warunkowy w DynamoDB po kluczu obiektu i ETag.</div>
+  <p class="xsmall muted" style="margin-top:10px; line-height:1.4"><sup>1</sup> model kosztów z pracy (Aurora z automatycznym wstrzymaniem) plus szacunek SageMakera, Lambdy i SQS: 1 s obliczeń SSCD na plik, cennik AWS z 30.11.2026<br><sup>2</sup> bez kosztu maszyny; z maszyną za 10 USD miesięcznie bilans po roku ok. +25 USD</p>
   <aside class="notes">
-    Na koniec, co dokładnie się zmienia i dlaczego.
-    Wykrywanie kopii binarnych zostaje w CLI. Gdyby analiza zaczynała się dopiero po zapisie do S3, nie oszczędzilibyśmy ani transferu, ani pierwszego zapisu. To wniosek z mojej pracy.
-    Strumień gRPC zastępuje zdarzenie S3 i kolejka SQS. Kolejka przyjmuje szczyty ruchu, ponawia nieudane próby, a pliki, których nie da się przetworzyć, odkłada do osobnej kolejki błędów.
-    AI Worker rozpada się na dwie usługi: SageMaker w trybie bezserwerowym liczy wektor SSCD, a osobna Lambda ocenia jakość. Obie skalują się do zera, więc płacimy tylko za wywołania. Model działa na procesorze, więc brak karty graficznej nie przeszkadza.
-    PostgreSQL zastępuje Aurora Serverless z pgvector. Decyzja jest ta sama, w jednej transakcji z blokadą. Z analizy kosztów wiemy, że Aurora z automatycznym wstrzymaniem zwraca się po około miesiącu, a ta sama baza pracująca stale przy 1000 GB nie zwraca się wcale.
-    Jedna rzecz wymaga uwagi. SQS może dostarczyć tę samą wiadomość dwa razy i w innej kolejności, więc przetwarzanie musi być idempotentne. Wystarczy warunkowy zapis w DynamoDB po kluczu obiektu i jego ETagu.
+    Na koniec: co daje pełna chmura i ile to kosztuje.
+    Zalety są cztery. Nie trzeba utrzymywać własnej maszyny z Dockerem, AI Workerem i bazą. Płacimy tylko za przetworzone pliki, bo SageMaker, Lambda i Aurora skalują się do zera. Kolejka SQS przyjmuje szczyty ruchu, ponawia nieudane próby i odkłada pliki, których nie da się przetworzyć. Skalowanie też jest proste: wektory liczą się równolegle, a w bazie szeregowana jest tylko krótka decyzja, około 20 milisekund.
+    Tabela pokazuje scenariusz z pracy: 1000 GB, połowa duplikatów, plik 2,5 MB. Bez bramy przechowywanie kosztuje 24,50 dolara miesięcznie, z bramą około 12,30, czyli oszczędzamy około 12 dolarów miesięcznie na każde 1000 GB.
+    Lokalnie dodatkowy koszt jednorazowy jest prawie zerowy i zwraca się po czterech dniach, ale tylko wtedy, gdy maszyna jest za darmo. Przy maszynie za 10 dolarów miesięcznie z rocznego bilansu zostaje około 25 dolarów.
+    W pełnej chmurze płacimy dodatkowo za obliczenia: SageMakera, Lambdy i kolejkę. To mój szacunek na cenniku AWS, a nie pomiar z pracy: około 47 dolarów jednorazowo, z czego najwięcej kosztuje SageMaker. Zwrot przychodzi po około czterech miesiącach, a po roku jesteśmy około 98 dolarów na plusie, bez żadnej maszyny do utrzymania.
+    Przy wdrożeniu trzeba pamiętać o jednym: SQS może dostarczyć tę samą wiadomość dwa razy, więc przetwarzanie musi być idempotentne.
   </aside>
 </section>
 
