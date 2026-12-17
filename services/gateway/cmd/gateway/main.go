@@ -3,15 +3,11 @@ package main
 import (
 	"bufio"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"flag"
 	"fmt"
-	"image"
 	_ "image/jpeg"
 	_ "image/png"
-	"io"
 	"io/fs"
 	"log/slog"
 	"os"
@@ -29,6 +25,7 @@ import (
 	"s3-dedup-engine/services/gateway/internal/dedup"
 	"s3-dedup-engine/services/gateway/internal/domain"
 	"s3-dedup-engine/services/gateway/internal/grpcclient"
+	"s3-dedup-engine/services/gateway/internal/ingest"
 	"s3-dedup-engine/services/gateway/internal/logging"
 	"s3-dedup-engine/services/gateway/internal/storage"
 )
@@ -263,7 +260,7 @@ func splitBasenameCollisions(paths []string) (unique []string, collisions []stri
 func recordBasenameCollision(collector *analytics.Collector, path string) {
 	name := filepath.Base(path)
 	dupErr := fmt.Errorf("duplicate file name %s", name)
-	img, loadErr := loadImageRecord(path)
+	img, loadErr := ingest.LoadImageRecord(path)
 	if loadErr != nil {
 		collector.Record(img, fmt.Errorf("%w: %v", dupErr, loadErr))
 		slog.Error("failed to process image", "path", path, "error", dupErr)
@@ -274,7 +271,7 @@ func recordBasenameCollision(collector *analytics.Collector, path string) {
 }
 
 func processImage(ctx context.Context, clients *storage.Clients, chain *dedup.DedupChain, path string) (*domain.ImageRecord, error) {
-	img, err := loadImageRecord(path)
+	img, err := ingest.LoadImageRecord(path)
 	if err != nil {
 		return nil, err
 	}
@@ -326,7 +323,7 @@ func processImage(ctx context.Context, clients *storage.Clients, chain *dedup.De
 	})
 	slog.Info("uploaded image", "s3_key", s3Key, "replace_existing", img.ReplaceExisting)
 	retireStarted := time.Now()
-	if err := retireReplaced(ctx, clients, img); err != nil {
+	if err := ingest.RetireReplaced(ctx, clients, img); err != nil {
 		return img, err
 	}
 	if img.ReplaceExisting && img.DeletedBytes > 0 {
@@ -340,39 +337,6 @@ func processImage(ctx context.Context, clients *storage.Clients, chain *dedup.De
 	return img, nil
 }
 
-func loadImageRecord(path string) (*domain.ImageRecord, error) {
-	f, err := os.Open(path)
-	if err != nil {
-		return nil, fmt.Errorf("open image: %w", err)
-	}
-	defer f.Close()
-
-	stat, err := f.Stat()
-	if err != nil {
-		return nil, fmt.Errorf("stat image: %w", err)
-	}
-
-	cfg, _, err := image.DecodeConfig(f)
-	if err != nil {
-		return nil, fmt.Errorf("decode image config: %w", err)
-	}
-	// The header is enough to refuse a decompression bomb before any stage
-	// reads the file or the AI worker decodes it.
-	if pixels := int64(cfg.Width) * int64(cfg.Height); pixels > constants.MaxImagePixels {
-		return nil, fmt.Errorf("image has %d pixels, limit is %d", pixels, constants.MaxImagePixels)
-	}
-
-	fileName := filepath.Base(path)
-	return &domain.ImageRecord{
-		ID:        fileName,
-		FilePath:  path,
-		FileName:  fileName,
-		Width:     cfg.Width,
-		Height:    cfg.Height,
-		SizeBytes: stat.Size(),
-	}, nil
-}
-
 func uploadImage(ctx context.Context, clients *storage.Clients, img *domain.ImageRecord, s3Key string) error {
 	f, err := os.Open(img.FilePath)
 	if err != nil {
@@ -380,115 +344,11 @@ func uploadImage(ctx context.Context, clients *storage.Clients, img *domain.Imag
 	}
 	defer f.Close()
 
-	if img.FullHash == "" {
-		h := sha256.New()
-		if _, err := io.Copy(h, f); err != nil {
-			return fmt.Errorf("hash image before upload: %w", err)
-		}
-		img.FullHash = hex.EncodeToString(h.Sum(nil))
-		slog.Debug("computed full hash during upload", "file", img.FileName, "full_hash", img.FullHash)
-		if _, err := f.Seek(0, io.SeekStart); err != nil {
-			return fmt.Errorf("seek image for upload: %w", err)
-		}
+	if err := ingest.FillHashes(img, f); err != nil {
+		return err
 	}
-	if img.ChunkHash == "" {
-		chunkBytes, chunkErr := readChunkForIndex(f)
-		if chunkErr == nil {
-			sum := sha256.Sum256(chunkBytes)
-			img.ChunkHash = hex.EncodeToString(sum[:])
-			slog.Debug("computed chunk hash during upload", "file", img.FileName, "chunk_hash", img.ChunkHash)
-		}
-		if _, err := f.Seek(0, io.SeekStart); err != nil {
-			return fmt.Errorf("seek image for upload: %w", err)
-		}
-	}
-
 	if err := clients.S3.UploadPayload(ctx, img.FileName, f); err != nil {
 		return fmt.Errorf("upload payload: %w", err)
 	}
-
-	prior, overwritten, err := clients.Dynamo.PutFileByName(ctx, img.FileName, storage.FileMeta{
-		S3Key:     s3Key,
-		Width:     img.Width,
-		Height:    img.Height,
-		SizeBytes: img.SizeBytes,
-		ChunkHash: img.ChunkHash,
-		FullHash:  img.FullHash,
-	})
-	if err != nil {
-		return fmt.Errorf("index file name: %w", err)
-	}
-	slog.Debug("indexed file name in dynamodb", "file", img.FileName, "s3_key", s3Key)
-
-	if img.ChunkHash != "" && img.FullHash != "" {
-		if err := clients.Dynamo.PutChunkFull(ctx, img.ChunkHash, img.FullHash, s3Key, img.FileName); err != nil {
-			return fmt.Errorf("index chunk+full: %w", err)
-		}
-		slog.Debug("indexed chunk+full in dynamodb",
-			"chunk_hash", img.ChunkHash,
-			"full_hash", img.FullHash,
-		)
-	}
-
-	// The upload replaced the object under this name. If its content differs,
-	// the old CHUNK#/FULL# record still points at this key and would mark a
-	// later copy of the old content as a duplicate of the new one.
-	if overwritten && staleContentIndex(prior, img) {
-		if err := clients.Dynamo.DeleteChunkFull(ctx, prior.ChunkHash, prior.FullHash); err != nil {
-			return fmt.Errorf("delete overwritten chunk index: %w", err)
-		}
-		slog.Info("removed content index of overwritten object",
-			"file", img.FileName,
-			"chunk_hash", prior.ChunkHash,
-			"full_hash", prior.FullHash,
-		)
-	}
-	return nil
-}
-
-// staleContentIndex reports whether the overwritten FILE# record names a
-// CHUNK#/FULL# entry other than the one just written for img.
-func staleContentIndex(prior storage.FileMeta, img *domain.ImageRecord) bool {
-	if prior.ChunkHash == "" || prior.FullHash == "" {
-		return false
-	}
-	return prior.ChunkHash != img.ChunkHash || prior.FullHash != img.FullHash
-}
-
-func readChunkForIndex(r io.ReadSeeker) ([]byte, error) {
-	buf := make([]byte, constants.ChunkFallbackBytes)
-	n, err := io.ReadFull(r, buf)
-	if err != nil && err != io.EOF && err != io.ErrUnexpectedEOF {
-		return nil, err
-	}
-	return buf[:n], nil
-}
-
-func retireReplaced(ctx context.Context, clients *storage.Clients, img *domain.ImageRecord) error {
-	if !img.ReplaceExisting || img.ExistingImageKey == "" || img.ExistingImageKey == img.FileName {
-		return nil
-	}
-	prior, found, err := clients.Dynamo.GetFileByName(ctx, img.ExistingImageKey)
-	if err != nil {
-		return fmt.Errorf("lookup replaced file: %w", err)
-	}
-	if err := clients.S3.DeleteObject(ctx, img.ExistingImageKey); err != nil {
-		return fmt.Errorf("delete replaced payload: %w", err)
-	}
-	if err := clients.S3.DeleteMetadata(ctx, img.ExistingImageKey+".json"); err != nil {
-		return fmt.Errorf("delete replaced metadata: %w", err)
-	}
-	if err := clients.Dynamo.DeleteFileByName(ctx, img.ExistingImageKey); err != nil {
-		return fmt.Errorf("delete replaced file index: %w", err)
-	}
-	if found && prior.ChunkHash != "" && prior.FullHash != "" {
-		if err := clients.Dynamo.DeleteChunkFull(ctx, prior.ChunkHash, prior.FullHash); err != nil {
-			return fmt.Errorf("delete replaced chunk index: %w", err)
-		}
-	}
-	slog.Info("retired replaced object",
-		"key", img.ExistingImageKey,
-		"deleted_bytes", img.DeletedBytes,
-	)
-	return nil
+	return ingest.IndexImage(ctx, clients, img, s3Key)
 }

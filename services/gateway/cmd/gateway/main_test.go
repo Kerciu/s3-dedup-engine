@@ -4,11 +4,9 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"encoding/binary"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"hash/crc32"
 	"image"
 	"image/png"
 	"io"
@@ -16,7 +14,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 	"testing"
 
 	"s3-dedup-engine/services/gateway/internal/dedup"
@@ -213,69 +210,6 @@ func TestFirstUploadDeletesNothing(t *testing.T) {
 	}
 }
 
-func TestRetireReplacedSkipsSameKey(t *testing.T) {
-	clients, dynamo, s3 := fakeClients()
-	img := &domain.ImageRecord{FileName: "a.png", ReplaceExisting: true, ExistingImageKey: "a.png"}
-
-	if err := retireReplaced(context.Background(), clients, img); err != nil {
-		t.Fatal(err)
-	}
-	if len(dynamo.Calls())+len(s3.Calls()) != 0 {
-		t.Fatalf("calls: dynamo %v, s3 %v", dynamo.Calls(), s3.Calls())
-	}
-}
-
-func TestRetireReplacedDeletesPayloadMetadataFileAndChunkRecords(t *testing.T) {
-	clients, dynamo, s3 := fakeClients()
-	s3.SeedPayload("old.png", []byte("old"))
-	s3.SeedMetadata("old.png.json", []byte("{}"))
-	dynamo.SeedFile("old.png", storage.FileMeta{S3Key: "payloads/old.png", ChunkHash: "c-old", FullHash: "h-old"})
-	dynamo.SeedChunk("c-old", "h-old", storagetest.ChunkRecord{S3Key: "payloads/old.png", FileName: "old.png"})
-	dynamo.SeedChunk("c-new", "h-new", storagetest.ChunkRecord{S3Key: "payloads/new.png", FileName: "new.png"})
-	img := &domain.ImageRecord{FileName: "new.png", ReplaceExisting: true, ExistingImageKey: "old.png"}
-
-	if err := retireReplaced(context.Background(), clients, img); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := s3.Payload("old.png"); ok {
-		t.Fatal("incumbent payload not deleted")
-	}
-	if _, ok := s3.Metadata("old.png.json"); ok {
-		t.Fatal("incumbent metadata not deleted")
-	}
-	if _, ok := dynamo.File("old.png"); ok {
-		t.Fatal("incumbent FILE# record not deleted")
-	}
-	if _, ok := dynamo.Chunk("c-old", "h-old"); ok {
-		t.Fatal("incumbent CHUNK# record not deleted")
-	}
-	if _, ok := dynamo.Chunk("c-new", "h-new"); !ok {
-		t.Fatal("the new file's CHUNK# record was deleted")
-	}
-}
-
-// Documents a known gap: without the incumbent's FILE# record its hashes are
-// unknown, so its CHUNK# record cannot be found and stays.
-func TestRetireReplacedWithoutFileRecordKeepsChunkIndex(t *testing.T) {
-	clients, dynamo, s3 := fakeClients()
-	s3.SeedPayload("old.png", []byte("old"))
-	dynamo.SeedChunk("c-old", "h-old", storagetest.ChunkRecord{S3Key: "payloads/old.png", FileName: "old.png"})
-	img := &domain.ImageRecord{FileName: "new.png", ReplaceExisting: true, ExistingImageKey: "old.png"}
-
-	if err := retireReplaced(context.Background(), clients, img); err != nil {
-		t.Fatal(err)
-	}
-	if _, ok := s3.Payload("old.png"); ok {
-		t.Fatal("incumbent payload not deleted")
-	}
-	if n := dynamo.CallCount("DeleteChunkFull"); n != 0 {
-		t.Fatalf("DeleteChunkFull called %d times without a FILE# record", n)
-	}
-	if _, ok := dynamo.Chunk("c-old", "h-old"); !ok {
-		t.Fatal("expected the CHUNK# record to remain")
-	}
-}
-
 func stageNames(img *domain.ImageRecord) []string {
 	names := make([]string, len(img.Stages))
 	for i, s := range img.Stages {
@@ -313,40 +247,4 @@ type keptCopy struct{}
 func (keptCopy) Process(_ context.Context, img *domain.ImageRecord) (dedup.DedupDecision, error) {
 	img.ExistingS3Key = "payloads/original.png"
 	return dedup.DecisionSoftDedup, nil
-}
-
-// pngWithHeaderSize returns a valid 1x1 PNG whose IHDR claims width x height;
-// image.DecodeConfig reads only the header, so no large buffer is needed.
-func pngWithHeaderSize(t *testing.T, width, height uint32) []byte {
-	t.Helper()
-	var buf bytes.Buffer
-	if err := png.Encode(&buf, image.NewGray(image.Rect(0, 0, 1, 1))); err != nil {
-		t.Fatal(err)
-	}
-	data := buf.Bytes()
-	// signature (8) | length (4) | "IHDR" (4) | width (4) | height (4) | ... | CRC
-	binary.BigEndian.PutUint32(data[16:20], width)
-	binary.BigEndian.PutUint32(data[20:24], height)
-	binary.BigEndian.PutUint32(data[29:33], crc32.ChecksumIEEE(data[12:29]))
-	return data
-}
-
-// K8: a header above the pixel limit fails before any stage runs.
-func TestLoadImageRecordRejectsOversizedHeader(t *testing.T) {
-	dir := t.TempDir()
-	big := filepath.Join(dir, "bomb.png")
-	if err := os.WriteFile(big, pngWithHeaderSize(t, 10000, 6000), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := loadImageRecord(big); err == nil || !strings.Contains(err.Error(), "limit") {
-		t.Fatalf("err = %v, want pixel-limit error", err)
-	}
-	ok := filepath.Join(dir, "ok.png")
-	if err := os.WriteFile(ok, pngWithHeaderSize(t, 5000, 5000), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	img, err := loadImageRecord(ok)
-	if err != nil || img.Width != 5000 || img.Height != 5000 {
-		t.Fatalf("25 Mpx header: img = %+v, err = %v", img, err)
-	}
 }
