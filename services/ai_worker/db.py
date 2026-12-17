@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass, field
-from typing import Optional, Sequence
+from typing import Optional, Protocol, Sequence
 
 import psycopg
 from psycopg import Cursor
@@ -81,51 +81,96 @@ class EmbeddingRepository:
         max_distance: float,
     ) -> DedupOutcome:
         """Inserts, replaces or rejects the candidate inside a single transaction."""
-        vector = _to_vector_literal(embedding)
+        vector = to_vector_literal(embedding)
         with psycopg.connect(self.dsn) as conn:
             with conn.transaction(), conn.cursor() as cur:
-                cur.execute(AdvisoryLockQuery().sql, (PG_RESOLVE_LOCK_ID,))
-                neighbor = self._nearest(cur, vector)
-                log.debug(
-                    "nearest neighbor for %s: %s",
-                    image_key,
-                    neighbor or "none",
-                )
-                if neighbor is None or neighbor.distance > max_distance:
-                    self._insert(cur, image_key, vector, quality_score)
-                    distance = (
-                        NO_NEIGHBOR_DISTANCE if neighbor is None else neighbor.distance
-                    )
-                    return DedupOutcome(STATUS_INSERTED, distance, "")
-
-                if neighbor.image_key == image_key:
-                    # The nearest row is this key's own earlier vector: a retry
-                    # after a failed S3/DynamoDB write, or a new version under
-                    # the same name. Comparing the file with itself would reject
-                    # it for good, so the key's row is overwritten instead.
-                    self._insert(cur, image_key, vector, quality_score)
-                    return DedupOutcome(STATUS_INSERTED, neighbor.distance, "")
-
-                incumbent_quality = self._lock_quality(cur, neighbor.row_id)
-                if quality_score <= incumbent_quality:
-                    return DedupOutcome(
-                        STATUS_DUPLICATE_REJECTED,
-                        neighbor.distance,
-                        neighbor.image_key,
-                    )
-
-                self._replace(cur, neighbor.row_id, image_key, vector, quality_score)
-                return DedupOutcome(
-                    STATUS_REPLACED,
-                    neighbor.distance,
-                    neighbor.image_key,
+                return decide(
+                    _PsycopgOps(cur), image_key, vector, quality_score, max_distance
                 )
 
-    @staticmethod
-    def _nearest(cur: Cursor[TupleRow], vector: str) -> Optional[Neighbor]:
-        """Returns the closest stored embedding by cosine distance, if any exists."""
-        cur.execute(ClosestStoredEmbeddingQuery().sql, {"vector": vector})
-        row = cur.fetchone()
+
+class DecisionOps(Protocol):
+    """Statements the decision needs, executed by whichever database client."""
+
+    def lock(self) -> None:
+        """Takes the global advisory lock for the rest of the transaction."""
+        ...
+
+    def nearest(self, vector: str) -> Optional[Neighbor]:
+        """Returns the closest stored embedding by cosine distance, if any."""
+        ...
+
+    def lock_quality(self, row_id: int) -> float:
+        """Locks the incumbent row and re-reads its authoritative quality."""
+        ...
+
+    def insert(self, image_key: str, vector: str, quality_score: float) -> None:
+        """Stores a new embedding, overwriting any row with the same key."""
+        ...
+
+    def replace(
+        self, row_id: int, image_key: str, vector: str, quality_score: float
+    ) -> None:
+        """Promotes the candidate in place of the incumbent row."""
+        ...
+
+
+def decide(
+    ops: DecisionOps,
+    image_key: str,
+    vector: str,
+    quality_score: float,
+    max_distance: float,
+) -> DedupOutcome:
+    """Takes the insert, overwrite, reject or replace decision through ``ops``."""
+    ops.lock()
+    neighbor = ops.nearest(vector)
+    log.debug(
+        "nearest neighbor for %s: %s",
+        image_key,
+        neighbor or "none",
+    )
+    if neighbor is None or neighbor.distance > max_distance:
+        ops.insert(image_key, vector, quality_score)
+        distance = NO_NEIGHBOR_DISTANCE if neighbor is None else neighbor.distance
+        return DedupOutcome(STATUS_INSERTED, distance, "")
+
+    if neighbor.image_key == image_key:
+        # The nearest row is this key's own earlier vector: a retry
+        # after a failed S3/DynamoDB write, or a new version under
+        # the same name. Comparing the file with itself would reject
+        # it for good, so the key's row is overwritten instead.
+        ops.insert(image_key, vector, quality_score)
+        return DedupOutcome(STATUS_INSERTED, neighbor.distance, "")
+
+    incumbent_quality = ops.lock_quality(neighbor.row_id)
+    if quality_score <= incumbent_quality:
+        return DedupOutcome(
+            STATUS_DUPLICATE_REJECTED,
+            neighbor.distance,
+            neighbor.image_key,
+        )
+
+    ops.replace(neighbor.row_id, image_key, vector, quality_score)
+    return DedupOutcome(
+        STATUS_REPLACED,
+        neighbor.distance,
+        neighbor.image_key,
+    )
+
+
+@dataclass(frozen=True)
+class _PsycopgOps:
+    """DecisionOps executing each statement on one open psycopg cursor."""
+
+    cur: Cursor[TupleRow]
+
+    def lock(self) -> None:
+        self.cur.execute(AdvisoryLockQuery().sql, (PG_RESOLVE_LOCK_ID,))
+
+    def nearest(self, vector: str) -> Optional[Neighbor]:
+        self.cur.execute(ClosestStoredEmbeddingQuery().sql, {"vector": vector})
+        row = self.cur.fetchone()
         if row is None:
             return None
         return Neighbor(
@@ -135,47 +180,35 @@ class EmbeddingRepository:
             distance=float(row[3]),
         )
 
-    @staticmethod
-    def _lock_quality(cur: Cursor[TupleRow], row_id: int) -> float:
-        """Locks the incumbent row and re-reads its authoritative quality score."""
-        cur.execute(LockQualityScoreQuery().sql, (row_id,))
-        row = cur.fetchone()
+    def lock_quality(self, row_id: int) -> float:
+        self.cur.execute(LockQualityScoreQuery().sql, (row_id,))
+        row = self.cur.fetchone()
         if row is None:
             raise RuntimeError(f"embedding row {row_id} vanished mid-transaction")
         return float(row[0])
 
-    @staticmethod
-    def _insert(
-        cur: Cursor[TupleRow],
-        image_key: str,
-        vector: str,
-        quality_score: float,
-    ) -> None:
-        """Stores a new embedding, overwriting any row with the same image key."""
-        cur.execute(
+    def insert(self, image_key: str, vector: str, quality_score: float) -> None:
+        self.cur.execute(
             UpsertEmbeddingQuery().sql,
             (image_key, vector, quality_score),
         )
 
-    @staticmethod
-    def _replace(
-        cur: Cursor[TupleRow],
-        row_id: int,
-        image_key: str,
-        vector: str,
-        quality_score: float,
+    def replace(
+        self, row_id: int, image_key: str, vector: str, quality_score: float
     ) -> None:
-        """Promotes the higher quality candidate in place of the incumbent row."""
-        cur.execute(
+        self.cur.execute(
             PromoteEmbeddingQuery().sql,
             (image_key, vector, quality_score, row_id),
         )
 
 
-def _to_vector_literal(embedding: Sequence[float]) -> str:
+def to_vector_literal(embedding: Sequence[float]) -> str:
     """Formats an embedding as a pgvector bracketed literal."""
     if len(embedding) != EMBEDDING_DIMENSIONS:
         raise ValueError(
             f"expected {EMBEDDING_DIMENSIONS} dimensions, got {len(embedding)}"
         )
     return "[" + ",".join(f"{value:.8f}" for value in embedding) + "]"
+
+
+_to_vector_literal = to_vector_literal
