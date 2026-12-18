@@ -58,25 +58,29 @@
 %-------------------------------------
 \cleardoublepage % Zaczynamy od nieparzystej strony
 \abstract
-Chmurowe magazyny obiektowe, takie jak Amazon S3, skalują się praktycznie bez ograniczeń, ale w modelu rozliczeniowym Pay-As-You-Go płaci się za każdy przechowywany bajt. Redundancja ma więc konkretną cenę. W sklepach internetowych, mediach społecznościowych i archiwach zdjęć ten sam obraz trafia do magazynu wielokrotnie: w innej rozdzielczości, w innym formacie (np. PNG i silnie skompresowany JPEG) albo z drobnymi artefaktami kompresji. Klasyczne funkcje skrótu, np. MD5 i SHA-256, tu zawodzą. Wskutek efektu lawinowego zmiana jednego bajtu pliku daje zupełnie inny skrót, dlatego obrazy niemal identyczne wizualnie nie są rozpoznawane jako duplikaty i zajmują dodatkowe miejsce.
+Chmurowe magazyny obiektowe, takie jak Amazon S3, skalują się praktycznie bez ograniczeń, ale w modelu rozliczeniowym Pay-As-You-Go płaci się za każdy przechowywany bajt. W sklepach internetowych, mediach społecznościowych i archiwach zdjęć ten sam obraz bywa zapisywany wielokrotnie: w innej rozdzielczości, w innym formacie albo z drobnymi artefaktami kompresji. Funkcje skrótu, np. MD5 i SHA-256, tu zawodzą, bo zmiana jednego bajtu daje zupełnie inny skrót.
 
-W pracy przedstawiono koncepcję oraz implementację inteligentnej bramy deduplikacyjnej, która wykorzystuje modele sztucznej inteligencji do analizy semantycznej przesyłanych obrazów. Zamiast porównywać zawartość bajtową, system przekształca każdy obraz modelem SSCD, przeznaczonym do wykrywania kopii obrazów, w embedding, czyli wielowymiarowy wektor cech, a podobieństwo ocenia odległością kosinusową wyznaczaną w bazie PostgreSQL z rozszerzeniem pgvector. Gdy zostanie wykryty obraz bliski już przechowywanemu, mechanizm porównuje jakość obu wersji autorskim wskaźnikiem InfoGain, czyli ważoną sumą znormalizowanej rozdzielczości, wariancji laplasjanu jako miary ostrości oraz kontrastu RMS. Dzięki temu duplikaty gorszej jakości są odrzucane, a słabsze wersje obrazów mogą zostać zastąpione wersjami o lepszej jakości.
+W pracy przedstawiono koncepcję oraz implementację inteligentnej bramy deduplikacyjnej, która zamiast zawartości bajtowej porównuje treść obrazów. Model SSCD, przeznaczony do wykrywania kopii, przekształca każdy obraz w wielowymiarowy wektor cech (embedding), a podobieństwo mierzy odległość kosinusowa wyznaczana w bazie PostgreSQL z rozszerzeniem pgvector. Gdy nowy obraz jest bliski już przechowywanemu, mechanizm porównuje jakość obu wersji autorskim wskaźnikiem InfoGain, ważoną sumą znormalizowanej rozdzielczości, wariancji laplasjanu i kontrastu RMS, po czym odrzuca duplikat gorszej jakości albo zastępuje nim słabszą wersję.
 
-Zaimplementowana architektura hybrydowa składa się z dwóch komponentów. Autorskie narzędzie CLI napisane w języku Go pośredniczy w operacjach zapisu i komunikuje się z usługami AWS przez oficjalne SDK, a lokalny mikroserwis AI Worker w języku Python uruchamia model SSCD i rozstrzyga o duplikacie. Wykrywanie przebiega dwuetapowo. Duplikaty binarne brama rozpoznaje odczytem po kluczu w bazie klucz--wartość Amazon DynamoDB, bez uruchamiania modelu, a pozostałe pliki trafiają do analizy semantycznej, której wektory przechowuje PostgreSQL z rozszerzeniem pgvector i indeksem HNSW. Pliki po deduplikacji zapisywane są w zasobnikach Amazon S3. Część badawcza, osadzona w metodyce FinOps, określa, przy jakiej skali i jakim udziale duplikatów mechanizm obniża łączny koszt. Model przy domyślnym progu odległości 0,60 rozpoznał 61\% przekształconych kopii ze zbioru DISC2021 bez fałszywego alarmu wśród 400 trudnych par negatywnych. W ocenie całego potoku błędnie dopasował jeden z 1200 plików bez odpowiednika w magazynie. Dla zdjęć produktów ten próg jest za wysoki: w około połowie przypadków pierwsze zdjęcie nowego produktu ma w jego zasięgu zdjęcie innego produktu, dlatego dla takich danych zalecono próg około 0,25. Opłacalność bramy zależy głównie od rozmiaru plików. Przy pliku 2,5~MB i połowie duplikatów w strumieniu lokalny indeks wektorowy zwraca się w regionie eu-central-1 po ok. 3,6 dnia, jeśli pominąć koszt maszyny lokalnej, a przy plikach o średnim rozmiarze 0,16~MB dopiero po prawie dziesięciu miesiącach.
+Rozwiązanie tworzą narzędzie CLI w języku Go, pośredniczące w zapisie do usług AWS, oraz AI Worker w języku Python, który uruchamia model SSCD i rozstrzyga o duplikacie; oba zweryfikowano w środowisku referencyjnym, w którym usługi AWS emuluje LocalStack. Duplikaty binarne brama rozpoznaje odczytem po kluczu w Amazon DynamoDB, bez uruchamiania modelu, a pozostałe pliki trafiają do analizy semantycznej. Zaprojektowano też architekturę docelową sterowaną zdarzeniami: zapis do S3 uruchamia przez kolejki Amazon SQS dwie funkcje AWS Lambda, a decyzję podejmuje transakcja w Aurora PostgreSQL z pgvector, wywoływana przez Data API. Zaimplementowano ją jako prototyp wdrożenia (szablon AWS CDK, kod obu funkcji i testy), którego nie uruchomiono na koncie AWS. Lokalny eksperyment wyścigu pokazał, że bez blokady doradczej oba obrazy pary bliskich duplikatów są wstawiane w 114 ze 122 par, a z blokadą nigdy.
 
-\keywords Cloud Storage, Amazon S3, deduplikacja semantyczna, deduplikacja obrazów, embeddingi, SSCD, ocena jakości obrazu, Amazon DynamoDB, pgvector, FinOps
+Model przy domyślnym progu odległości 0,60 rozpoznał 61\% przekształconych kopii ze zbioru DISC2021 bez fałszywego alarmu wśród 400 trudnych par negatywnych. W ocenie całego potoku błędnie dopasował jeden z 1200 plików bez odpowiednika w magazynie. Dla zdjęć produktów zalecono próg około 0,25, bo przy progu 0,60 pierwsze zdjęcie nowego produktu w około połowie przypadków znajduje w zasięgu zdjęcie innego produktu. Według modelu kosztów FinOps dla regionu eu-central-1, przy połowie duplikatów i pliku 2,5~MB, wsad 1000~GB zwraca się po 2,15 miesiąca przy Aurorze wstrzymywanej bez ruchu, a przy udziałach duplikatów zmierzonych w ocenie potoku po 7,55 miesiąca; przy stałej minimalnej pojemności bazy potrzeba co najmniej 4288~GB danych.
+
+\keywords Cloud Storage, Amazon S3, deduplikacja semantyczna, deduplikacja obrazów, embeddingi, SSCD, ocena jakości obrazu, Amazon DynamoDB, pgvector, AWS Lambda, Amazon SQS, architektura zdarzeniowa, FinOps
 %----------------------------------------
 % Streszczenie po angielsku dla \langpol
 % Polish abstract if \langeng is set
 %----------------------------------------
 \clearpage
 \secondabstract
-Cloud object storage services such as Amazon S3 offer almost unlimited scalability. In systems that receive large numbers of image files, e.g. e-commerce platforms, social media or photo archives, the Pay-As-You-Go billing model makes storing redundant data expensive. The same image is often uploaded many times in different resolutions, formats (e.g. PNG and heavily compressed JPEG) or with minor compression artifacts. The classic approach to verifying data identity, based on hash functions such as MD5 or SHA-256, is not sufficient in this case. Because of the avalanche effect, changing even a single byte of a file produces a completely different hash, so visually near-identical images are not recognised as duplicates and storage space is wasted.
+Cloud object storage services such as Amazon S3 scale almost without limits, but under the Pay-As-You-Go billing model every stored byte is paid for. In e-commerce platforms, social media and photo archives the same image is often stored many times: in a different resolution, in a different format or with minor compression artifacts. Hash functions such as MD5 and SHA-256 fail here, because changing a single byte produces a completely different hash.
 
-This thesis presents the design and implementation of an intelligent deduplication gateway that uses artificial intelligence models to perform semantic analysis of uploaded images. Instead of comparing raw bytes, the system converts each image into a high-dimensional vector (embedding) using the SSCD copy detection model and measures similarity with the cosine distance computed in PostgreSQL with the pgvector extension. When an image close to an already stored one is detected, the mechanism compares the quality of both versions with a custom InfoGain score, a weighted sum of normalised resolution, Laplacian variance and RMS contrast. As a result, lower-quality duplicates are rejected and weaker versions of images can be replaced with better ones.
+This thesis presents the design and implementation of an intelligent deduplication gateway that compares the content of images instead of their bytes. The SSCD copy detection model converts each image into a high-dimensional feature vector (embedding), and similarity is measured by the cosine distance computed in PostgreSQL with the pgvector extension. For a new image close to a stored one, the mechanism compares the quality of both versions with a custom InfoGain score, a weighted sum of normalised resolution, Laplacian variance and RMS contrast, and then rejects the lower-quality duplicate or uses it to replace the weaker version.
 
-The implemented hybrid architecture consists of a custom CLI tool written in Go, which mediates write operations, and a connected local Python microservice that runs the embedding model. The processing logic runs locally and communicates with AWS services through the official SDKs. To improve performance, the process is divided into two stages. First, exact duplicates are detected by a key lookup in the Amazon DynamoDB key-value database, without running the model. Second, new data undergoes the actual semantic analysis. Vector representations are stored in PostgreSQL with the pgvector extension, which enables efficient nearest-neighbour search, while deduplicated files are stored in standard Amazon S3 buckets. The research part of the thesis follows the FinOps methodology and aims to determine at what scale and for which data characteristics deploying such a mechanism brings measurable financial benefits. With the default distance threshold of 0.60 the model recognised 61\% of the transformed DISC2021 copies with no false positive among 400 hard negative pairs, and in the evaluation of the whole pipeline it wrongly matched one of 1200 files without a stored counterpart. For product photos this threshold is too high: for about half of them the first photo of a new product has a photo of another product within the threshold, so a threshold of about 0.25 is recommended for such data. Cost-effectiveness depends mainly on file size: with 2.5~MB files and half of the uploads being duplicates, the local vector index pays back in about 3.6 days in the eu-central-1 region if the cost of the local machine is ignored, but only after almost ten months for files of 0.16~MB on average.
-\secondkeywords Cloud Storage, Amazon S3, semantic deduplication, image deduplication, embeddings, SSCD, image quality assessment, Amazon DynamoDB, pgvector, FinOps
+The solution consists of a CLI tool written in Go, which mediates writes to AWS services, and the AI Worker written in Python, which runs the SSCD model and decides on duplicates; both were verified in a reference environment where LocalStack emulates AWS. The gateway recognises exact duplicates by a key lookup in Amazon DynamoDB, without running the model, and the remaining files undergo semantic analysis. An event-driven target architecture was also designed: a write to S3 triggers two AWS Lambda functions through Amazon SQS queues, and the decision is made by a transaction in Aurora PostgreSQL with pgvector, called through the Data API. It was implemented as a deployment prototype (an AWS CDK template, the code of both functions and tests) that was not run in an AWS account. In a local race experiment without the advisory lock, both images of a near-duplicate pair were inserted in 114 of 122 pairs, and in none with the lock.
+
+With the default distance threshold of 0.60 the model recognised 61\% of the transformed DISC2021 copies with no false positive among 400 hard negative pairs. In the evaluation of the whole pipeline it wrongly matched one of 1200 files without a stored counterpart. For product photos a threshold of about 0.25 is recommended, because at 0.60 the first photo of a new product finds a photo of another product within the threshold in about half of the cases. According to the FinOps cost model for the eu-central-1 region, with half of the files being duplicates and 2.5~MB files, a 1000~GB batch pays back after 2.15 months with Aurora paused when idle, and after 7.55 months with the duplicate shares measured in the pipeline evaluation; a fixed minimum database capacity requires at least 4288~GB of data.
+\secondkeywords Cloud Storage, Amazon S3, semantic deduplication, image deduplication, embeddings, SSCD, image quality assessment, Amazon DynamoDB, pgvector, AWS Lambda, Amazon SQS, event-driven architecture, FinOps
 
 \pagestyle{plain}
 
@@ -120,20 +124,32 @@ The implemented hybrid architecture consists of a custom CLI tool written in Go,
 \acronym{AWS}{chmura obliczeniowa firmy Amazon, ang. \emph{Amazon Web Services}}
 \acronym{BLOB}{duży obiekt binarny, ang. \emph{Binary Large Object}}
 \acronym{CDC}{porcjowanie zależne od treści, ang. \emph{Content-Defined Chunking}}
+\acronym{CDK}{zestaw narzędzi do opisu infrastruktury chmurowej w kodzie, ang. \emph{Cloud Development Kit}}
 \acronym{CLI}{interfejs wiersza poleceń, ang. \emph{Command-Line Interface}}
 \acronym{CNN}{konwolucyjna sieć neuronowa, ang. \emph{Convolutional Neural Network}}
 \acronym{CPU}{procesor, ang. \emph{Central Processing Unit}}
 \acronym{DISC}{zbiór danych konkursu Image Similarity Challenge 2021, ang. \emph{Dataset for ISC 2021}}
+\acronym{DLQ}{kolejka niedostarczonych wiadomości, ang. \emph{Dead-Letter Queue}}
+\acronym{ECR}{rejestr obrazów kontenerów Amazon, ang. \emph{Elastic Container Registry}}
 \acronym{EiTI}{Wydział Elektroniki i Technik Informacyjnych}
+\acronym{ESM}{mapowanie źródła zdarzeń, ang. \emph{Event Source Mapping}}
+\acronym{FIFO}{kolejka zachowująca kolejność wiadomości, ang. \emph{First In, First Out}}
 \acronym{FPR}{odsetek fałszywych alarmów, ang. \emph{False Positive Rate}}
 \acronym{GeM}{uogólnione uśrednianie potęgowe, ang. \emph{Generalized Mean Pooling}}
+\acronym{GPU}{procesor graficzny, ang. \emph{Graphics Processing Unit}}
 \acronym{gRPC}{szkielet zdalnego wywoływania procedur, ang. \emph{gRPC Remote Procedure Calls}}
 \acronym{HNSW}{hierarchiczny graf nawigowalnego małego świata, ang. \emph{Hierarchical Navigable Small World}}
 \acronym{HTTP}{protokół przesyłania hipertekstu, ang. \emph{Hypertext Transfer Protocol}}
+\acronym{HTTPS}{protokół HTTP szyfrowany przez TLS, ang. \emph{Hypertext Transfer Protocol Secure}}
+\acronym{IaC}{infrastruktura jako kod, ang. \emph{Infrastructure as Code}}
 \acronym{IAM}{zarządzanie tożsamością i dostępem, ang. \emph{Identity and Access Management}}
 \acronym{JSON}{tekstowy format wymiany danych, ang. \emph{JavaScript Object Notation}}
+\acronym{KMS}{usługa zarządzania kluczami kryptograficznymi AWS, ang. \emph{Key Management Service}}
+\acronym{NAT}{translacja adresów sieciowych, ang. \emph{Network Address Translation}}
 \acronym{NoSQL}{nierelacyjna baza danych, ang. \emph{Not only SQL}}
+\acronym{PoC}{prototyp potwierdzający wykonalność, ang. \emph{Proof of Concept}}
 \acronym{PW}{Politechnika Warszawska}
+\acronym{RDS}{usługa zarządzanych relacyjnych baz danych Amazon, ang. \emph{Relational Database Service}}
 \acronym{RMS}{średnia kwadratowa, ang. \emph{Root Mean Square}}
 \acronym{ROC}{charakterystyka operacyjna odbiornika, ang. \emph{Receiver Operating Characteristic}}
 \acronym{RPC}{zdalne wywołanie procedury, ang. \emph{Remote Procedure Call}}
@@ -141,8 +157,14 @@ The implemented hybrid architecture consists of a custom CLI tool written in Go,
 \acronym{S3}{usługa magazynu obiektowego Amazon, ang. \emph{Simple Storage Service}}
 \acronym{SDK}{zestaw narzędzi programistycznych, ang. \emph{Software Development Kit}}
 \acronym{SHA}{rodzina kryptograficznych funkcji skrótu, ang. \emph{Secure Hash Algorithm}}
+\acronym{SNS}{usługa powiadomień Amazon, ang. \emph{Simple Notification Service}}
+\acronym{SQS}{usługa kolejek wiadomości Amazon, ang. \emph{Simple Queue Service}}
 \acronym{SSCD}{samonadzorowany deskryptor do wykrywania kopii, ang. \emph{Self-Supervised Descriptor for Copy Detection}}
+\acronym{SSE}{szyfrowanie po stronie serwera, ang. \emph{Server-Side Encryption}}
+\acronym{TLS}{protokół zabezpieczenia warstwy transportowej, ang. \emph{Transport Layer Security}}
 \acronym{TPR}{odsetek wykrytych duplikatów (czułość), ang. \emph{True Positive Rate}}
+\acronym{TTL}{czas życia rekordu, ang. \emph{Time To Live}}
+\acronym{VPC}{wirtualna sieć prywatna, ang. \emph{Virtual Private Cloud}}
 \acronym{WRU}{jednostka żądania zapisu, ang. \emph{Write Request Unit}}
 \vspace{0.8cm}
 
@@ -167,10 +189,10 @@ The implemented hybrid architecture consists of a custom CLI tool written in Go,
 
 % Załącznik 1
 \clearpage
-\appendix{Instrukcja uruchomienia}
+\appendix{Instrukcja uruchomienia środowiska referencyjnego}
 \label{app:uruchomienie}
 
-Instrukcja dotyczy repozytorium \texttt{s3-dedup-engine} i odtwarza konfigurację użytą w badaniach: usługi pomocnicze działają w kontenerach Docker, a brama CLI na komputerze gospodarza. Wymagane są Docker z Docker Compose, Go w wersji 1.26 (zgodnie z \texttt{services/gateway/go.mod}), Python 3.12 oraz menedżer pakietów \texttt{uv}. Zbiory danych pobiera się ręcznie ze stron wydawców, ponieważ obie licencje wymagają akceptacji; skrypt \texttt{scripts/\allowbreak fetch\_\allowbreak dataset.py} sprawdza ich obecność i strukturę w katalogu \texttt{.datasets/}, zapisuje sumy SHA-256 archiwów w pliku \texttt{.datasets/\allowbreak MANIFEST.json} i podaje adresy stron, z których należy pobrać brakujące części.
+Instrukcja dotyczy repozytorium \texttt{s3-dedup-engine} i odtwarza konfigurację użytą w badaniach: usługi pomocnicze działają w kontenerach Docker, a brama CLI na komputerze gospodarza. Jest to konfiguracja testowa, w której LocalStack zastępuje usługi AWS; architekturę docelową i polecenia jej wdrożenia opisuje załącznik~\ref{app:aws}. Wymagane są Docker z Docker Compose, Go w wersji 1.26 (zgodnie z \texttt{services/gateway/go.mod}), Python 3.12 oraz menedżer pakietów \texttt{uv}. Zbiory danych pobiera się ręcznie ze stron wydawców, ponieważ obie licencje wymagają akceptacji; skrypt \texttt{scripts/\allowbreak fetch\_\allowbreak dataset.py} sprawdza ich obecność i strukturę w katalogu \texttt{.datasets/}, zapisuje sumy SHA-256 archiwów w pliku \texttt{.datasets/\allowbreak MANIFEST.json} i podaje adresy stron, z których należy pobrać brakujące części.
 
 \paragraph{Usługi pomocnicze.} Polecenie uruchamia LocalStack (S3, DynamoDB), PostgreSQL z \texttt{pgvector} i AI Workera. Skrypt inicjalizacyjny tworzy zasobnik \texttt{raw-tickets-bucket} i tabelę \texttt{ticket-hashes}, a AI Worker przy starcie tworzy tabelę \texttt{image\_\allowbreak embeddings} z indeksem HNSW i ładuje model SSCD.
 \begin{lstlisting}[language={}, basicstyle=\ttfamily\footnotesize, columns=fullflexible, keepspaces=true, breaklines=true, xleftmargin=0pt]
@@ -190,9 +212,11 @@ uv run --with-requirements ../../scripts/requirements-tune.txt \
     jupyter lab ../../scripts/tune_threshold.ipynb
 \end{lstlisting}
 
-\paragraph{Koszty i testy.} Model kosztów liczy się dla regionu domyślnego \texttt{eu-central-1}; opcje \texttt{-{}-from-eval}, \texttt{-{}-sweep} i \texttt{-{}-plot} wczytują wyniki ewaluacji, zapisują analizę wrażliwości i rysują wykresy. Drugie polecenie uruchamia testy jednostkowe kodu ewaluacyjnego.
+\paragraph{Koszty i testy.} Model kosztów architektury docelowej liczy się dla regionu domyślnego \texttt{eu-central-1}; opcje \texttt{-{}-from-eval}, \texttt{-{}-sweep} i \texttt{-{}-plot} wczytują wyniki ewaluacji, zapisują analizę wrażliwości i rysują wykresy. Drugie polecenie uruchamia testy jednostkowe kodu ewaluacyjnego i modelu kosztów.
 \begin{lstlisting}[language={}, basicstyle=\ttfamily\footnotesize, columns=fullflexible, keepspaces=true, breaklines=true, xleftmargin=0pt]
-python scripts/finops/finops.py --sweep results/finops/eu-central-1
+python scripts/finops/finops.py \
+    --sweep results/finops/eu-central-1-aws-2026-12-18 \
+    --plot results/finops/eu-central-1-aws-2026-12-18
 python -m pytest scripts/tests scripts/finops/test_finops.py
 \end{lstlisting}
 
@@ -201,17 +225,18 @@ python -m pytest scripts/tests scripts/finops/test_finops.py
 \appendix{Parametry przebiegów i wersje oprogramowania}
 \label{app:parametry}
 
-Tabela~\ref{tab:app-wersje} zestawia wersje oprogramowania odczytane z plików konfiguracyjnych repozytorium oraz z plików \texttt{run\_\allowbreak meta.json}. Zapisały je notatnik \texttt{tune\_\allowbreak threshold.ipynb} 28.11.2026 i notatnik \texttt{eval\_\allowbreak meta.ipynb} w trybie A 29.11.2026. Tabela~\ref{tab:app-parametry} podaje parametry przebiegów notatników i modelu kosztów. Tabele~\ref{tab:eval-meta-params} i~\ref{tab:eval-meta-labels} opisują parametry i etykiety notatnika \texttt{eval\_\allowbreak meta.ipynb}, którego procedurę przedstawiono w podrozdziale~\ref{sec:ewaluacja-progów}.
+Tabela~\ref{tab:app-wersje} zestawia wersje oprogramowania odczytane z plików konfiguracyjnych repozytorium oraz z plików \texttt{run\_\allowbreak meta.json}. Zapisały je notatnik \texttt{tune\_\allowbreak threshold.ipynb} 28.11.2026 i notatnik \texttt{eval\_\allowbreak meta.ipynb} w trybie A 29.11.2026. Tabela~\ref{tab:app-parametry} podaje parametry przebiegów notatników, modelu kosztów oraz dwóch lokalnych eksperymentów prototypu wdrożenia z podrozdziału~\ref{sec:wyniki-poc}: regresji bramy CLI na LocalStack i wyścigu decyzji. Tabele~\ref{tab:eval-meta-params} i~\ref{tab:eval-meta-labels} opisują parametry i etykiety notatnika \texttt{eval\_\allowbreak meta.ipynb}, którego procedurę przedstawiono w podrozdziale~\ref{sec:ewaluacja-progów}.
 
 \begin{table}[!h] \centering
-    \caption{Wersje oprogramowania i sprzęt. Opracowanie własne na podstawie plików \texttt{docker-compose.yml}, \texttt{Dockerfile}, \texttt{go.mod} i \texttt{run\_meta.json}.}
+    \caption{Wersje oprogramowania i sprzęt. Opracowanie własne na podstawie plików \texttt{docker-compose.yml}, \texttt{Dockerfile}, \texttt{Dockerfile.lambda}, \texttt{go.mod}, \texttt{deploy/\allowbreak pyproject.toml} i \texttt{run\_meta.json}.}
     \label{tab:app-wersje}
     \begin{tabular}{|p{0.36\textwidth}|p{0.54\textwidth}|} \hline
         \textbf{Element} & \textbf{Wersja} \\ \hline
         LocalStack & obraz \texttt{localstack/localstack:3.7.2} \\ \hline
         PostgreSQL z \texttt{pgvector} & obraz \texttt{pgvector/\allowbreak pgvector:\allowbreak 0.8.7-pg16-bookworm} (PostgreSQL 16.16, \texttt{pgvector} 0.8.7) \\ \hline
         AI Worker (kontener) & \texttt{python:3.12.16-slim-bookworm}, biblioteki z \texttt{uv.lock}: \texttt{torch 2.14.1+cpu}, NumPy 2.5.3, Pillow 12.3.0, OpenCV 5.0.0 \\ \hline
-        Brama & Go 1.26.0, \texttt{aws-sdk-go-v2} 1.47.1, \texttt{grpc} 1.84.0, \texttt{restic/chunker} 0.5.0 \\ \hline
+        Brama & Go 1.26.0, \texttt{aws-sdk-go-v2} 1.47.1 w przebiegach trybu A i 1.51.1 od commitu \texttt{95e496a} (regresja z podrozdziału~\ref{subsec:poc-zgodnosc}, \texttt{gateway-fn}), \texttt{grpc} 1.84.0, \texttt{restic/chunker} 0.5.0 \\ \hline
+        Prototyp wdrożenia & \texttt{aws-cdk-lib} 2.279.0, \texttt{cdk-nag} 3.1.0; \texttt{aws-lambda-go} 1.55.1; obraz \texttt{ai-worker-fn} na \texttt{public.ecr.aws/\allowbreak lambda/\allowbreak python:3.12}; w szablonie Aurora PostgreSQL 17.9 (\texttt{pgvector} 0.8.1) \\ \hline
         Środowisko notatników & Python 3.12.6, \texttt{torch 2.14.1+cpu}, NumPy 2.5.3, SciPy 1.18.1, pandas 3.1.1, Matplotlib 3.11.2, Pillow 12.3.0 \\ \hline
         Wagi SSCD & \texttt{m3/sscd-copy-detection}, rewizja \texttt{a76722d3}, \texttt{sscd\_disc\_mixup.torchscript.pt}, SHA-256 \texttt{9f26bd4c\ldots e6a6db56} \\ \hline
         Sprzęt & AMD Ryzen 5 4600H (6 rdzeni, 12 wątków), 16~GB RAM, Windows 11 \\ \hline
@@ -220,7 +245,7 @@ Tabela~\ref{tab:app-wersje} zestawia wersje oprogramowania odczytane z plików k
 \end{table}
 
 \begin{table}[!h] \centering
-    \caption{Parametry przebiegów. Opracowanie własne na podstawie notatników \texttt{tune\_threshold.ipynb}, \texttt{eval\_meta.ipynb} i skryptu \texttt{finops.py}.}
+    \caption{Parametry przebiegów. Opracowanie własne na podstawie notatników \texttt{tune\_threshold.ipynb}, \texttt{eval\_meta.ipynb}, skryptów \texttt{finops.py} i \texttt{race\_local.py} oraz plików \texttt{results/\allowbreak poc/\allowbreak race\_2026-12-18\_01-42-25/\allowbreak summary.json} i \texttt{results/\allowbreak poc/\allowbreak localstack\_\allowbreak regression/\allowbreak summary.json}.}
     \label{tab:app-parametry}
     \begin{tabular}{|p{0.36\textwidth}|p{0.54\textwidth}|} \hline
         \textbf{Przebieg} & \textbf{Parametry} \\ \hline
@@ -230,7 +255,9 @@ Tabela~\ref{tab:app-wersje} zestawia wersje oprogramowania odczytane z plików k
         \texttt{embed\_parity.py} & 20 zdjęć Near Duplicate Dataset (ziarno 7); tolerancja \(10^{-5}\) na współrzędnej \\ \hline
         \texttt{eval\_meta}, tryb A & \texttt{N\_POS} = 200, \texttt{N\_REF\_EXTRA} = 800, \texttt{N\_DISTRACT} = 200, \texttt{DUP\_FRACTION} = 0,20, \texttt{BATCH\_SIZE} = 400, ziarna 7, 11, 13 i powtórzenie ziarna 7, \texttt{-{}-threshold 0.60}, \texttt{-{}-workers 10} \\ \hline
         % eval_meta, tryb B: ta sama próba (ziarno 7), --workers 1, 2, 4, 8, 10, 16, po trzy powtórzenia - wiersz do przywrócenia po przebiegu serii
-        \texttt{finops.py} & region \texttt{eu-central-1}, cennik z 22.11.2026; scenariusz X = Y = 0,25, Z = 0, plik 2,5~MB; udziały zmierzone (\texttt{-{}-from-eval}) z plikiem 0,16~MB albo 2,5~MB; wariant A 1000~GB, wariant B 100~GB/mies. \\ \hline
+        \texttt{finops.py} & region \texttt{eu-central-1} (w analizie wrażliwości także \texttt{us-east-1}), cennik z plików ofert AWS Price List odczytanych 18.12.2026; scenariusz X = Y = 0,25, Z = 0, plik 2,5~MB; udziały zmierzone w trybie A (\texttt{-{}-from-eval}) z plikiem 2,5~MB (\texttt{-{}-size-mb 2.5}); wariant A 1000~GB, wariant B 100~GB/mies., horyzont B 120 mies.; \texttt{gateway-fn} 512~MB arm64, \texttt{ai-worker-fn} 3008~MB x86\_64; czasy wywołań z median trybu A; 3600 plików na godzinę pracy klastra przy 1~ACU \\ \hline
+        Regresja bramy CLI (LocalStack) & 16 plików z katalogu \texttt{Pair/} zbioru Near Duplicate Dataset, wybranych jako pierwsze według nazw w porządku leksykograficznym; \texttt{-{}-workers 1}, \texttt{-{}-threshold 0.60}; LocalStack 3.7.2, \texttt{pgvector} 0.8.7; stan zerowany (\texttt{docker compose down -v}) przed każdym przebiegiem; commity \texttt{af68023}, \texttt{e5fd7f1} i \texttt{a22acf5}; 18.12.2026 \\ \hline
+        \texttt{race\_local.py} (wyścig decyzji) & 200 par DISC2021 (referencja i przekształcone zapytanie) z \texttt{build\_sample}, ziarno 7; próg 0,60, odrzucone 78 par, użyte 122; dwa wątki z \texttt{threading.Barrier(2)}; blokada \texttt{pg\_\allowbreak advisory\_\allowbreak xact\_\allowbreak lock(74821001)}, izolacja READ COMMITTED; \texttt{pgvector} 0.8.7, \texttt{torch 2.14.1+cpu} z sześcioma wątkami, Python 3.12.6; commit \texttt{234a261}, przebieg z 18.12.2026 \\ \hline
     \end{tabular}
 \end{table}
 
@@ -297,5 +324,123 @@ tej samej grupy. \\
 \hline
 \end{tabular}
 \end{table}
+
+% Załącznik 3
+\clearpage
+\appendix{Wdrożenie w AWS}
+\label{app:aws}
+
+Załącznik zestawia konfigurację prototypu wdrożenia z rozdziału~\ref{chap:aws}, czyli stosu CDK \texttt{S3DedupPoc} z katalogu \texttt{deploy/}. Wartości odczytano z szablonu CloudFormation, który syntetyzowano z parametrami domyślnymi tak samo jak w testach z podrozdziału~\ref{sec:aws-prototyp}: lokalnie, bez poświadczeń i bez połączenia z kontem AWS. Szablon liczy 50 zasobów. Nazwy kolejek i funkcji są nazwami logicznymi.
+
+\paragraph{Synteza, wdrożenie i usunięcie.} W pracy wykonano wyłącznie syntezę szablonu w testach. Polecenia wdrożenia i usunięcia stosu, przepisane z pliku \texttt{deploy/\allowbreak README.md}, nie zostały uruchomione. Wymagają konta AWS, Dockera do budowy obrazu \texttt{ai-worker-fn} i pliku \texttt{bootstrap} zbudowanego skryptem \texttt{build\_\allowbreak gateway.sh}. Obowiązkowe parametry kontekstu to \texttt{budgetEmail} i \texttt{budgetLimitUsd}. Pozostałe mają wartości domyślne: \texttt{aurora\allowbreak MaxAcu} 2, \texttt{ai\allowbreak Worker\allowbreak MemoryMb} 3008, \texttt{incoming\allowbreak Max\allowbreak Concurrency} i \texttt{results\allowbreak Max\allowbreak Concurrency} po 10, \texttt{semantic\allowbreak Max\allowbreak Concurrency} 2, \texttt{dedup\allowbreak Threshold} 0.60, \texttt{snapStart} równe \texttt{false} oraz \texttt{gateway\allowbreak Asset\allowbreak Path} równe \texttt{build/\allowbreak gateway-fn}. Zasobnik nie ma automatycznego usuwania obiektów, więc przed \texttt{cdk destroy} trzeba go opróżnić.
+\begin{lstlisting}[language={}, basicstyle=\ttfamily\footnotesize, columns=fullflexible, keepspaces=true, breaklines=true, xleftmargin=0pt]
+# wykonane: synteza i asercje na szablonie, bez konta AWS
+cd deploy
+uv sync
+uv run pytest -q
+# NIE WYKONYWANO
+bash scripts/build_gateway.sh
+npx aws-cdk@2 bootstrap aws://<konto>/eu-central-1
+npx aws-cdk@2 deploy -c budgetEmail=<adres> -c budgetLimitUsd=10
+aws s3 rm s3://<zasobnik> --recursive
+npx aws-cdk@2 destroy -c budgetEmail=<adres> -c budgetLimitUsd=10
+\end{lstlisting}
+
+\paragraph{Kolejki i mapowania źródła zdarzeń.} Tabela~\ref{tab:app-aws-kolejki} podaje właściwości kolejek, mapowań i funkcji w postaci, w jakiej zapisuje je szablon. Te same wartości w jednostkach z rozdziału~\ref{chap:aws} zawiera tabela~\ref{tab:aws-kolejki}.
+
+\begin{table}[!htbp]
+\centering
+\caption{Właściwości kolejek SQS, mapowań źródła zdarzeń i funkcji w szablonie stosu \texttt{S3DedupPoc}. Opracowanie własne na podstawie szablonu CloudFormation syntetyzowanego z \texttt{deploy/\allowbreak dedup\_stack}.}
+\label{tab:app-aws-kolejki}
+\footnotesize
+\begin{tabular}{|>{\raggedright\arraybackslash}p{0.33\textwidth}|>{\raggedright\arraybackslash}p{0.18\textwidth}|>{\raggedright\arraybackslash}p{0.18\textwidth}|>{\raggedright\arraybackslash}p{0.18\textwidth}|}
+\hline
+\textbf{Właściwość} & \texttt{dedup-incoming} & \texttt{dedup-semantic} & \texttt{dedup-results} \\
+\hline
+\texttt{VisibilityTimeout} [s] & 360 & 1080 & 360 \\
+\hline
+\texttt{MessageRetentionPeriod} kolejki / DLQ [s] & \multicolumn{3}{c|}{345\,600 / 1\,209\,600} \\
+\hline
+\texttt{RedrivePolicy.\allowbreak maxReceiveCount} & \multicolumn{3}{c|}{5} \\
+\hline
+\texttt{SqsManagedSseEnabled} & \multicolumn{3}{c|}{\texttt{true} (kolejki i DLQ)} \\
+\hline
+Polityka kolejki & odmowa \texttt{sqs:*} bez TLS; zezwolenie dla \texttt{s3.\allowbreak amazonaws.\allowbreak com} & odmowa \texttt{sqs:*} bez TLS & odmowa \texttt{sqs:*} bez TLS \\
+\hline
+Mapowanie: funkcja & \texttt{gateway-fn} & \texttt{ai-worker-fn} & \texttt{gateway-fn} \\
+\hline
+Mapowanie: \texttt{BatchSize} & 10 & 1 & 10 \\
+\hline
+Mapowanie: \texttt{MaximumConcurrency} & 10 & 2 & 10 \\
+\hline
+Mapowanie: \texttt{FunctionResponseTypes} & \multicolumn{3}{c|}{\texttt{ReportBatchItemFailures}} \\
+\hline
+Funkcja: \texttt{MemorySize}, \texttt{Timeout}, \texttt{Architectures} & 512~MB, 60~s, \texttt{arm64} & 3008~MB, 180~s, \texttt{x86\_64} & jak dla \texttt{dedup-incoming} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{Powiadomienie S3 i zasobnik.} Konfigurację powiadomienia i reguły cyklu życia zestawia tabela~\ref{tab:app-aws-s3}. Powiadomienie ustawia zasób \texttt{Custom::\allowbreak S3BucketNotifications}, dla którego \texttt{aws-cdk-lib} tworzy funkcję pomocniczą \texttt{BucketNotifications\allowbreak Handler}. Jest to trzecia funkcja Lambda w szablonie, wykonywana tylko podczas tworzenia i aktualizacji stosu.
+
+\begin{table}[!htbp]
+\centering
+\caption{Powiadomienie S3, reguła cyklu życia i zabezpieczenia zasobnika w stosie \texttt{S3DedupPoc}. Opracowanie własne na podstawie szablonu CloudFormation syntetyzowanego z \texttt{deploy/\allowbreak dedup\_stack}.}
+\label{tab:app-aws-s3}
+\footnotesize
+\begin{tabular}{|>{\raggedright\arraybackslash}p{0.27\textwidth}|>{\raggedright\arraybackslash}p{0.63\textwidth}|}
+\hline
+\textbf{Element} & \textbf{Wartość} \\
+\hline
+Zdarzenie & \texttt{s3:ObjectCreated:*} \\
+\hline
+Filtr klucza & \texttt{prefix} = \texttt{incoming/} \\
+\hline
+Cel & kolejka \texttt{dedup-incoming} (\texttt{QueueConfigurations}) \\
+\hline
+Uprawnienie celu & polityka kolejki: \texttt{s3.amazonaws.com} może wykonać \texttt{sqs:SendMessage}, \texttt{sqs:GetQueueAttributes} i \texttt{sqs:GetQueueUrl}, gdy \texttt{aws:SourceArn} wskazuje zasobnik \\
+\hline
+Reguła \texttt{expire-incoming} & prefiks \texttt{incoming/}: wygaśnięcie obiektów po 15 dniach, przerwanie nieukończonego przesyłania wieloczęściowego po 1 dniu \\
+\hline
+Zabezpieczenia zasobnika & blokada dostępu publicznego, SSE-S3 (\texttt{AES256}), polityka odrzucająca \texttt{s3:*} bez TLS, \texttt{ObjectOwnership} = \texttt{BucketOwnerEnforced} \\
+\hline
+\end{tabular}
+\end{table}
+
+\paragraph{Uprawnienia IAM.} Listingi podają instrukcje polityk obu ról w skróconej formie: akcje z prefiksem usługi i zasoby opisane nazwą zamiast pełnego ARN. Każda instrukcja ma efekt \texttt{Allow}, a żadna nie zawiera akcji ani zasobu \texttt{*}; symbol wieloznaczny występuje tylko w prefiksach kluczy obiektów. Uprawnienia do odbioru komunikatów z kolejki źródłowej dodaje do roli mapowanie źródła zdarzeń. Rola \texttt{gateway-fn}:
+\begin{lstlisting}[language={}, basicstyle=\ttfamily\footnotesize, columns=fullflexible, keepspaces=true, breaklines=true, xleftmargin=0pt]
+s3:GetObject, s3:DeleteObject           <zasobnik>/incoming/*
+s3:PutObject                            <zasobnik>/payloads/*
+                                        <zasobnik>/metadata/*
+s3:GetObject, s3:DeleteObject           <zasobnik>/payloads/*
+s3:DeleteObject                         <zasobnik>/metadata/*
+s3:ListBucket                           <zasobnik>
+dynamodb:GetItem, PutItem, UpdateItem,  <tabela>
+         DeleteItem, Query
+sqs:SendMessage                         dedup-semantic
+sqs:ReceiveMessage, DeleteMessage,      dedup-incoming, dedup-results
+    ChangeMessageVisibility,
+    GetQueueAttributes, GetQueueUrl
+logs:CreateLogStream, PutLogEvents      log-group:gateway-fn
+\end{lstlisting}
+Rola \texttt{ai-worker-fn}:
+\begin{lstlisting}[language={}, basicstyle=\ttfamily\footnotesize, columns=fullflexible, keepspaces=true, breaklines=true, xleftmargin=0pt]
+s3:GetObject                            <zasobnik>/incoming/*
+s3:ListBucket                           <zasobnik>
+sqs:SendMessage                         dedup-results
+rds-data:BeginTransaction,              <klaster Aurora>
+    ExecuteStatement,
+    BatchExecuteStatement,
+    CommitTransaction,
+    RollbackTransaction
+secretsmanager:GetSecretValue,          <sekret klastra>
+    DescribeSecret
+sqs:ReceiveMessage, DeleteMessage,      dedup-semantic
+    ChangeMessageVisibility,
+    GetQueueAttributes, GetQueueUrl
+logs:CreateLogStream, PutLogEvents      log-group:ai-worker-fn
+\end{lstlisting}
+\begin{sloppypar}
+Uprawnienie \texttt{s3:GetObject} do \texttt{payloads/*} w roli \texttt{gateway-fn} pozwala odczytać nagłówek zastępowanej wersji żądaniem \texttt{HeadObject}, ale obecny kod funkcji takiego żądania nie wysyła, więc to uprawnienie można usunąć. Funkcja pomocnicza \texttt{Bucket\allowbreak Notifications\allowbreak Handler} ma własną rolę z uprawnieniem \texttt{s3:\allowbreak Put\allowbreak Bucket\allowbreak Notification} do zasobnika. Do tej roli dołączono politykę zarządzaną przez AWS o nazwie \texttt{AWSLambdaBasicExecutionRole}, co jest odstępstwem od reguły \texttt{AwsSolutions-IAM4} potwierdzonym w pliku \texttt{nag.py}.
+\end{sloppypar}
 
 \end{document} % Dobranoc.
