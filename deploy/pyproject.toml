@@ -1,0 +1,24 @@
+[project]
+name = "dedup-deploy"
+version = "0.1.0"
+description = "AWS CDK (Python) infrastructure for the image soft-deduplication PoC (synth only)"
+requires-python = ">=3.12"
+dependencies = [
+    "aws-cdk-lib==2.279.0",
+    "constructs>=10.8.1,<11",
+    "cdk-nag==3.1.0",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.0.2",
+]
+
+[tool.ruff]
+line-length = 88
+exclude = ["cdk.out", "build"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-q"
