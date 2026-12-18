@@ -103,6 +103,37 @@ func TestIdempotencyLeaseSemantics(t *testing.T) {
 	}
 }
 
+func TestIdempotencyRelease(t *testing.T) {
+	ctx := context.Background()
+	idem := NewIdempotency()
+	now := time.Now()
+	if _, err := idem.Claim(ctx, "k", now, time.Hour); err != nil {
+		t.Fatal(err)
+	}
+	if err := idem.Release(ctx, "k"); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := idem.Status("k"); ok {
+		t.Fatal("released claim still stored")
+	}
+	if got, _ := idem.Claim(ctx, "k", now, time.Hour); got != storage.ClaimAcquired {
+		t.Fatalf("claim after release = %v", got)
+	}
+
+	if err := idem.Complete(ctx, "k"); err != nil {
+		t.Fatal(err)
+	}
+	if err := idem.Release(ctx, "k"); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := idem.Status("k"); st != "DONE" {
+		t.Fatalf("release removed a DONE record: %q", st)
+	}
+	if err := idem.Release(ctx, "missing"); err != nil {
+		t.Fatalf("release of a missing claim: %v", err)
+	}
+}
+
 func TestIdempotencyFail(t *testing.T) {
 	idem := NewIdempotency()
 	boom := errors.New("boom")

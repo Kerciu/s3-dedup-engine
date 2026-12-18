@@ -294,16 +294,52 @@ func TestPartialBatchFailure(t *testing.T) {
 	if n := len(f.sqs.requests(t)); n != 2 {
 		t.Fatalf("sent %d requests, want 2", n)
 	}
+	if _, ok := f.idem.Status(testBucket + "/incoming/notimage.png/02"); ok {
+		t.Fatal("failed record kept its claim")
+	}
 	f.assertTempDirEmpty(t)
 }
 
-func TestSendFailureFailsRecord(t *testing.T) {
+func TestSendFailsOnceThenRetrySucceeds(t *testing.T) {
+	f := newFixture(t)
+	f.inc.Seed("incoming/a.png", pngBytes(t, 8, 8, 1))
+	msg := incomingMsg(t, "m1", s3Record{"ObjectCreated:Put", "incoming/a.png", "01"})
+	key := testBucket + "/incoming/a.png/01"
+
+	f.sqs.err = errors.New("throttled")
+	if failed := f.handle(t, msg); !reflect.DeepEqual(failed, []string{"m1"}) {
+		t.Fatalf("first attempt failed: %v", failed)
+	}
+	if _, ok := f.idem.Status(key); ok {
+		t.Fatal("failed attempt kept its claim; the redelivery would wait out the lease")
+	}
+
+	// SQS redelivers well inside the lease; the retry must run, not hit
+	// ClaimInProgress.
+	f.sqs.err = nil
+	if failed := f.handle(t, msg); len(failed) != 0 {
+		t.Fatalf("retry failed: %v", failed)
+	}
+	if n := len(f.sqs.requests(t)); n != 1 {
+		t.Fatalf("sent %d requests", n)
+	}
+	if got := status(f, key); got != constants.StatusInProgress {
+		t.Fatalf("status after retry %q", got)
+	}
+	f.assertTempDirEmpty(t)
+}
+
+func TestReleaseErrorStillFailsRecord(t *testing.T) {
 	f := newFixture(t)
 	f.inc.Seed("incoming/a.png", pngBytes(t, 8, 8, 1))
 	f.sqs.err = errors.New("throttled")
+	f.idem.Fail["Release"] = errors.New("dynamodb down")
 	failed := f.handle(t, incomingMsg(t, "m1", s3Record{"ObjectCreated:Put", "incoming/a.png", "01"}))
 	if !reflect.DeepEqual(failed, []string{"m1"}) {
 		t.Fatalf("failed: %v", failed)
+	}
+	if f.idem.CallCount("Release") != 1 {
+		t.Fatal("release not attempted")
 	}
 }
 
@@ -556,7 +592,7 @@ func TestLoadConfig(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Threshold != constants.DefaultCosineThreshold || cfg.Lease != 900*time.Second {
+	if cfg.Threshold != constants.DefaultCosineThreshold || cfg.Lease != 300*time.Second {
 		t.Fatalf("defaults %+v", cfg)
 	}
 

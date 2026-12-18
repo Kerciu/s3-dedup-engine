@@ -69,6 +69,28 @@ func TestCompleteInput(t *testing.T) {
 	}
 }
 
+func TestReleaseInput(t *testing.T) {
+	in := releaseInput("tbl", "bkt/incoming/a.jpg/0055")
+	if *in.TableName != "tbl" {
+		t.Errorf("table = %q", *in.TableName)
+	}
+	if *in.ConditionExpression != "#s = :inprog" {
+		t.Errorf("condition = %q", *in.ConditionExpression)
+	}
+	if in.ExpressionAttributeNames["#s"] != "Status" {
+		t.Errorf("names = %v", in.ExpressionAttributeNames)
+	}
+	if v := in.ExpressionAttributeValues[":inprog"].(*types.AttributeValueMemberS).Value; v != "IN_PROGRESS" {
+		t.Errorf(":inprog = %q", v)
+	}
+	if v := in.Key["PK"].(*types.AttributeValueMemberS).Value; v != "EVENT#bkt/incoming/a.jpg/0055" {
+		t.Errorf("PK = %q", v)
+	}
+	if v := in.Key["SK"].(*types.AttributeValueMemberS).Value; v != "EVENT" {
+		t.Errorf("SK = %q", v)
+	}
+}
+
 func TestClaimResultString(t *testing.T) {
 	if ClaimAcquired.String() != "acquired" || ClaimDone.String() != "done" || ClaimInProgress.String() != "in_progress" {
 		t.Fatal("unexpected ClaimResult strings")

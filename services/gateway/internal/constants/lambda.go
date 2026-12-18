@@ -30,8 +30,9 @@ const (
 	EnvDedupThreshold          = "DEDUP_THRESHOLD"
 	EnvIdempotencyLeaseSeconds = "IDEMPOTENCY_LEASE_SECONDS"
 	// DefaultIdempotencyLease is how long the binary stage holds an event
-	// before another delivery of the same S3 event may take it over.
-	DefaultIdempotencyLease = 900 * time.Second
+	// before another delivery of the same S3 event may take it over. A failed
+	// attempt releases its claim; the lease only covers a crashed invocation.
+	DefaultIdempotencyLease = 300 * time.Second
 	// S3TestEventName marks the message S3 sends once when a notification
 	// configuration is saved; it has no Records array.
 	S3TestEventName = "s3:TestEvent"

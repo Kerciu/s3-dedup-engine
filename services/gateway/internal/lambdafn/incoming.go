@@ -53,6 +53,20 @@ func (h *Handler) processObject(ctx context.Context, ev ObjectEvent) error {
 		return fmt.Errorf("event %s is in progress elsewhere", eventKey)
 	}
 
+	if err := h.processClaimed(ctx, ev, eventKey); err != nil {
+		// Drop the claim so the SQS redelivery can retry at once instead of
+		// waiting out the lease. The lease still covers a crash, where no
+		// Release runs.
+		if relErr := h.idempotency.Release(ctx, eventKey); relErr != nil {
+			slog.Error("release event claim", "idempotency_key", eventKey, "error", relErr)
+		}
+		return err
+	}
+	return nil
+}
+
+// processClaimed does the work of an event this invocation has claimed.
+func (h *Handler) processClaimed(ctx context.Context, ev ObjectEvent, eventKey string) error {
 	local, err := os.CreateTemp(h.cfg.TempDir, "incoming-*")
 	if err != nil {
 		return fmt.Errorf("create temp file: %w", err)

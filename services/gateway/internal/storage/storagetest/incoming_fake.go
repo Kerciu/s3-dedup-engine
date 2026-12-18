@@ -163,6 +163,20 @@ func (d *Idempotency) Complete(_ context.Context, key string) error {
 	return nil
 }
 
+// Release deletes an IN_PROGRESS claim, like the conditional DeleteItem; a
+// DONE or missing claim is left alone without an error.
+func (d *Idempotency) Release(_ context.Context, key string) error {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if err := d.call("Release"); err != nil {
+		return err
+	}
+	if c, ok := d.claims[key]; ok && c.status == constants.StatusInProgress {
+		delete(d.claims, key)
+	}
+	return nil
+}
+
 // Status returns the stored status ("IN_PROGRESS", "DONE") of a claim.
 func (d *Idempotency) Status(key string) (string, bool) {
 	d.mu.Lock()

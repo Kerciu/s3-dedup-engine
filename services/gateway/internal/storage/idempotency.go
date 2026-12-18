@@ -47,6 +47,9 @@ type IdempotencyClient interface {
 	Claim(ctx context.Context, key string, now time.Time, lease time.Duration) (ClaimResult, error)
 	// Complete marks the event DONE.
 	Complete(ctx context.Context, key string) error
+	// Release drops an IN_PROGRESS claim after a failed attempt so that the
+	// next delivery can claim at once. A DONE or missing record is left alone.
+	Release(ctx context.Context, key string) error
 }
 
 // IdempotencyStore keeps the claims in the dedup DynamoDB table under
@@ -109,6 +112,21 @@ func completeInput(table, key string) *dynamodb.UpdateItemInput {
 	}
 }
 
+// releaseInput builds the DeleteItem that drops an IN_PROGRESS claim.
+func releaseInput(table, key string) *dynamodb.DeleteItemInput {
+	return &dynamodb.DeleteItemInput{
+		TableName:           aws.String(table),
+		Key:                 eventKey(key),
+		ConditionExpression: aws.String("#s = :inprog"),
+		ExpressionAttributeNames: map[string]string{
+			"#s": constants.DynamoStatusAttr,
+		},
+		ExpressionAttributeValues: map[string]types.AttributeValue{
+			":inprog": &types.AttributeValueMemberS{Value: constants.StatusInProgress},
+		},
+	}
+}
+
 func (s *IdempotencyStore) Claim(ctx context.Context, key string, now time.Time, lease time.Duration) (ClaimResult, error) {
 	for range constants.IdempotencyMaxClaimAttempts {
 		_, err := s.client.PutItem(ctx, claimInput(s.table, key, now, lease))
@@ -148,4 +166,16 @@ func (s *IdempotencyStore) Complete(ctx context.Context, key string) error {
 		return fmt.Errorf("dynamodb complete event: %w", err)
 	}
 	return nil
+}
+
+func (s *IdempotencyStore) Release(ctx context.Context, key string) error {
+	_, err := s.client.DeleteItem(ctx, releaseInput(s.table, key))
+	if err == nil {
+		return nil
+	}
+	var ccf *types.ConditionalCheckFailedException
+	if errors.As(err, &ccf) {
+		return nil // already DONE or gone: nothing to release
+	}
+	return fmt.Errorf("dynamodb release event claim: %w", err)
 }

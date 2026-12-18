@@ -46,11 +46,8 @@ func (h *Handler) processResult(ctx context.Context, body string) error {
 		"distance", res.Distance,
 		"existing_image_key", res.ExistingImageKey,
 	)
-	if img.ReplaceExisting {
-		if img.ExistingImageKey == "" {
-			return fmt.Errorf("replaced status missing existing_image_key")
-		}
-		h.measureReplaced(ctx, img)
+	if img.ReplaceExisting && img.ExistingImageKey == "" {
+		return fmt.Errorf("replaced status missing existing_image_key")
 	}
 
 	if err := h.writeMetadata(ctx, img); err != nil {
@@ -73,24 +70,6 @@ func (h *Handler) processResult(ctx context.Context, body string) error {
 		}
 	}
 	return h.finish(ctx, res.Key, res.IdempotencyKey)
-}
-
-// measureReplaced sets DeletedBytes as SimilarityPipeline does: the size of
-// the incumbent payload, or only the size decrease when the new image takes
-// over the same key. A failed HEAD only loses the number.
-func (h *Handler) measureReplaced(ctx context.Context, img *domain.ImageRecord) {
-	size, err := h.clients.S3.PayloadBytes(ctx, img.ExistingImageKey)
-	if err != nil {
-		slog.Debug("could not stat replaced s3 object", "key", img.ExistingImageKey, "error", err)
-		return
-	}
-	if img.ExistingImageKey == img.FileName {
-		if size > img.SizeBytes {
-			img.DeletedBytes = size - img.SizeBytes
-		}
-		return
-	}
-	img.DeletedBytes = size
 }
 
 // writeMetadata stores metadata/<id>.json, written for every outcome.
