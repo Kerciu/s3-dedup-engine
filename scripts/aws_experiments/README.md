@@ -14,6 +14,9 @@ Lokalny pomiar wyścigu „sprawdź, potem wstaw” w decyzji deduplikacji (śro
   `.datasets/meta/.eval_work/race_pairs_n<N>_s<seed>.npz`.
 - Para po parze; dwa wątki startują razem przez `threading.Barrier(2)`. Naruszenie to para z dwoma `inserted`.
 - Skrypt czyści `image_embeddings` przed wariantem `locked` i po nim.
+- Katalog zbiorów danych: domyślnie `<katalog repozytorium>/.datasets`. Nadpisuje go zmienna
+  środowiskowa `DATASETS_DIR` lub opcja `--datasets` (np. w drzewie roboczym git, gdy `.datasets/`
+  leży w głównym checkoucie).
 
 Uruchomienie (z `services/ai_worker`, działa postgres z compose):
 

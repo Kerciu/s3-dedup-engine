@@ -554,6 +554,14 @@ def test_functions_have_separate_roles(template: Template, stack: DedupStack) ->
         "sqs:ReceiveMessage",
     } <= gateway
     assert not any(a.startswith(("rds-data:", "secretsmanager:")) for a in gateway)
+    bucket_id = _logical_id(stack, stack.storage.bucket)
+    gateway_reads = {
+        _flatten(resource)
+        for s in _statements(template, gateway_role)
+        if "s3:GetObject" in _as_list(s["Action"])
+        for resource in _as_list(s["Resource"])
+    }
+    assert gateway_reads == {f"<{bucket_id}.Arn>/{config.INCOMING_PREFIX}*"}
     assert {
         "rds-data:ExecuteStatement",
         "rds-data:BeginTransaction",

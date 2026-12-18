@@ -58,12 +58,14 @@ Regenerating protobuf stubs: see README. After regenerating, change the import i
 2. `FullHashPipeline`: runs only when there are chunk candidates. Full SHA-256 against `SK=FULL#<h>`. A bit-identical match returns `soft_dedup` and the AI worker is never called.
 3. `SimilarityPipeline` (terminal): streams the file over gRPC in 2 MiB chunks and maps the worker's status to a decision.
 
-The `PK=FILE#<name>, SK=META` record is not a stage. `uploadImage` writes it, and only `retireReplaced` reads it (`GetFileByName`) to delete the incumbent's `CHUNK#/FULL#` entry, so it must stay. Unit tests use the in-memory fakes in `internal/storage/storagetest`.
+The `PK=FILE#<name>, SK=META` record is not a stage. `ingest.IndexImage` (`internal/ingest`, called by `uploadImage` in the CLI and by the Lambda final stage) writes it, and only `ingest.RetireReplaced` reads it (`GetFileByName`) to delete the incumbent's `CHUNK#/FULL#` entry, so it must stay. Unit tests use the in-memory fakes in `internal/storage/storagetest`.
+
+**AWS prototype** (code only, never deployed): `cmd/gateway-lambda` + `internal/lambdafn` are gateway-fn (binary stage on `dedup-incoming`, final writes on `dedup-results`), `services/ai_worker/lambda_handler.py` is ai-worker-fn (same `db.decide` over the RDS Data API), and `deploy/` is the CDK stack (`cd deploy && uv run pytest`).
 
 **Worker verdict** (`services/ai_worker/db.py::resolve`): one Postgres transaction under a global advisory lock. It finds the nearest neighbour by cosine distance (`<=>`, HNSW, `vector_cosine_ops`):
 - no neighbour, or `distance > threshold` → `inserted`
 - the new quality score is ≤ the incumbent's (ties reject) → `duplicate_rejected` → gateway `soft_dedup`
-- the new quality score is higher → `replaced` → gateway `accept_full` with `ReplaceExisting`. After the upload, `retireReplaced` deletes the incumbent's S3 objects if its key differs.
+- the new quality score is higher → `replaced` → gateway `accept_full` with `ReplaceExisting`. After the upload, `ingest.RetireReplaced` deletes the incumbent's S3 objects if its key differs.
 
 The threshold is the gateway's `--threshold` value (default `0.60`, the maximum cosine distance) and is sent in each `ImageChunk.threshold`.
 

@@ -150,12 +150,11 @@ class GatewayFunction(Construct):
             iam.PolicyStatement(
                 actions=["s3:PutObject"], resources=[payloads, metadata]
             ),
-            # HeadObject of the incumbent payload and its retirement.
+            # Retirement of the incumbent's payload and metadata (delete only;
+            # gateway-fn never reads an object outside incoming/).
             iam.PolicyStatement(
-                actions=["s3:GetObject", "s3:DeleteObject"], resources=[payloads]
+                actions=["s3:DeleteObject"], resources=[payloads, metadata]
             ),
-            # Retirement of the incumbent's metadata.
-            iam.PolicyStatement(actions=["s3:DeleteObject"], resources=[metadata]),
             iam.PolicyStatement(
                 actions=[
                     "dynamodb:GetItem",

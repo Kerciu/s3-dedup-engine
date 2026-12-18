@@ -118,7 +118,7 @@ The AI worker spools the stream to disk past 20 MiB, computes a 512-dim SSCD des
 | `replaced` | near-duplicate with a higher quality score | upload payload, then retire the incumbent |
 | `duplicate_rejected` | near-duplicate with an equal or lower quality score | metadata only |
 
-Upload rules: always write metadata JSON; stream the image only when `SoftDedup == false`. The image goes under its own key, `payloads/<file_name>`. On `replaced`, `retireReplaced` then deletes the incumbent's payload, metadata JSON and DynamoDB records, unless the incumbent has the same key.
+Upload rules: always write metadata JSON; stream the image only when `SoftDedup == false`. The image goes under its own key, `payloads/<file_name>`. On `replaced`, `ingest.RetireReplaced` (`internal/ingest`) then deletes the incumbent's payload, metadata JSON and DynamoDB records, unless the incumbent has the same key.
 
 ## Quality Score (Information Gain)
 

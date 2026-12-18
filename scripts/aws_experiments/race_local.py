@@ -32,6 +32,7 @@ import csv
 import io
 import json
 import math
+import os
 import platform
 import subprocess
 import sys
@@ -49,7 +50,7 @@ sys.path.insert(0, str(ROOT / "scripts"))
 
 import evalkit as ek  # noqa: E402
 
-DEFAULT_DATASETS = Path("C:/Users/Kacper/Desktop/s3-dedup-engine/.datasets")
+DATASETS_ENV = "DATASETS_DIR"
 DEFAULT_DSN = "postgresql://dedup:dedup@localhost:55432/dedup"
 DEFAULT_THRESHOLD = 0.60
 CONTROL_TABLE = "race_control_embeddings"
@@ -70,6 +71,12 @@ CATEGORIES = (CAT_VIOLATION, CAT_REJECTED, CAT_REPLACED, CAT_OTHER)
 # ---------------------------------------------------------------------------
 # Pure logic (unit-tested without a database)
 # ---------------------------------------------------------------------------
+def default_datasets(env: Optional[dict[str, str]] = None) -> Path:
+    """Returns ``$DATASETS_DIR`` if set, else ``<repo root>/.datasets``."""
+    value = (os.environ if env is None else env).get(DATASETS_ENV, "")
+    return Path(value) if value else ROOT / ".datasets"
+
+
 @dataclass(frozen=True)
 class Pair:
     """A query and its reference with the embeddings and quality of both."""
@@ -415,7 +422,7 @@ def main() -> int:
     parser.add_argument("--seed", type=int, default=7)
     parser.add_argument("--threshold", type=float, default=DEFAULT_THRESHOLD)
     parser.add_argument("--dsn", default=DEFAULT_DSN)
-    parser.add_argument("--datasets", type=Path, default=DEFAULT_DATASETS)
+    parser.add_argument("--datasets", type=Path, default=default_datasets())
     parser.add_argument("--out", type=Path, default=ROOT / "results" / "poc")
     args = parser.parse_args()
     if hasattr(sys.stdout, "reconfigure"):

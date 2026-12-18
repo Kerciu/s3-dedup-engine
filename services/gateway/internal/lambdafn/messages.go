@@ -7,7 +7,9 @@ package lambdafn
 import (
 	"fmt"
 	"path"
+	"strings"
 
+	"s3-dedup-engine/services/gateway/internal/constants"
 	"s3-dedup-engine/services/gateway/internal/domain"
 )
 
@@ -56,11 +58,14 @@ func newSemanticRequest(ev ObjectEvent, img *domain.ImageRecord, threshold float
 }
 
 // validate rejects a message that cannot name the incoming object, its
-// payload name or its idempotency record.
+// payload name or its idempotency record. The key must lie under incoming/,
+// so a malformed message can never copy or delete a stored payload.
 func (r SemanticRequest) validate() error {
 	switch {
 	case r.Key == "":
 		return fmt.Errorf("message has no key")
+	case !strings.HasPrefix(r.Key, constants.S3IncomingKeyPrefix):
+		return fmt.Errorf("message key %q is outside %s", r.Key, constants.S3IncomingKeyPrefix)
 	case r.IdempotencyKey == "":
 		return fmt.Errorf("message for %s has no idempotency_key", r.Key)
 	case r.FileName == "" || r.FileName != path.Base(r.Key):

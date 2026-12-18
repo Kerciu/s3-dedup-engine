@@ -1,6 +1,6 @@
 # Hosting CPU inference of SSCD (ResNet-50 TorchScript) on AWS, eu-central-1
 
-Scope: where to run `ai-worker-fn` (SSCD `sscd_disc_mixup`, ResNet-50, 512-d, PyTorch CPU, Python, plus a cheap quality score). The draft at `C:/Users/Kacper/Downloads/Architektura deduplikacji obrazów w AWS.md` (section "Lambda z obrazem kontenera jest tańsza od stałego endpointu przy ruchu skokowym", the hosting table and the "Proxy Lambda" section) was checked claim by claim. State as of 18 Dec 2026. Prices for eu-central-1 come from the public AWS Price List bulk API (offer files published 2026-12-10), downloaded during this research.
+Scope: where to run `ai-worker-fn` (SSCD `sscd_disc_mixup`, ResNet-50, 512-d, PyTorch CPU, Python, plus a cheap quality score). The draft at `Architektura deduplikacji obrazów w AWS.md` (section "Lambda z obrazem kontenera jest tańsza od stałego endpointu przy ruchu skokowym", the hosting table and the "Proxy Lambda" section) was checked claim by claim. State as of 18 Dec 2026. Prices for eu-central-1 come from the public AWS Price List bulk API (offer files published 2026-12-10), downloaded during this research.
 
 Naming note: in late-2026 AWS documentation the classic Lambda function is called a "Lambda Event Function" (Lambda (default) compute type). It sits beside new 2026 products: Lambda Managed Instances, Lambda Web Functions and Lambda MicroVMs ([Lambda quotas](https://docs.aws.amazon.com/lambda/latest/dg/gettingstarted-limits.html)).
 

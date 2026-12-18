@@ -477,6 +477,31 @@ func TestFinalStageReplacedWithoutKeyFails(t *testing.T) {
 	}
 }
 
+func TestFinalStageRejectsKeyOutsideIncoming(t *testing.T) {
+	f := newFixture(t)
+	f.s3.SeedPayload("old.png", []byte("stored payload"))
+	res := SemanticResult{
+		SemanticRequest: SemanticRequest{
+			Bucket:         testBucket,
+			Key:            "payloads/old.png",
+			FileName:       "old.png",
+			Sequencer:      "11",
+			IdempotencyKey: "EVENT#x",
+		},
+		Status:   constants.StatusInserted,
+		Distance: 1,
+	}
+	if failed := f.handle(t, resultMsg(t, "r1", res)); !reflect.DeepEqual(failed, []string{"r1"}) {
+		t.Fatalf("failed: %v", failed)
+	}
+	if len(f.inc.Calls()) != 0 || f.s3.CallCount("UploadMetadata") != 0 || f.idem.CallCount("Complete") != 0 {
+		t.Fatalf("a key outside incoming/ reached storage: incoming %v", f.inc.Calls())
+	}
+	if _, ok := f.s3.Payload("old.png"); !ok {
+		t.Fatal("stored payload touched")
+	}
+}
+
 func TestFinalStageUnknownStatusFails(t *testing.T) {
 	f := newFixture(t)
 	res := semanticRound(t, f, "incoming/x.png", "0F", pngBytes(t, 8, 8, 6), SemanticResult{Status: "maybe"})

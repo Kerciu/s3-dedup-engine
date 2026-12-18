@@ -101,3 +101,12 @@ def test_control_sql_redirects_table_and_drops_row_lock():
 def test_control_sql_rejects_foreign_statement():
     with pytest.raises(RuntimeError):
         rl.control_sql("SELECT 1")
+
+
+def test_default_datasets_is_repo_relative_without_env():
+    assert rl.default_datasets({}) == rl.ROOT / ".datasets"
+
+
+def test_default_datasets_honours_env_override(tmp_path):
+    got = rl.default_datasets({rl.DATASETS_ENV: str(tmp_path)})
+    assert got == tmp_path

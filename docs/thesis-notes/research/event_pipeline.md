@@ -1,6 +1,6 @@
 # Event-driven pipeline design on AWS for image soft-deduplication (S3 → SQS → Lambda choreography, eu-central-1)
 
-Scope: verify or refute the facts behind the proposed flow `incoming/` PutObject → S3 notification → SQS `dedup-incoming` → `gateway-fn` (Go) → SQS `dedup-semantic` → `ai-worker-fn` (Python) → SQS `dedup-results` → `gateway-fn` (final writes), and compare it with orchestration alternatives. The draft report checked against these notes is `C:/Users/Kacper/Downloads/Architektura deduplikacji obrazów w AWS.md` (written in Polish). Its claims are marked **VERIFIED**, **REFUTED**, **SUPERSEDED** (correct when written, outdated by December 2026) or **UNVERIFIED** (not re-checked in this session). All AWS docs were fetched on 2026-12-18.
+Scope: verify or refute the facts behind the proposed flow `incoming/` PutObject → S3 notification → SQS `dedup-incoming` → `gateway-fn` (Go) → SQS `dedup-semantic` → `ai-worker-fn` (Python) → SQS `dedup-results` → `gateway-fn` (final writes), and compare it with orchestration alternatives. The draft report checked against these notes is `Architektura deduplikacji obrazów w AWS.md` (written in Polish). Its claims are marked **VERIFIED**, **REFUTED**, **SUPERSEDED** (correct when written, outdated by December 2026) or **UNVERIFIED** (not re-checked in this session). All AWS docs were fetched on 2026-12-18.
 
 ## Q1. S3 event notifications: delivery, `sequencer`, filters, SQS/FIFO destinations, queue policy, EventBridge
 
