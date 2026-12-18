@@ -16,6 +16,7 @@ type ImageEvent struct {
 	File             string               `json:"file"`
 	Outcome          string               `json:"outcome"`
 	ExistingImageKey string               `json:"existing_image_key,omitempty"`
+	ExistingS3Key    string               `json:"existing_s3_key,omitempty"`
 	SemanticDistance float32              `json:"semantic_distance,omitempty"`
 	QualityScore     float32              `json:"quality_score,omitempty"`
 	SizeBytes        int64                `json:"size_bytes"`
@@ -113,6 +114,7 @@ func eventFrom(img *domain.ImageRecord, procErr error) ImageEvent {
 	}
 	event.File = img.FileName
 	event.ExistingImageKey = img.ExistingImageKey
+	event.ExistingS3Key = img.ExistingS3Key
 	event.SemanticDistance = img.SemanticDistance
 	event.QualityScore = img.QualityScore
 	event.SizeBytes = img.SizeBytes

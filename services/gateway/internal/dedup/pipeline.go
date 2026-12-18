@@ -49,8 +49,6 @@ func (c *DedupChain) Execute(ctx context.Context, img *domain.ImageRecord) (Dedu
 
 func stageName(stage DedupPipeline) string {
 	switch stage.(type) {
-	case *FileNameMatchPipeline:
-		return "file_name"
 	case *ChunkPipeline:
 		return "chunk"
 	case *FullHashPipeline:

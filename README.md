@@ -15,6 +15,12 @@ Engineering Thesis @ WUT — Visual Data Deduplication Gateway
 docker compose -f infra/docker/docker-compose.yml up --build -d
 ```
 
+The stack is LocalStack (S3, DynamoDB), PostgreSQL with pgvector and the AI worker; image tags are pinned. PostgreSQL is published on host port **55432**, not 5432, so that a PostgreSQL installed on the host cannot answer the evaluation scripts instead (override with `EVAL_PG_DSN`). The gateway is not a container: it runs on the host (below).
+
+The worker image installs exactly the versions in `services/ai_worker/uv.lock`, the same ones the host notebooks use. `pyproject.toml` takes torch from the PyTorch CPU index on every platform, so the lock holds no CUDA wheels. The SSCD weights are fetched at build time from a pinned Hugging Face commit (`SSCD_REVISION` in `const/sscd.py`). `load()` refuses a file whose SHA-256 differs from `SSCD_WEIGHTS_SHA256`. `scripts/embed_parity.py` checks that host and container compute the same vectors.
+
+The worker serves 4 requests at once. At startup it sets torch to `CPUs // 4` intra-op threads, so concurrent requests do not oversubscribe the cores. `AI_WORKER_TORCH_THREADS` overrides this. Each line in `ai-events.jsonl` records the value as `torch_threads`.
+
 Recreate LocalStack volumes after schema changes:
 
 ```bash
@@ -98,20 +104,21 @@ One wart worth knowing: `PostgreSQLQuery.into()` is annotated as returning the *
 
 ## Visual Soft-Deduplication Flow
 
-1. `FileNameMatchPipeline` — DynamoDB `FILE#` lookup; record the existing S3 key
-2. `ChunkPipeline` — CDC first chunk SHA-256; probe `CHUNK#`
-3. `FullHashPipeline` — if chunk candidates exist, full SHA-256; bit-identical hit → soft-dedup (skips the AI worker entirely)
-4. `SimilarityPipeline` — terminal stage; streams the image to the AI worker in 2 MiB chunks and maps the returned status
+1. `ChunkPipeline` — CDC first chunk SHA-256; probe `CHUNK#`
+2. `FullHashPipeline` — if chunk candidates exist, full SHA-256; bit-identical hit → soft-dedup (skips the AI worker entirely)
+3. `SimilarityPipeline` — terminal stage; streams the image to the AI worker in 2 MiB chunks and maps the returned status
+
+The `FILE#<name>/META` record is not a stage. It is written after each upload and read only when a replacement retires the incumbent, to find and delete the incumbent's `CHUNK#/FULL#` entry.
 
 The AI worker spools the stream to disk past 20 MiB, computes a 512-dim SSCD descriptor and a quality score, then resolves the verdict inside one pgvector transaction:
 
 | status | condition | gateway action |
 | --- | --- | --- |
-| `inserted` | nearest cosine distance > 0.10 | upload payload |
-| `replaced` | near-duplicate with a higher quality score | upload payload, overwrite the incumbent |
+| `inserted` | no stored vector, or nearest cosine distance > `--threshold` (default 0.60) | upload payload |
+| `replaced` | near-duplicate with a higher quality score | upload payload, then retire the incumbent |
 | `duplicate_rejected` | near-duplicate with an equal or lower quality score | metadata only |
 
-Upload rules: always write metadata JSON; stream the image only when `SoftDedup == false` (overwrites the S3 key when `ReplaceExisting`).
+Upload rules: always write metadata JSON; stream the image only when `SoftDedup == false`. The image goes under its own key, `payloads/<file_name>`. On `replaced`, `ingest.RetireReplaced` (`internal/ingest`) then deletes the incumbent's payload, metadata JSON and DynamoDB records, unless the incumbent has the same key.
 
 ## Quality Score (Information Gain)
 
@@ -122,6 +129,10 @@ The score decides which of two near-duplicates survives. It is a weighted sum of
 - **Contrast**, weight 0.2 — standard deviation of pixel intensities
 
 Sharpness must be measured on a fixed canvas: Laplacian variance is not scale-invariant and *rises* as an image shrinks, so a native-resolution measurement would reward thumbnails over their own originals.
+
+## Image Decoding Limits
+
+Both the scorer and the embedder decode through `services/ai_worker/imaging.py`. Transparent pixels are composited on white, and 16/32-bit samples are scaled to 8 bits. A plain `convert` would turn them black and clip them to 255. Every other mode, including all JPEGs, takes the plain conversion, so the descriptors are unchanged. Images over 50 Mpx are refused twice: by the gateway from the header (`MaxImagePixels`) and by the worker (`MAX_IMAGE_PIXELS`). Undecodable, truncated or oversized streams return `INVALID_ARGUMENT` instead of `UNKNOWN`, and so does a stream shorter than its declared `total_size`.
 
 ## Regenerate Protobuf Stubs
 

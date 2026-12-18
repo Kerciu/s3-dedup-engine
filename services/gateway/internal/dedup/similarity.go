@@ -3,6 +3,7 @@ package dedup
 import (
 	"context"
 	"fmt"
+	"io"
 	"log/slog"
 	"os"
 
@@ -12,14 +13,20 @@ import (
 	"s3-dedup-engine/services/gateway/internal/storage"
 )
 
+// ImageDeduper streams one image to the AI worker and returns its verdict.
+// *grpcclient.DedupClient implements it; tests substitute a fake.
+type ImageDeduper interface {
+	ProcessImage(ctx context.Context, imageKey string, totalSize int64, threshold float32, body io.Reader) (grpcclient.DedupResult, error)
+}
+
 // SimilarityPipeline is the terminal stage delegating the verdict to the AI worker.
 type SimilarityPipeline struct {
-	client    *grpcclient.DedupClient
+	client    ImageDeduper
 	s3        storage.S3Client
 	threshold float64
 }
 
-func NewSimilarityPipeline(client *grpcclient.DedupClient, s3 storage.S3Client, threshold float64) *SimilarityPipeline {
+func NewSimilarityPipeline(client ImageDeduper, s3 storage.S3Client, threshold float64) *SimilarityPipeline {
 	return &SimilarityPipeline{client: client, s3: s3, threshold: threshold}
 }
 

@@ -1,0 +1,16 @@
+{
+  "region": "us-east-1",
+  "pricing_date": "2026-11-22",
+  "parameters_source": "scenariusz",
+  "x_semantic": 0.25,
+  "y_full": 0.25,
+  "z_substituted": 0.0,
+  "z_size_ratio": 1.0,
+  "r_storage": 0.5,
+  "avg_file_mb": 2.5,
+  "dataset_gb": 1000.0,
+  "monthly_gb": 100.0,
+  "local_fixed": 0.0,
+  "horizon_months": 12,
+  "measured_inputs": null
+}

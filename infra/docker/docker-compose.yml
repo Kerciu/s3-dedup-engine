@@ -1,6 +1,6 @@
 services:
   localstack:
-    image: localstack/localstack:3.7
+    image: localstack/localstack:3.7.2
     container_name: s3-dedup-localstack
     environment:
       - SERVICES=s3,dynamodb
@@ -34,26 +34,17 @@ services:
     entrypoint: ["/bin/sh", "/bootstrap.sh"]
     restart: "no"
 
-  redis:
-    image: redis:7-alpine
-    container_name: s3-dedup-redis
-    ports:
-      - "6379:6379"
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 12
-
   postgres:
-    image: pgvector/pgvector:pg16
+    image: pgvector/pgvector:0.8.7-pg16-bookworm
     container_name: s3-dedup-postgres
     environment:
       - POSTGRES_DB=dedup
       - POSTGRES_USER=dedup
       - POSTGRES_PASSWORD=dedup
     ports:
-      - "5432:5432"
+      # 55432 on the host: a PostgreSQL installed on the host usually holds
+      # 5432 and would answer the host-side scripts instead of this container.
+      - "55432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -62,61 +53,25 @@ services:
       timeout: 5s
       retries: 12
 
+  # The worker talks only to PostgreSQL; S3 and DynamoDB are the gateway's,
+  # which runs on the host (go run ./cmd/gateway).
   ai_worker:
     build:
       context: ../../services/ai_worker
       dockerfile: Dockerfile
     container_name: s3-dedup-ai-worker
     depends_on:
-      localstack:
-        condition: service_healthy
-      localstack-init:
-        condition: service_completed_successfully
-      redis:
-        condition: service_healthy
       postgres:
         condition: service_healthy
     environment:
-      - AWS_ACCESS_KEY_ID=test
-      - AWS_SECRET_ACCESS_KEY=test
-      - AWS_REGION=eu-central-1
-      - S3_ENDPOINT_URL=http://localstack:4566
-      - DYNAMODB_ENDPOINT_URL=http://localstack:4566
-      - DEDUP_BUCKET=raw-tickets-bucket
-      - METADATA_TABLE=ticket-hashes
-      - REDIS_ADDR=redis:6379
       - PG_DSN=postgresql://dedup:dedup@postgres:5432/dedup
       - AI_EVENTS_PATH=/events/ai-events.jsonl
+      # Optional: torch threads per request (default: CPUs / 4 gRPC workers).
+      # - AI_WORKER_TORCH_THREADS=2
     volumes:
       - ../../services/gateway/dedup-log:/events
     ports:
       - "50051:50051"
-
-  gateway:
-    build:
-      context: ../../services/gateway
-      dockerfile: Dockerfile
-    container_name: s3-dedup-gateway
-    depends_on:
-      ai_worker:
-        condition: service_started
-      localstack:
-        condition: service_healthy
-      localstack-init:
-        condition: service_completed_successfully
-    environment:
-      - AWS_ACCESS_KEY_ID=test
-      - AWS_SECRET_ACCESS_KEY=test
-      - AWS_REGION=eu-central-1
-      - S3_ENDPOINT_URL=http://localstack:4566
-      - DYNAMODB_ENDPOINT_URL=http://localstack:4566
-      - DEDUP_BUCKET=raw-tickets-bucket
-      - METADATA_TABLE=ticket-hashes
-      - AI_WORKER_GRPC_ADDR=ai_worker:50051
-      - REDIS_ADDR=redis:6379
-      - PG_DSN=postgresql://dedup:dedup@postgres:5432/dedup
-    ports:
-      - "8080:8080"
 
 volumes:
   localstack_data:

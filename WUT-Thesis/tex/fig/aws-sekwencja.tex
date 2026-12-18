@@ -1,0 +1,73 @@
+% Rys. 5.2: sekwencja przetwarzania jednego zdarzenia w architekturze docelowej.
+% Kolejność według services/gateway/internal/lambdafn (incoming.go: processObject,
+% processClaimed; results.go: processResult, finish) oraz
+% services/ai_worker/lambda_handler.py (SemanticWorker.process) i data_api.py
+% (DataApiRepository.resolve_once). Konwencje jak w tex/fig/sekwencja.tex.
+\begin{tikzpicture}[
+    every node/.style={font=\scriptsize},
+    head/.style={draw=black!70, line width=0.6pt, rounded corners=2pt, align=center,
+        inner sep=2pt, minimum width=1.5cm, minimum height=0.8cm, font=\scriptsize},
+    msg/.style={-{Stealth[length=1.8mm]}, line width=0.6pt, draw=black!80},
+    lab/.style={fill=white, inner sep=1pt, font=\scriptsize},
+    frame/.style={draw=black!55, line width=0.5pt, rounded corners=2pt},
+    tag/.style={draw=black!55, fill=white, line width=0.5pt, inner sep=1.5pt, font=\scriptsize,
+        anchor=south west},
+  ]
+  \def\xk{0} \def\xs{1.7} \def\xqi{3.4} \def\xg{5.1} \def\xd{6.8}
+  \def\xqs{8.5} \def\xa{10.2} \def\xr{11.9} \def\xqr{13.6}
+  \def\ybot{-17.3}
+  \foreach \x/\name/\fill in {\xk/Klient/white, \xs/S3/orange!12,
+      \xqi/{\texttt{dedup-}\\\texttt{incoming}}/purple!8, \xg/{\texttt{gateway-fn}}/white,
+      \xd/DynamoDB/orange!12, \xqs/{\texttt{dedup-}\\\texttt{semantic}}/purple!8,
+      \xa/{\texttt{ai-worker-fn}}/blue!8, \xr/{Aurora\\(Data API)}/blue!8,
+      \xqr/{\texttt{dedup-}\\\texttt{results}}/purple!8} {
+    \node[head, fill=\fill] at (\x,0) {\name};
+    \draw[black!45, line width=0.5pt, dashed] (\x,-0.4) -- (\x,\ybot);
+  }
+
+  % zapis do strefy tymczasowej i powiadomienie
+  \draw[msg] (\xk,-1.0) -- node[lab, above] {\texttt{PutObject}} (\xs,-1.0);
+  \draw[msg] (\xs,-1.6) -- node[lab, above] {\texttt{ObjectCreated}} (\xqi,-1.6);
+  \draw[msg] (\xqi,-2.2) -- node[lab, above] {partia (ESM)} (\xg,-2.2);
+
+  % etap binarny w gateway-fn
+  \draw[msg] (\xg,-2.8) -- node[lab, above] {\texttt{PutItem EVENT\#}} (\xd,-2.8);
+  \draw[msg] (\xg,-3.4) -- node[lab, above, pos=0.3] {\texttt{GetObject incoming/}} (\xs,-3.4);
+  \draw[msg] (\xg,-4.0) -- node[lab, above] {\texttt{Query}, \texttt{GetItem}} (\xd,-4.0);
+
+  \draw[frame] (0.75,-4.4) rectangle (7.6,-5.95);
+  \draw[msg] (\xg,-4.95) -- node[lab, above, pos=0.35] {\texttt{PutObject metadata/}, \texttt{DeleteObject}} (\xs,-4.95);
+  \draw[msg] (\xg,-5.55) -- node[lab, above] {\texttt{UpdateItem}} (\xd,-5.55);
+  \node[tag] at (0.75,-5.95) {opt: duplikat binarny, koniec};
+
+  % etap semantyczny
+  \draw[msg] (\xg,-6.6) -- node[lab, above, pos=0.55] {\texttt{SendMessage} ($c$, $h$, $t$)} (\xqs,-6.6);
+  \draw[msg] (\xqs,-7.2) -- node[lab, above] {partia 1 (ESM)} (\xa,-7.2);
+  \draw[msg] (\xa,-7.8) -- node[lab, above, pos=0.2] {\texttt{GetObject incoming/}} (\xs,-7.8);
+  \node[draw=black!60, fill=blue!8, align=center, inner sep=2pt] at (\xa,-8.45)
+      {InfoGain, SSCD};
+
+  \draw[frame] (9.55,-8.95) rectangle (14.45,-11.55);
+  \fill[blue!8, draw=black!60] (\xr-0.1,-9.3) rectangle (\xr+0.1,-11.1);
+  \draw[msg] (\xa,-9.4) -- node[lab, above] {\texttt{Begin}} (\xr-0.1,-9.4);
+  \draw[msg] (\xa,-9.95) -- node[lab, above] {blokada, log} (\xr-0.1,-9.95);
+  \draw[msg] (\xa,-10.5) -- node[lab, above] {sąsiad, zapis} (\xr-0.1,-10.5);
+  \draw[msg] (\xa,-11.05) -- node[lab, above] {\texttt{Commit}} (\xr-0.1,-11.05);
+  \node[tag] at (9.55,-11.55) {transakcja decyzji};
+
+  \draw[msg] (\xa,-12.15) -- node[lab, above, pos=0.3] {\texttt{SendMessage} (status)} (\xqr,-12.15);
+
+  % zapisy końcowe w gateway-fn
+  \draw[msg] (\xqr,-12.75) -- node[lab, above, pos=0.5] {partia (ESM)} (\xg,-12.75);
+  \draw[msg] (\xg,-13.35) -- node[lab, above, pos=0.35] {\texttt{PutObject metadata/}} (\xs,-13.35);
+
+  \draw[frame] (0.75,-13.75) rectangle (7.6,-15.85);
+  \draw[msg] (\xg,-14.3) -- node[lab, above, pos=0.35] {\texttt{CopyObject payloads/}} (\xs,-14.3);
+  \draw[msg] (\xg,-14.9) -- node[lab, above] {\texttt{PutItem FILE\#}, \texttt{CHUNK\#}} (\xd,-14.9);
+  \draw[msg] (\xg,-15.45) -- node[lab, above, pos=0.35] {\texttt{RetireReplaced}} (\xs,-15.45);
+  \draw[msg] (\xg,-15.45) -- node[lab, above] {\texttt{DeleteItem}} (\xd,-15.45);
+  \node[tag] at (0.75,-15.85) {opt: \texttt{accept\_full}};
+
+  \draw[msg] (\xg,-16.45) -- node[lab, above, pos=0.35] {\texttt{DeleteObject incoming/}} (\xs,-16.45);
+  \draw[msg] (\xg,-17.0) -- node[lab, above] {\texttt{UpdateItem}} (\xd,-17.0);
+\end{tikzpicture}

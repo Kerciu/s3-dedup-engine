@@ -1,0 +1,24 @@
+{
+  "region": "eu-central-1",
+  "pricing_date": "2026-11-22",
+  "parameters_source": "zmierzone: 2026-11-29_01-10-27_s7, 2026-11-29_01-18-55_s11, 2026-11-29_01-25-42_s13; rozmiar pliku 2.5 MB",
+  "x_semantic": 0.04541666666666667,
+  "y_full": 0.125,
+  "z_substituted": 0.031041666666666665,
+  "z_size_ratio": 1.289962538178246,
+  "r_storage": 0.1944806729830868,
+  "avg_file_mb": 2.5,
+  "dataset_gb": 1000.0,
+  "monthly_gb": 100.0,
+  "local_fixed": 0.0,
+  "horizon_months": 12,
+  "measured_inputs": {
+    "x_semantic": 0.04541666666666667,
+    "y_full": 0.125,
+    "z_substituted": 0.031041666666666665,
+    "avg_file_mb": 0.1617262957493464,
+    "z_size_ratio": 1.289962538178246,
+    "files": 4800,
+    "source": "zmierzone: 2026-11-29_01-10-27_s7, 2026-11-29_01-18-55_s11, 2026-11-29_01-25-42_s13"
+  }
+}

@@ -1,0 +1,124 @@
+% Rysunek: architektura docelowa w AWS z oficjalnymi ikonami AWS Architecture Icons.
+% Wymaga w preambule: \usepackage{graphicx}, \usepackage{tikz},
+% \usetikzlibrary{positioning, arrows.meta, fit, backgrounds, calc}
+% oraz katalogu ikony-aws/ obok pliku głównego.
+\begin{figure}[htbp]
+\centering
+\definecolor{awsregion}{HTML}{00A4A6}
+\definecolor{awsvpc}{HTML}{8C4FFF}
+\newcommand{\awsikona}[3]{\node[inner sep=0pt] (#1) at (#2)
+  {\includegraphics[width=9mm]{ikony-aws/#3}};}
+\begin{tikzpicture}[
+  font=\scriptsize,
+  >={Stealth[length=2mm]},
+  lbl/.style={align=center, inner sep=1pt, font=\scriptsize},
+  num/.style={circle, draw, fill=white, inner sep=0.4pt, minimum size=3.6mm,
+              font=\tiny\bfseries},
+  flow/.style={->, thick},
+  side/.style={->, dashed, gray!60!black}
+]
+% ---------------- usługi ----------------
+\awsikona{client}{0.4,0}{uzytkownik.pdf}
+\node[lbl, below=1mm of client] (clientl) {Klient};
+
+\awsikona{s3}{2.8,0}{s3.pdf}
+\node[lbl, below=1mm of s3] (s3l) {Amazon S3\\\texttt{incoming/}\\\texttt{payloads/}\\\texttt{metadata/}};
+
+\awsikona{qin}{5.6,0}{sqs.pdf}
+\node[lbl, below=1mm of qin] (qinl) {Amazon SQS\\\texttt{dedup-incoming}};
+\node[inner sep=0pt] (dlq) at (5.6,-1.85) {\includegraphics[width=6mm]{ikony-aws/sqs-queue.pdf}};
+\node[lbl, right=1mm of dlq] {DLQ};
+
+\awsikona{gw}{8.4,0}{lambda.pdf}
+\node[lbl, below=1mm of gw] (gwl) {AWS Lambda\\\texttt{gateway-fn} (Go)\\CDC + SHA-256: $c$, $h$};
+
+\awsikona{ddb}{12.0,0}{dynamodb.pdf}
+\node[lbl, below=1mm of ddb] (ddbl) {Amazon DynamoDB\\\texttt{CHUNK\#}, \texttt{FILE\#},\\\texttt{IDEMP\#}};
+
+\awsikona{qsem}{7.2,-3.4}{sqs.pdf}
+\node[lbl, left=1.5mm of qsem] {Amazon SQS\\\texttt{dedup-semantic}\\(+ DLQ)};
+
+\awsikona{qres}{9.6,-3.4}{sqs.pdf}
+\node[lbl, right=1.5mm of qres] {Amazon SQS\\\texttt{dedup-results}\\(+ DLQ)};
+
+\awsikona{ai}{8.4,-6.5}{lambda.pdf}
+\node[lbl, below=1mm of ai] (ail) {AWS Lambda \texttt{ai-worker-fn}\\(obraz kontenera:\\SSCD, InfoGain)};
+
+\awsikona{dapi}{12.0,-6.5}{rds.pdf}
+\node[lbl, above=1mm of dapi] {RDS Data API\\(HTTPS)};
+
+\awsikona{sm}{14.0,-6.5}{secrets-manager.pdf}
+\node[lbl, below=1mm of sm] (sml) {AWS Secrets\\Manager};
+
+\awsikona{aur}{12.0,-9.7}{aurora.pdf}
+\node[lbl, below=1mm of aur] (aurl) {Amazon Aurora PostgreSQL\\Serverless v2 + pgvector};
+
+\awsikona{ecr}{8.4,-9.9}{ecr.pdf}
+\node[lbl, below=1mm of ecr] (ecrl) {Amazon ECR\\(obraz funkcji)};
+
+\awsikona{cw}{2.8,-9.9}{cloudwatch.pdf}
+\node[lbl, below=1mm of cw] (cwl) {Amazon CloudWatch\\(logi, metryki,\\alarmy DLQ)};
+
+% ---------------- grupy ----------------
+\coordinate (top) at (8.4,1.5);
+\coordinate (toplbl) at (8.4,2.1);
+\begin{scope}[on background layer]
+  \node[draw=awsvpc, thick, inner xsep=3mm, inner ysep=3mm, fit=(aur)(aurl),
+        yshift=2.5mm, minimum height=0pt,
+        label={[anchor=north west, inner sep=1.5pt]north west:%
+          \includegraphics[width=4.5mm]{ikony-aws/grupa-vpc.pdf}\,%
+          \raisebox{1.2mm}{VPC}}] (vpc) {};
+  \node[draw=awsregion, thick, dashed, inner xsep=4mm, inner ysep=4mm,
+        fit=(s3)(top)(toplbl)(ddbl)(sm)(sml)(vpc)(cwl)(ecrl)(dlq),
+        label={[anchor=north west, inner sep=1.5pt]north west:%
+          \includegraphics[width=4.5mm]{ikony-aws/grupa-region.pdf}\,%
+          \raisebox{1.2mm}{\small Region eu-central-1}}] (region) {};
+\end{scope}
+
+% ---------------- przepływ ----------------
+\coordinate (x6)  at (8.05,0);
+\coordinate (x11) at (8.75,0);
+\coordinate (x7)  at (8.15,0);
+\coordinate (x10) at (8.65,0);
+% 1: zapis do incoming/
+\draw[flow] (client) -- node[num, above=1pt] {1} (s3);
+% 2: powiadomienie s3:ObjectCreated:* -> SQS
+\draw[flow] (s3) -- node[num, above=1pt] {2} (qin);
+\draw[side] (qinl) -- (dlq);
+% 3: mapowanie źródła zdarzeń -> gateway-fn
+\draw[flow] (qin) -- node[num, above=1pt] {3} (gw);
+% 4 i 12: odczyt obiektu i zapisy końcowe w S3
+\draw[flow, <->] (gw.north) |- (top) -| node[num, pos=0.25, above=1pt] {4}
+  node[num, pos=0.42, above=1pt] {12} (s3.north);
+% 5: indeks duplikatów binarnych i rekord idempotencji
+\draw[flow, <->] (gw) -- node[num, above=1pt] {5} (ddb);
+% 6: przekazanie do etapu semantycznego
+\draw[flow] (gwl.south -| x6) |- node[num, pos=0.3, left=1pt] {6} (7.2,-2.4) -- (qsem.north);
+% 7: mapowanie źródła zdarzeń -> ai-worker-fn
+\draw[flow] (qsem.south) |- node[num, pos=0.25, left=1pt] {7} (8.15,-5.3) -- (ai.north -| x7);
+% 8: odczyt obrazu przez ai-worker-fn
+\draw[flow] (s3l.south) |- node[num, pos=0.75, above=1pt] {8} (ai.west);
+% 9: transakcja decyzji przez Data API
+\draw[flow, <->] (ai) -- node[num, above=1pt] {9} (dapi);
+\draw[flow, <->] (dapi) -- (aur);
+\draw[side] (dapi) -- (sm);
+% 10: status decyzji
+\draw[flow] (ai.north -| x10) -- (8.65,-5.3) -| node[num, pos=0.75, right=1pt] {10} (qres.south);
+% 11: mapowanie źródła zdarzeń -> gateway-fn (finalizacja)
+\draw[flow] (qres.north) |- (8.75,-2.4) -- node[num, pos=0.5, right=1pt] {11} (gwl.south -| x11);
+% zależności pomocnicze
+\draw[side] (ecr) -- (ail);
+\end{tikzpicture}
+\caption{Architektura docelowa wdrożenia w regionie eu-central-1. Numery oznaczają
+kolejność przepływu: 1 -- zapis obiektu pod prefiksem \texttt{incoming/};
+2 -- powiadomienie \texttt{s3:ObjectCreated:*} do kolejki; 3, 7, 11 -- wywołania
+funkcji przez mapowanie źródła zdarzeń SQS; 4 -- odczyt obiektu, wyznaczenie skrótu $c$
+pierwszego fragmentu CDC i, po trafieniu, skrótu $h$ całego pliku; 5 -- \texttt{Query}
+i \texttt{GetItem} w indeksie duplikatów binarnych oraz rekord idempotencji;
+6 -- przekazanie do etapu semantycznego; 8 -- odczyt obrazu przez \texttt{ai-worker-fn};
+9 -- transakcja decyzji z blokadą doradczą; 10 -- status AI Workera; 12 -- zapisy
+końcowe w S3 i DynamoDB oraz usunięcie obiektu z \texttt{incoming/}. Funkcje Lambda
+działają poza VPC, klaster Aurora w podsieciach prywatnych VPC, a linie przerywane oznaczają zależności pomocnicze. Opracowanie własne;
+ikony usług: AWS Architecture Icons.}
+\label{fig:aws-architektura}
+\end{figure}

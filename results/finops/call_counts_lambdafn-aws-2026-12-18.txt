@@ -1,0 +1,9 @@
+CALLS inserted binary: dynamo.QueryChunkCandidates=1 idempotency.Claim=1 incoming.Download=1 sqs.SendMessage=1
+CALLS inserted final : dynamo.PutChunkFull=1 dynamo.PutFileByName=1 idempotency.Complete=1 incoming.CopyToPayload=1 incoming.Delete=1 s3.UploadMetadata=1
+CALLS hash_duplicate binary: dynamo.GetByChunkAndFull=1 dynamo.QueryChunkCandidates=1 idempotency.Claim=1 idempotency.Complete=1 incoming.Delete=1 incoming.Download=1 s3.UploadMetadata=1
+CALLS duplicate_rejected binary: dynamo.QueryChunkCandidates=1 idempotency.Claim=1 incoming.Download=1 sqs.SendMessage=1
+CALLS duplicate_rejected final : idempotency.Complete=1 incoming.Delete=1 s3.UploadMetadata=1
+CALLS replaced binary: dynamo.QueryChunkCandidates=1 idempotency.Claim=1 incoming.Download=1 sqs.SendMessage=1
+CALLS replaced final : dynamo.DeleteChunkFull=1 dynamo.DeleteFileByName=1 dynamo.GetFileByName=1 dynamo.PutChunkFull=1 dynamo.PutFileByName=1 idempotency.Complete=1 incoming.CopyToPayload=1 incoming.Delete=1 s3.DeleteMetadata=1 s3.DeleteObject=1 s3.UploadMetadata=1
+--- PASS: TestZZCallCount (0.34s)
+ok  	s3-dedup-engine/services/gateway/internal/lambdafn	1.087s

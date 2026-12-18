@@ -1,0 +1,30 @@
+% R5: poglądowy rzut 2D przestrzeni wektorów jednostkowych i stożków progu
+% d_cos <= 0,60  <=>  kąt <= arccos(0,40) ~ 66,4 st.;  d_cos <= 0,25  <=>  kąt <= arccos(0,75) ~ 41,4 st.
+\begin{tikzpicture}[
+    every node/.style={font=\small},
+    vec/.style={-{Stealth[length=2.4mm]}, line width=0.9pt},
+    note/.style={font=\footnotesize, anchor=west, align=left},
+  ]
+  \def\R{2.9}
+  \def\q{90}
+  % stożki progu wokół wektora zapytania q
+  \fill[blue!8] (0,0) -- ({\q-66.4}:\R) arc[start angle={\q-66.4}, end angle={\q+66.4}, radius=\R] -- cycle;
+  \fill[blue!20] (0,0) -- ({\q-41.4}:\R) arc[start angle={\q-41.4}, end angle={\q+41.4}, radius=\R] -- cycle;
+  \draw[black!45, line width=0.5pt] (-10:\R) arc[start angle=-10, end angle=190, radius=\R];
+  \foreach \a in {-66.4, 66.4} {\draw[black!60, dashed, line width=0.5pt] (0,0) -- ({\q+\a}:\R);}
+  \foreach \a in {-41.4, 41.4} {\draw[black!60, line width=0.5pt] (0,0) -- ({\q+\a}:\R);}
+  \draw[black!60] ({\q}:1.0) arc[start angle=\q, end angle={\q-66.4}, radius=1.0];
+  \node[font=\footnotesize, anchor=west] at ({\q-30}:1.1) {$66{,}4^\circ$};
+  % wektory
+  \draw[vec, black] (0,0) -- ({\q}:\R) node[above] {$\mathbf{q}$ (zapytanie)};
+  \draw[vec, blue!70!black] (0,0) -- ({\q-35}:\R) node[above right] {$\mathbf{r}_1$};
+  \draw[vec, orange!80!black] (0,0) -- ({\q+60}:\R) node[above left] {$\mathbf{r}_2$};
+  % legenda i opis
+  \fill[blue!20] (3.5,3.05) rectangle (3.8,3.3);
+  \node[note] at (3.9,3.17) {$d_{\cos}\leq0{,}25$ (kąt $\leq41{,}4^\circ$)};
+  \fill[blue!8, draw=black!30] (3.5,2.45) rectangle (3.8,2.7);
+  \node[note] at (3.9,2.57) {$d_{\cos}\leq0{,}60$ (kąt $\leq66{,}4^\circ$)};
+  \node[note] at (3.5,1.7) {$\mathbf{r}_1$: najbliższy sąsiad, $d_{\cos}(\mathbf{q},\mathbf{r}_1)=1-\cos35^\circ\approx0{,}18$};
+  \node[note] at (3.5,1.1) {$\mathbf{r}_2$: w progu $0{,}60$, $d_{\cos}(\mathbf{q},\mathbf{r}_2)=1-\cos60^\circ=0{,}50$};
+  \node[note] at (3.5,0.5) {$d_{\cos}(\mathbf{r}_1,\mathbf{r}_2)=1-\cos95^\circ\approx1{,}09>0{,}60$};
+\end{tikzpicture}

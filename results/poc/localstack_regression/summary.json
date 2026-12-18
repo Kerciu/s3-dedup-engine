@@ -1,0 +1,37 @@
+{
+  "description": "Brama CLI na LocalStack 3.7.2 + pgvector 0.8.7 (Docker Compose), 16 plików Near Duplicate Dataset (pierwsze 16 nazw z katalogu Pair/ w porządku leksykograficznym), --workers 1, --threshold 0.60, stan zerowany (compose down -v) przed każdym przebiegiem; porównanie pola outcome z events.jsonl.",
+  "date": "2026-12-18",
+  "files": 16,
+  "outcome_counts": {
+    "after_T1_e5fd7f1": {
+      "hash_duplicate": 1,
+      "inserted": 1,
+      "replaced": 5,
+      "semantic_duplicate": 9
+    },
+    "after_T3_a22acf5": {
+      "hash_duplicate": 1,
+      "inserted": 1,
+      "replaced": 5,
+      "semantic_duplicate": 9
+    },
+    "after_all_bb28a20": {
+      "hash_duplicate": 1,
+      "inserted": 1,
+      "replaced": 5,
+      "semantic_duplicate": 9
+    },
+    "before_af68023": {
+      "hash_duplicate": 1,
+      "inserted": 1,
+      "replaced": 5,
+      "semantic_duplicate": 9
+    }
+  },
+  "identical_to_before": {
+    "after_T1_e5fd7f1": true,
+    "after_T3_a22acf5": true,
+    "after_all_bb28a20": true,
+    "before_af68023": true
+  }
+}

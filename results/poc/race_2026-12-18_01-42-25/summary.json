@@ -1,0 +1,53 @@
+{
+  "date": "2026-12-18T01:42:25",
+  "commit": "234a26170978b99437e6ec28c564cc73b6663226",
+  "code_dirty": false,
+  "parameters": {
+    "pairs_requested": 200,
+    "seed": 7,
+    "threshold": 0.6,
+    "pairs_drawn": 200,
+    "pairs_over_threshold_rejected": 78,
+    "pairs_used": 122,
+    "pgvector": "0.8.7",
+    "torch": "2.14.1+cpu",
+    "torch_threads": 6,
+    "python": "3.12.6",
+    "platform": "Windows-11-10.0.26300-SP0",
+    "pg_lock_id": 74821001,
+    "isolation": "READ COMMITTED (server default)",
+    "embeddings": "computed",
+    "sample": {
+      "ref": 200,
+      "exact_dup": 0,
+      "augmented": 200,
+      "distractor": 0
+    }
+  },
+  "variants": {
+    "locked": {
+      "pairs": 122,
+      "violations": 0,
+      "inserted_plus_duplicate_rejected": 70,
+      "inserted_plus_replaced": 52,
+      "other": 0,
+      "rows_in_table": 122,
+      "rows_expected_without_race": 122,
+      "resolve_ms_median": 37.60695003438741,
+      "resolve_ms_p95": 46.77105501177721,
+      "resolve_calls": 244
+    },
+    "unlocked": {
+      "pairs": 122,
+      "violations": 114,
+      "inserted_plus_duplicate_rejected": 2,
+      "inserted_plus_replaced": 6,
+      "other": 0,
+      "rows_in_table": 236,
+      "rows_expected_without_race": 122,
+      "resolve_ms_median": 32.31004998087883,
+      "resolve_ms_p95": 40.11755500105209,
+      "resolve_calls": 244
+    }
+  }
+}

@@ -1,0 +1,7 @@
+# Large artifacts regenerated deterministically by the notebooks (pre-commit
+# limits files to 500 KB): SSCD embeddings, the full list of crystal0801 pairs
+# and raw per-run event logs.
+*.npy
+tune_threshold/crystal_pairs.csv
+eval_meta/**/events_raw.jsonl
+eval_meta/**/ai_events.jsonl

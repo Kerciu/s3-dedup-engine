@@ -1,0 +1,67 @@
+{
+  "date": "2026-11-28T23:29:15+01:00",
+  "commit": "971713f12c4f2ec3fde32f5ee294752d719ca946",
+  "dirty_files": [
+    "M WUT-Thesis/tex/img/ch5/w1-rozklad-odleglosci.pdf",
+    " M WUT-Thesis/tex/img/ch5/w1-rozklad-odleglosci.png",
+    " M WUT-Thesis/tex/img/ch5/w2-roc.pdf",
+    " M WUT-Thesis/tex/img/ch5/w2-roc.png",
+    " M WUT-Thesis/tex/img/ch5/w3-tpr-fpr.pdf",
+    " M WUT-Thesis/tex/img/ch5/w3-tpr-fpr.png",
+    " M results/tune_threshold/crystal_metrics.json",
+    " M results/tune_threshold/crystal_sweep.csv",
+    " M results/tune_threshold/disc_metrics.json",
+    " M results/tune_threshold/run_meta.json",
+    "?? results/tune_threshold/crystal_cv.json",
+    "?? results/tune_threshold/crystal_nn_metrics.json",
+    "?? results/tune_threshold/crystal_nn_sweep.csv"
+  ],
+  "params": {
+    "thresholds": [
+      0.1,
+      0.25,
+      0.4,
+      0.6
+    ],
+    "max_pairs_legacy": 200,
+    "seed": 7,
+    "grid": [
+      0.0,
+      1.5,
+      0.01
+    ],
+    "nn_targets": [
+      0.01,
+      0.05
+    ],
+    "pair_targets": [
+      0.01,
+      0.001
+    ],
+    "cv_folds": 5,
+    "bootstrap": {
+      "reps": 2000,
+      "seed": 7
+    }
+  },
+  "python": "3.12.6",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "cpu": "AMD Ryzen 5 4600H with Radeon Graphics",
+  "logical_cpus": 12,
+  "ram_bytes": 17042837504,
+  "torch": "2.14.1+cpu",
+  "torch_threads": 6,
+  "libraries": {
+    "numpy": "2.5.3",
+    "scipy": "1.18.1",
+    "pandas": "3.1.1",
+    "matplotlib": "3.11.2",
+    "pillow": "12.3.0"
+  },
+  "sscd_weights": {
+    "repo": "m3/sscd-copy-detection",
+    "file": "sscd_disc_mixup.torchscript.pt",
+    "revision": "a76722d361b7d138325118de82afa026a3985e4f",
+    "sha256": "9f26bd4c848cc19b73d2ae92eea6e04886f61a7b764ceb7a13aeee62e6a6db56"
+  }
+}

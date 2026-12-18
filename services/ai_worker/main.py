@@ -22,8 +22,14 @@ from const.grpc import (
     SPOOL_MAX_BYTES,
 )
 from db import EmbeddingRepository
-from embeddings.sscd import SscdEmbedder, get_embedder
+from embeddings.sscd import (
+    SscdEmbedder,
+    configure_threads,
+    current_threads,
+    get_embedder,
+)
 from events import append_event
+from imaging import DECODE_ERRORS
 from logger import get_logger, setup_logging
 from pb import dedup_pb2, dedup_pb2_grpc
 from quality.score import QualityScorer, get_scorer
@@ -106,12 +112,21 @@ class ImageDedupService(dedup_pb2_grpc.ImageDedupServiceServicer):
                 image.declared_size,
                 image.spilled_to_disk,
             )
-            score_started = time.perf_counter()
-            quality = self.scorer.score(image.reader())
-            score_ms = (time.perf_counter() - score_started) * 1000
-            embed_started = time.perf_counter()
-            embedding = self.embedder.embed(image.reader())
-            embed_ms = (time.perf_counter() - embed_started) * 1000
+            try:
+                score_started = time.perf_counter()
+                quality = self.scorer.score(image.reader())
+                score_ms = (time.perf_counter() - score_started) * 1000
+                embed_started = time.perf_counter()
+                embedding = self.embedder.embed(image.reader())
+                embed_ms = (time.perf_counter() - embed_started) * 1000
+            except DECODE_ERRORS as exc:
+                # The client's bytes are at fault (not an image, truncated, too
+                # large): INVALID_ARGUMENT instead of the default UNKNOWN.
+                log.warning("cannot decode %s: %s", image.image_key, exc)
+                context.abort(
+                    grpc.StatusCode.INVALID_ARGUMENT,
+                    f"cannot decode image {image.image_key}: {exc}",
+                )
 
         log.info(
             "quality key=%s total=%.4f resolution=%.4f sharpness=%.4f contrast=%.4f",
@@ -144,6 +159,7 @@ class ImageDedupService(dedup_pb2_grpc.ImageDedupServiceServicer):
                 "score_ms": round(score_ms, 3),
                 "embed_ms": round(embed_ms, 3),
                 "resolve_ms": round(resolve_ms, 3),
+                "torch_threads": current_threads(),
             }
         )
         return dedup_pb2.ProcessImageResponse(
@@ -162,6 +178,12 @@ class ImageDedupService(dedup_pb2_grpc.ImageDedupServiceServicer):
         if image.received_bytes == 0:
             context.abort(
                 grpc.StatusCode.INVALID_ARGUMENT, "image stream contained no data"
+            )
+        if image.declared_size and image.received_bytes != image.declared_size:
+            context.abort(
+                grpc.StatusCode.INVALID_ARGUMENT,
+                f"stream carried {image.received_bytes} of "
+                f"{image.declared_size} declared bytes",
             )
 
 
@@ -257,6 +279,12 @@ def install_shutdown_signals(event: threading.Event) -> None:
 def main() -> None:
     """Runs the worker until a signal requests a graceful shutdown."""
     setup_logging()
+    threads = configure_threads(GRPC_MAX_WORKERS)
+    log.info(
+        "torch intra-op threads=%d for %d concurrent requests",
+        threads,
+        GRPC_MAX_WORKERS,
+    )
     shutdown = threading.Event()
     install_shutdown_signals(shutdown)
 

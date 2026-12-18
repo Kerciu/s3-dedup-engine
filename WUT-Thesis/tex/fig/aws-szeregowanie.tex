@@ -1,0 +1,64 @@
+% Rys. 5.3: dwa równoległe wywołania A i B dla pary duplikatów percepcyjnych przy trzech
+% sposobach szeregowania decyzji. Schemat jakościowy: długości odcinków nie są
+% pomiarami. Decyzja odpowiada db.decide (services/ai_worker/db.py).
+\begin{tikzpicture}[
+    every node/.style={font=\scriptsize},
+    emb/.style={draw=black!70, fill=black!12, minimum height=0.42cm, inner sep=0pt},
+    dec/.style={draw=black!70, fill=blue!18, minimum height=0.42cm, inner sep=0pt},
+    wait/.style={draw=black!60, dashed, fill=white, minimum height=0.42cm, inner sep=0pt},
+    res/.style={anchor=west, font=\scriptsize\ttfamily},
+    title/.style={anchor=west, font=\small},
+    lane/.style={anchor=east, font=\small},
+  ]
+  % \bar{x0}{x1}{y}{styl}{tekst}
+  \newcommand{\odc}[5]{\node[#4, minimum width=#2cm-#1cm, anchor=west] at (#1,#3) {#5};}
+
+  % ---------- (a) bez szeregowania ----------
+  \node[title] at (-0.9,0.75) {(a) bez szeregowania};
+  \node[lane] at (-0.1,0) {A}; \node[lane] at (-0.1,-0.65) {B};
+  \odc{0}{3}{0}{emb}{InfoGain, SSCD}
+  \odc{3}{5}{0}{dec}{brak sąsiada}
+  \node[res] at (5.1,0) {inserted};
+  \odc{0.5}{3.5}{-0.65}{emb}{InfoGain, SSCD}
+  \odc{3.5}{5.5}{-0.65}{dec}{brak sąsiada}
+  \node[res] at (5.6,-0.65) {inserted};
+  \node[anchor=west, align=left, text=black!75] at (7.3,-0.3)
+      {oba odczyty widzą indeks bez drugiego\\wektora: dwa wiersze dla jednej kopii};
+
+  % ---------- (b) blokada doradcza ----------
+  \begin{scope}[yshift=-2.3cm]
+  \node[title] at (-0.9,0.75) {(b) blokada doradcza \texttt{pg\_advisory\_xact\_lock}};
+  \node[lane] at (-0.1,0) {A}; \node[lane] at (-0.1,-0.65) {B};
+  \odc{0}{3}{0}{emb}{InfoGain, SSCD}
+  \odc{3}{5}{0}{dec}{blokada, decyzja}
+  \node[res] at (5.1,0) {inserted};
+  \odc{0.5}{3.5}{-0.65}{emb}{InfoGain, SSCD}
+  \odc{3.5}{5}{-0.65}{wait}{czeka}
+  \odc{5}{7}{-0.65}{dec}{widzi wektor A}
+  \node[res] at (7.1,-0.65) {duplicate\_rejected | replaced};
+  \draw[black!50, dashed] (5,0.25) -- (5,-0.95);
+  \node[anchor=north, text=black!75] at (5,-0.95) {zatwierdzenie A};
+  \end{scope}
+
+  % ---------- (c) FIFO z jedną grupą ----------
+  \begin{scope}[yshift=-4.6cm]
+  \node[title] at (-0.9,0.75) {(c) kolejka FIFO z jedną grupą komunikatów};
+  \node[lane] at (-0.1,0) {A}; \node[lane] at (-0.1,-0.65) {B};
+  \odc{0}{3}{0}{emb}{InfoGain, SSCD}
+  \odc{3}{5}{0}{dec}{decyzja}
+  \node[res] at (5.1,0) {inserted};
+  \odc{0.5}{5}{-0.65}{wait}{komunikat czeka w kolejce}
+  \odc{5}{8}{-0.65}{emb}{InfoGain, SSCD}
+  \odc{8}{10}{-0.65}{dec}{widzi wektor A}
+  \node[res] at (10.1,-0.65) {duplicate\_rejected | replaced};
+  \end{scope}
+
+  % oś czasu i legenda
+  \draw[-{Stealth[length=2mm]}, black!70] (0,-6.35) -- (10.6,-6.35) node[anchor=west] {czas};
+  \node[emb, minimum width=0.6cm] at (0.3,-7.0) {};
+  \node[anchor=west] at (0.7,-7.0) {inferencja};
+  \node[dec, minimum width=0.6cm] at (4.3,-7.0) {};
+  \node[anchor=west] at (4.7,-7.0) {sekcja decyzji};
+  \node[wait, minimum width=0.6cm] at (7.6,-7.0) {};
+  \node[anchor=west] at (8.0,-7.0) {oczekiwanie};
+\end{tikzpicture}

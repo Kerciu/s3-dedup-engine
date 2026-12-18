@@ -24,6 +24,7 @@ const (
 	S3PayloadKeyPrefix        = "payloads/"
 	S3MetadataKeyPrefix       = "metadata/"
 	StreamChunkBytes          = 2 * 1024 * 1024
+	MaxImagePixels            = 50_000_000 // same limit as the AI worker (const/imaging.py)
 	ChunkFallbackBytes        = 64 * 1024
 	ChunkerPolynomial         = 0x3DA3358B4DC173
 	StatusInserted            = "inserted"

@@ -1,0 +1,119 @@
+============================================================================================================
+ RAPORT FINOPS: architektura docelowa s3-dedup-engine w AWS | cennik eu-central-1 z dnia 2026-12-18
+============================================================================================================
+
+[1] PARAMETRY (scenariusz)
+    X (semantyczne, odrzucone)    : 25.00%
+    Y (binarne 1:1, odrzucone)    : 25.00%
+    Z (podmiana lepszą jakością)  : 0.00%
+    Nowe unikalne (1-X-Y-Z)       : 50.00%
+    R_s = X+Y+Z/ratio             : 50.00% (ratio 1.000)
+    Średni plik                   : 2.50 MB -> 409.6 plików/GB
+    gateway-fn                    : 512 MB, arm64
+    ai-worker-fn                  : 3008 MB, x86_64
+    Czasy [ms] (dolna granica)    : etap binarny 53.8 (+ pełny skrót 267.7), zapisy końcowe 188.4 (+ podmiana 459.9), ai-worker-fn 242.3
+    Wiadomości na wywołanie/odbiór: 1 / 1; puste odbiory SQS: 0/mies. (założenie)
+    Zimne starty ai-worker-fn     : 0.00% x 2820 ms
+    Logi                          : 1024 B/wiadomość, retencja 14 dni
+    Obraz ECR                     : 0.639 GiB
+    DynamoDB free tier 25 GB      : nie
+
+[2] WYWOŁANIA NA JEDEN PLIK (wg kodu handlerów Lambda)
+    Wynik                              PUT COPY GET HEAD DEL DDB R DDB W SQS msg SQS req λ gw λ ai DataAPI SQL
+    Nowy plik (inserted)                 2    1   2    1   1  1.00     4       3       9    2    1       7   5
+    Dokładna kopia, odrzucona (Y)        2    0   1    0   1  2.00     2       1       3    1    0       0   0
+    Podobny, odrzucony (X)               2    0   2    1   1  1.00     2       3       9    2    1       7   5
+    Podobny, lepszy, podmieniony (Z)     2    1   2    1   3  2.00     6       3       9    2    1       8   6
+    Baseline: bezpośredni PutObject      1
+
+[3] KOSZT JEDNORAZOWY NA 1000 PLIKÓW [USD] (mieszanka wyników, miesiąc 1 wariantu A)
+    Kategoria                        aurora_pause     aurora_min   aurora_proxy      s3vectors
+    S3 (żądania)                         0.014575       0.014575       0.014575       0.014575
+    DynamoDB (żądania)                   0.002383       0.002383       0.002383       0.002383
+    SQS                                  0.003000       0.003000       0.003000       0.003000
+    Lambda gateway-fn                    0.002097       0.002097       0.002097       0.002097
+    Lambda ai-worker-fn                  0.009047       0.009047       0.009047       0.009047
+    RDS Data API                         0.002205       0.002205       0.000000       0.000000
+    Aurora I/O                           0.000825       0.000825       0.000825       0.000000
+    Aurora ACU (aktywność)               0.029167       0.014583       0.014583       0.000000
+    RDS Proxy (aktywność)                0.000000       0.000000       0.001875       0.000000
+    S3 Vectors (żądania)                 0.000000       0.000000       0.000000       0.015705
+    punkty końcowe VPC (GB)              0.000000       0.000000       0.000014       0.000000
+    CloudWatch Logs                      0.001538       0.001538       0.001538       0.001538
+    DynamoDB (rekordy EVENT#)            0.000032       0.000032       0.000032       0.000032
+    RAZEM narzędzie                      0.064867       0.050284       0.049968       0.048376
+    Baseline (1 PutObject)               0.005400       0.005400       0.005400       0.005400
+    Na 1000 plików jednego wyniku (aurora_pause):
+      Nowy plik (inserted)              : 0.083099
+      Dokładna kopia, odrzucona (Y)     : 0.017097
+      Podobny, odrzucony (X)            : 0.076174
+      Podobny, lepszy, podmieniony (Z)  : 0.088406
+
+[4] REKORDY PRZECHOWYWANE
+    DynamoDB FILE#<nazwa>/META               : 248 B + 100 B narzutu
+    DynamoDB CHUNK#<sha256>/FULL#<sha256>    : 211 B + 100 B narzutu
+    DynamoDB EVENT#<klucz>/EVENT (TTL 14 dni): 142 B + 100 B narzutu
+    S3 metadata/<plik>.json (Nowy plik (inserted)              ): 298 B
+    S3 metadata/<plik>.json (Dokładna kopia, odrzucona (Y)     ): 320 B
+    S3 metadata/<plik>.json (Podobny, odrzucony (X)            ): 344 B
+    S3 metadata/<plik>.json (Podobny, lepszy, podmieniony (Z)  ): 344 B
+    Wektor S3 Vectors                        : 2092 B
+    Wektor w Aurora (wiersz + HNSW, szacunek): 4608 B
+    Wiersz dedup_decisions (szacunek)        : 256 B
+    Ładunek żądania Data API z wektorem      : 7170 B -> 1 jedn. po 32 KB
+
+[5] KOSZTY STAŁE [USD/mies.] (miesiąc bez ruchu)
+    Składnik                         aurora_pause     aurora_min   aurora_proxy      s3vectors
+    ECR (obraz ai-worker-fn)               0.0639         0.0639         0.0639         0.0639
+    CloudWatch (alarmy DLQ)                0.3000         0.3000         0.3000         0.3000
+    Secrets Manager (sekret)               0.4000         0.4000         0.4000         0.0000
+    Aurora (minimum ACU)                   0.0000        51.1000        51.1000         0.0000
+    RDS Proxy (minimum)                    0.0000         0.0000         6.5700         0.0000
+    punkty końcowe VPC (godziny)           0.0000         0.0000        35.0400         0.0000
+    RAZEM                                  0.7639        51.8639        93.4739         0.3639
+
+------------------------------------------------------------------------------------------------------------
+ [6] WARIANT A: zbiór 1,000 GB wgrany raz, potem nic nie przybywa
+------------------------------------------------------------------------------------------------------------
+    Wariant indeksu                                            mies. 1 (jedn.) utrzym./mies.                     zwrot           V_min
+    Aurora Serverless v2, min. 0 ACU (auto-pauza), Data API             $26.57        $13.17    2.15 mies. (~65.4 dni)        63.16 GB
+    Aurora Serverless v2, min. 0,5 ACU, Data API                        $20.60        $64.27      nigdy (w horyzoncie)     4,287.94 GB
+    Aurora Serverless v2, min. 0,5 ACU, RDS Proxy + VPC                 $20.47       $105.88      nigdy (w horyzoncie)     7,728.12 GB
+    Amazon S3 Vectors (bez transakcji)                                  $19.81        $12.68    1.49 mies. (~45.3 dni)        29.87 GB
+    Baseline: PutObject $2.21, S3 $24.50/mies.
+
+    Minimalny jednorazowy zbiór V [GB], aby po M miesiącach wyjść na zero:
+    Wariant indeksu                                                   M=1        M=3        M=6       M=12       M=24       M=36
+    Aurora Serverless v2, min. 0 ACU (auto-pauza), Data API             ∞        192         95         76         69         67
+    Aurora Serverless v2, min. 0,5 ACU, Data API                        ∞      8,692      5,743      4,910      4,578      4,477
+    Aurora Serverless v2, min. 0,5 ACU, RDS Proxy + VPC                 ∞     15,552     10,325      8,840      8,247      8,066
+    Amazon S3 Vectors (bez transakcji)                                  ∞         57         39         34         32         31
+
+------------------------------------------------------------------------------------------------------------
+ [7] WARIANT B: napływ 100 GB / mies.
+------------------------------------------------------------------------------------------------------------
+    Aurora Serverless v2, min. 0 ACU (auto-pauza), Data API    zwrot: 4.59 mies. (~139.8 dni)      pierwszy miesiąc na plus: 3
+    Aurora Serverless v2, min. 0,5 ACU, Data API               zwrot: 87.80 mies. (~2,672.5 dni)   pierwszy miesiąc na plus: 45
+    Aurora Serverless v2, min. 0,5 ACU, RDS Proxy + VPC        zwrot: nigdy (w horyzoncie)         pierwszy miesiąc na plus: 79
+    Amazon S3 Vectors (bez transakcji)                         zwrot: 2.70 mies. (~82.2 dni)       pierwszy miesiąc na plus: 2
+
+    Minimalny miesięczny napływ v [GB/mies.], aby po M miesiącach wyjść na zero:
+    Wariant indeksu                                                   M=1        M=3        M=6       M=12       M=24       M=36
+    Aurora Serverless v2, min. 0 ACU (auto-pauza), Data API             ∞          ∞       42.5       14.1        6.0        3.8
+    Aurora Serverless v2, min. 0,5 ACU, Data API                        ∞    8,932.6    2,165.6      861.0      390.5      252.5
+    Aurora Serverless v2, min. 0,5 ACU, RDS Proxy + VPC                 ∞   15,748.4    3,882.1    1,548.5      703.1      454.8
+    Amazon S3 Vectors (bez transakcji)                                  ∞       52.2       14.4        5.9        2.7        1.7
+
+[8] WZORY ZAMKNIĘTE (płaska stawka S3 pierwszego progu, bez wybudzeń)
+    aurora_pause  I = 0.024358 $/GB, S = 0.012095 $/GB-mies., F = 0.7639 $/mies., V_min = F/S = 63.16 GB, T_A(V) = V I/(V S - F) = 2.15 mies. (~65.4 dni)
+    aurora_min    I = 0.018384 $/GB, S = 0.012095 $/GB-mies., F = 51.8639 $/mies., V_min = F/S = 4,287.94 GB, T_A(V) = V I/(V S - F) = nigdy (w horyzoncie)
+    aurora_proxy  I = 0.018255 $/GB, S = 0.012095 $/GB-mies., F = 93.4739 $/mies., V_min = F/S = 7,728.12 GB, T_A(V) = V I/(V S - F) = nigdy (w horyzoncie)
+
+[9] WRAŻLIWOŚĆ: PAMIĘĆ ai-worker-fn (czas trwania stały, mediana lokalna)
+        MB     aurora_pause $/1000       aurora_min $/1000     aurora_proxy $/1000        s3vectors $/1000
+      1769                0.061203                0.046619                0.046303                0.044711
+      3008                0.064867                0.050284                0.049968                0.048376
+     10240                0.086258                0.071674                0.071359                0.069766
+============================================================================================================
+
+zapisano CSV w ..\..\results\finops\eu-central-1-aws-2026-12-18

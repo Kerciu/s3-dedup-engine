@@ -1,0 +1,18 @@
+{
+  "date": "2026-11-28T23:20:35+01:00",
+  "commit": "3e347fe457304b56e44872643a658115bb383f13",
+  "dirty_files": [
+    "?? results/baseline_phash/"
+  ],
+  "python": "3.12.6",
+  "platform": "Windows-11-10.0.26200-SP0",
+  "libraries": {
+    "imagehash": "4.3.2",
+    "pillow": "12.3.0",
+    "numpy": "2.5.3",
+    "pandas": "3.1.1",
+    "PyWavelets": "1.10.0"
+  },
+  "photos": 456,
+  "disc_items": 1400
+}
