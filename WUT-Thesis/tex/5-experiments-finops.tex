@@ -1,14 +1,14 @@
 \clearpage % Rozdziały zaczynamy od nowej strony.
-\section{Ewaluacja, strojenie progów i analiza efektywności (FinOps)}
+\section{Ewaluacja, pomiary i analiza kosztów}
 \label{chap:ewaluacja-i-finops}
 
-Pomiary potwierdzają, że model SSCD oddziela kopie od różnych obrazów. Na trudnych parach ze zbioru DISC2021 domyślny próg \(0{,}60\) nie dał żadnego fałszywego alarmu, a w działającym potoku błędnie dopasowano jeden z 1200 plików bez odpowiednika w magazynie. Dla zdjęć produktów z \textit{Near Duplicate Dataset} ten sam próg jest za wysoki: w około połowie przypadków pierwsze zdjęcie nowego produktu ma w zasięgu progu zdjęcie innego produktu. Koszt analizy obrazu w AI Workerze wyznacza prawie w całości obliczenie wektora SSCD. Analiza FinOps pokazuje z kolei, że opłacalność bramy zależy przede wszystkim od rozmiaru plików. Przy pliku 2,5~MB lokalny indeks wektorowy zwraca się w ciągu kilku dni, gdy duplikaty stanowią połowę strumienia, i w ciągu około dwóch tygodni przy udziałach zmierzonych w próbie. Przy plikach z próby DISC2021, średnio 0,16~MB, zwrot następuje dopiero po prawie dziesięciu miesiącach.
+Pomiary potwierdzają, że model SSCD oddziela kopie od różnych obrazów. Na trudnych parach ze zbioru DISC2021 domyślny próg \(0{,}60\) nie dał żadnego fałszywego alarmu, a w ocenie działającego potoku fałszywym dopasowaniem zakończył się 1 z 1200 plików, których odpowiednika nie było w magazynie. Zdjęciom produktów ze zbioru \textit{Near Duplicate Dataset} ten próg nie odpowiada: w około połowie przypadków pierwsze zdjęcie nowego produktu ma w zasięgu progu zdjęcie innego produktu. Czas analizy obrazu w AI Workerze wyznacza prawie w całości obliczenie wektora SSCD. Prototyp wdrożenia z rozdziału~\ref{chap:aws} nie był uruchomiony na koncie AWS, więc jego weryfikacja obejmuje testy, regresję bramy CLI i lokalny eksperyment wyścigu: bez blokady doradczej obie decyzje pary bliskich duplikatów zakończyły się wstawieniem w 114 ze 122 par, a z blokadą w żadnej. Model kosztów architektury docelowej wskazuje, że przy połowie duplikatów i pliku 2,5~MB wariant z Aurorą wstrzymywaną przy braku ruchu zwraca wsad 1000~GB po 2,15 miesiąca, a warianty ze stałą pojemnością bazy wymagają kilku terabajtów danych.
 
 % -------------------------------------------------------------------------
-\subsection{Metodologia eksperymentu i przygotowanie danych}
+\subsection{Metodologia i dane}
 \label{sec:metodologia-eksperymentu}
 
-Pomiary wykonano na komputerze z procesorem AMD Ryzen 5 4600H (6 rdzeni, 12 wątków) i 16~GB pamięci RAM pod systemem Windows 11. Notatniki i skrypty pomiarowe działały w Pythonie 3.12.6 z biblioteką \texttt{torch} 2.14.1 w wersji na CPU, a wektory SSCD liczono tym samym kodem i tymi samymi wagami co w AI Workerze (suma SHA-256 pliku wag w załączniku~\ref{app:parametry}). Obraz AI Workera instaluje te same wersje bibliotek. Dla 20 zdjęć wylosowanych z ziarnem 7 wektory policzone na komputerze gospodarza i w kontenerze różnią się co najwyżej o \(1{,}8\cdot10^{-7}\) na współrzędnej, a ich odległość kosinusowa nie przekracza \(7{,}1\cdot10^{-13}\) (plik \texttt{results/x4\_embed\_parity/host\_vs\_container.json}). Progi wyznaczone poza kontenerem odpowiadają więc decyzjom AI Workera. Konfigurację usług opisano w podrozdziale~\ref{subsec:architektura-hybrydowa}; wersje oprogramowania i parametry przebiegów zestawiono w tabelach~\ref{tab:app-wersje} i~\ref{tab:app-parametry}, a wszystkie liczby w tym rozdziale pochodzą z plików zapisanych przez notatniki i skrypty w katalogu \texttt{results/} repozytorium.
+Pomiary wykonano na komputerze z procesorem AMD Ryzen 5 4600H (6 rdzeni, 12 wątków) i 16~GB pamięci RAM pod systemem Windows 11. Notatniki i skrypty pomiarowe działały w Pythonie 3.12.6 z biblioteką \texttt{torch} 2.14.1 w wersji na CPU, a wektory SSCD liczono tym samym kodem i tymi samymi wagami co w AI Workerze (suma SHA-256 pliku wag w załączniku~\ref{app:parametry}). Obraz AI Workera instaluje te same wersje bibliotek. Dla 20 zdjęć wylosowanych z ziarnem 7 wektory policzone na komputerze gospodarza i w kontenerze różnią się co najwyżej o \(1{,}8\cdot10^{-7}\) na współrzędnej, a ich odległość kosinusowa nie przekracza \(7{,}1\cdot10^{-13}\) (plik \texttt{results/x4\_embed\_parity/host\_vs\_container.json}). Progi wyznaczone poza kontenerem odpowiadają więc decyzjom AI Workera. Konfigurację usług środowiska referencyjnego opisano w podrozdziale~\ref{subsec:architektura-hybrydowa}; wersje oprogramowania i parametry przebiegów zestawiono w tabelach~\ref{tab:app-wersje} i~\ref{tab:app-parametry}, a wszystkie liczby w tym rozdziale pochodzą z plików zapisanych przez notatniki i skrypty w katalogu \texttt{results/} repozytorium.
 
 Wykorzystano dwa zbiory danych opisane w podrozdziale~\ref{sec:ewaluacja-progów}, których liczności podaje tabela~\ref{tab:zbiory}. Zbiór \textit{Near Duplicate Dataset} posłużył do analizy rozkładu odległości na wszystkich parach zdjęć. Ze zbioru DISC2021 wylosowano z ziarnem 7 próbę zgodną z procedurą notatnika \texttt{eval\_meta.ipynb}, z której pochodzą pary do analizy progu oraz obrazy do pomiaru czasu kroków AI Workera.
 
@@ -31,7 +31,31 @@ DISC2021, pary do analizy progu & 200 par pozytywnych (zapytanie i jego referenc
 \end{tabular}
 \end{table}
 
-Strojenie progu wykonuje notatnik \texttt{tune\_threshold.ipynb}, który wyznacza wektory wszystkich zdjęć i odległości wszystkich par. Czas kroków AI Workera przed transakcją PostgreSQL, czyli oceny jakości i wyznaczenia wektora, zmierzył skrypt \texttt{bench\_ai.py}, wywołujący te same funkcje co serwer gRPC kolejno dla każdego obrazu próby DISC2021, a model kosztów liczy skrypt \texttt{finops.py} z cennikiem regionu \texttt{eu-central-1}; oba znajdują się w katalogu \texttt{scripts} repozytorium. Przebiegi deterministyczne, czyli analiza par i model kosztów, nie wymagały powtórzeń. Ocenę całego potoku w trybie A, opisaną w podrozdziale~\ref{sec:ewaluacja-progów}, wykonano dla ziaren 7, 11 i 13, każdą od czystego stanu magazynów, a przebieg z ziarnem 7 powtórzono w celu sprawdzenia powtarzalności. Notatnik \texttt{eval\_meta.ipynb} uruchomił bramę na komputerze gospodarza, a AI Workera, PostgreSQL i LocalStack w kontenerach maszyny wirtualnej Docker z 12 procesorami i 3,8~GiB pamięci.
+Strojenie progu wykonuje notatnik \texttt{tune\_threshold.ipynb}, który wyznacza wektory wszystkich zdjęć i odległości wszystkich par. Czas kroków AI Workera przed transakcją PostgreSQL, czyli oceny jakości i wyznaczenia wektora, zmierzył skrypt \texttt{bench\_ai.py}, wywołujący te same funkcje co serwer gRPC kolejno dla każdego obrazu próby DISC2021, a model kosztów architektury docelowej liczy skrypt \texttt{finops.py}; oba znajdują się w katalogu \texttt{scripts} repozytorium. Przebiegi deterministyczne, czyli analiza par i model kosztów, nie wymagały powtórzeń. Ocenę całego potoku w trybie A, opisaną w podrozdziale~\ref{sec:ewaluacja-progów}, wykonano dla ziaren 7, 11 i 13, każdą od czystego stanu magazynów, a przebieg z ziarnem 7 powtórzono w celu sprawdzenia powtarzalności. Notatnik \texttt{eval\_meta.ipynb} uruchomił bramę na komputerze gospodarza, a AI Workera, PostgreSQL i LocalStack w kontenerach maszyny wirtualnej Docker z 12 procesorami i 3,8~GiB pamięci.
+
+Prototyp wdrożenia sprawdzono wyłącznie środkami dostępnymi bez konta AWS, które wymienia podrozdział~\ref{sec:aws-prototyp}. Należą do nich testy jednostkowe obu funkcji, testy adaptera Data API na atrapie klienta \texttt{boto3}, synteza szablonu CDK z asercjami i regułami cdk-nag oraz budowa obrazu kontenera i jego uruchomienie pod emulatorem interfejsu środowiska Lambda. Wszystkie zestawy testów repozytorium uruchomiono ponownie na jednym commicie przed zapisaniem tego rozdziału, a ich liczności podaje tabela~\ref{tab:testy-poc}. Żadnego pomiaru nie wykonano w chmurze. Nie zmierzono czasów funkcji Lambda, opóźnień kolejek, wznawiania klastra Aurora ani rzeczywistego kosztu; metodę tych pomiarów opisuje podrozdział~\ref{subsec:poc-niezmierzone}.
+
+\begin{table}[!htbp]
+\centering
+\caption{Testy uruchomione lokalnie, bez konta AWS, na commicie \texttt{c8877ff}; każdy zakończył się powodzeniem. Opracowanie własne na podstawie pliku \texttt{results/\allowbreak poc/\allowbreak tests\_2026-12-18.json}.}
+\label{tab:testy-poc}
+\footnotesize
+\begin{tabular}{|>{\raggedright\arraybackslash}p{0.25\textwidth}|>{\raggedleft\arraybackslash}p{0.12\textwidth}|>{\raggedright\arraybackslash}p{0.53\textwidth}|}
+\hline
+\textbf{Zestaw} & \textbf{Liczba testów} & \textbf{Zakres} \\
+\hline
+Brama w Go, osiem pakietów & 85 (i 8 podtestów) & etapy łańcucha deduplikacji, zapisy końcowe i magazyny na atrapach; 22 testy pakietu \texttt{internal/\allowbreak lambdafn} dotyczą \texttt{gateway-fn} \\
+\hline
+AI Worker w Pythonie & 223 & m.in. 28 testów decyzji i zapytań SQL (\texttt{test\_db.py}), 17 testów handlera \texttt{ai-worker-fn}, 25 testów adaptera Data API \\
+\hline
+Szablon CDK (\texttt{deploy/\allowbreak tests}) & 31 & synteza stosu \texttt{S3DedupPoc}, asercje na zasobach i reguły cdk-nag \\
+\hline
+Model kosztów (\texttt{scripts/\allowbreak finops}) & 48 & liczby wywołań, stawki regionów, zgodność wzorów zamkniętych z symulacją \\
+\hline
+Eksperyment wyścigu & 15 & logika skryptu \texttt{race\_local.py} bez bazy danych \\
+\hline
+\end{tabular}
+\end{table}
 
 % -------------------------------------------------------------------------
 \subsection{Wyniki strojenia progu podobieństwa}
@@ -139,7 +163,13 @@ dHash & 0,854 & 32,0 & 24,1 & 0,328 & 10,5 \\
 \end{tabular}
 \end{table}
 
-Z wyników wynikają dwie rekomendacje. Dla danych, w których duplikaty są kopiami w sensie SSCD, domyślny próg \(0{,}60\) jest bezpieczny: żadna z 400 trudnych par negatywnych DISC2021 nie spadła poniżej progu, a FPR równy zeru utrzymuje się na siatce progów aż do \(0{,}73\), przy którym wykrywanych jest 75\% kopii. Dla zdjęć produktów ten sam próg jest za wysoki. Pierwsze zdjęcie nowego produktu zostałoby w około połowie przypadków odrzucone albo podmieniłoby zdjęcie innego produktu, a próg \(0{,}57\), który ogranicza FPR par do 1\%, prawie tego nie zmienia (46,3\%). Odsetek ten spada do 4,8\% dopiero przy progu \(0{,}24\), zbliżonym do progu 0,25 podanego przez autorów modelu dla kopii~\cite{sscd_repo}. Wtedy jednak najbliższe zdjęcie tego samego produktu w zasięgu progu ma tylko 52,6\% zdjęć. Odrębne ujęcia jednego przedmiotu nie są kopiami w sensie SSCD, dlatego w katalogach zdjęć produktów brama powinna pracować z progiem około \(0{,}25\), a pewne wykrywanie takich par wymagałoby innego modelu.
+Z wyników wynikają dwie rekomendacje. Dla danych, w których duplikaty są kopiami w sensie SSCD, domyślny próg \(0{,}60\) jest bezpieczny: żadna z 400 trudnych par negatywnych DISC2021 nie spadła poniżej progu, a FPR równy zeru utrzymuje się na siatce progów aż do \(0{,}73\), przy którym wykrywanych jest 75\% kopii. Dla katalogu zdjęć produktów próg 0,60 jest zbyt luźny. W mniej więcej połowie przypadków pierwsze zdjęcie nowego produktu miałoby w zasięgu progu zdjęcie innego produktu i zostałoby odrzucone albo zastąpiłoby to obce zdjęcie, a próg \(0{,}57\), który ogranicza FPR par do 1\%, prawie tego nie zmienia (46,3\%). Odsetek ten spada do 4,8\% dopiero przy progu \(0{,}24\), zbliżonym do progu 0,25 podanego przez autorów modelu dla kopii~\cite{sscd_repo}. Wtedy jednak najbliższe zdjęcie tego samego produktu w zasięgu progu ma tylko 52,6\% zdjęć. Odrębne ujęcia jednego przedmiotu nie są kopiami w sensie SSCD, dlatego w katalogach zdjęć produktów brama powinna pracować z progiem około \(0{,}25\), a pewne wykrywanie takich par wymagałoby innego modelu.
+
+% -------------------------------------------------------------------------
+\subsection{Wydajność i jakość potoku w środowisku referencyjnym}
+\label{sec:wydajonsc-potoku}
+
+Podrozdział opisuje działający potok w środowisku referencyjnym: decyzje bramy CLI i AI Workera w trybie A oraz czas kroków i etapów przetwarzania. Operacje S3 i DynamoDB wykonywał LocalStack, więc ich czasy nie są reprezentatywne dla usług AWS (podrozdział~\ref{subsec:architektura-hybrydowa}).
 
 \subsubsection{Wynik całego potoku}
 \label{subsec:wynik-potoku}
@@ -170,9 +200,7 @@ Ocena w trybie A sprawdza decyzje działającego systemu przy progu \(0{,}60\) i
 
 W próbie z ziarnem 7 wszystkie 200 kopii binarnych brama odrzuciła już na etapie skrótów, bez udziału AI Workera. Z 200 przekształconych zapytań, których referencja była zapisana, 122 dopasowano do właściwej referencji: 69 odrzucono, a 53 podmieniły referencję na wersję o wyższej ocenie jakości. Pozostałe 78 zapisano jako nowe obrazy. Udział wykrytych zapytań, 61\%, jest równy TPR par DISC2021 przy tym samym progu (tabela~\ref{tab:progi-metryki}), bo obie analizy korzystają z tej samej próby, więc potok nie traci skuteczności względem samego modelu. Wyższy TPR systemu wynika z kopii binarnych, wykrywanych zawsze. Żaden z 200 obrazów rozpraszających nie został dopasowany. Jedynym fałszywym alarmem w każdej próbie było dopasowanie jednej referencji tła do innej, a w próbie z ziarnem 13 dodatkowo jedno zapytanie trafiło do niewłaściwej referencji.
 
-% -------------------------------------------------------------------------
-\subsection{Wydajność potoku deduplikacyjnego}
-\label{sec:wydajonsc-potoku}
+\subsubsection{Czas przetwarzania}
 
 Każdy obraz, który nie jest duplikatem binarnym, przechodzi w AI Workerze przez ocenę jakości, wyznaczenie wektora i rozstrzygnięcie w PostgreSQL. Pierwsze dwa kroki zmierzono kolejno dla 1395 obrazów próby DISC2021, po pominięciu pięciu pierwszych wywołań rozgrzewających, z PyTorch używającym sześciu wątków. Wyniki przedstawiają rysunek~\ref{fig:czas-ai} i tabela~\ref{tab:czasy-ai}. Wyznaczenie wektora SSCD trwa w medianie 153,8~ms i odpowiada za 94,8\% łącznego czasu obu kroków, a ocena jakości trwa w medianie 8,8~ms.
 
@@ -211,7 +239,7 @@ Rysunek~\ref{fig:lejek-etapow} pokazuje, na którym etapie kończy się przetwar
     \label{fig:lejek-etapow}
 \end{figure}
 
-Czasy etapów dla wszystkich trzech prób przedstawiają rysunek~\ref{fig:czasy-etapow} i tabela~\ref{tab:czasy-etapow}. Najdłużej trwa etap \texttt{similarity}, w medianie 570,9~ms. Składa się na niego przesłanie strumienia, oczekiwanie na wolny wątek AI Workera, bo dziesięć zadań bramy dzieli cztery wątki, oraz kroki samego AI Workera, których mediany sumują się do około 240~ms. Wyznaczenie wektora trwa w kontenerze w medianie 211,6~ms, dłużej niż 153,8~ms na gospodarzu, ponieważ każde żądanie korzysta z trzech wątków, a równoległe żądania konkurują o rdzenie. Rozstrzygnięcie w PostgreSQL, łącznie z blokadą i wyszukiwaniem w indeksie HNSW, trwa w medianie 24,3~ms. Etapy \texttt{chunk} i \texttt{upload} zależą głównie od czasu odpowiedzi LocalStack, który emuluje usługi AWS lokalnie, więc ich wartości nie opisują opóźnień chmury.
+Czasy etapów dla wszystkich trzech prób przedstawiają rysunek~\ref{fig:czasy-etapow} i tabela~\ref{tab:czasy-etapow}. Najdłużej trwa etap \texttt{similarity}, w medianie 570,9~ms. Składa się na niego przesłanie strumienia, oczekiwanie na wolny wątek AI Workera, bo dziesięć zadań bramy dzieli cztery wątki, oraz kroki samego AI Workera, których mediany sumują się do około 240~ms. Wyznaczenie wektora trwa w kontenerze w medianie 211,6~ms, dłużej niż 153,8~ms na gospodarzu, ponieważ każde żądanie korzysta z trzech wątków, a równoległe żądania konkurują o rdzenie. Rozstrzygnięcie w PostgreSQL, łącznie z blokadą i wyszukiwaniem w indeksie HNSW, trwa w medianie 24,3~ms. Etapy \texttt{chunk} i \texttt{upload} zależą głównie od czasu odpowiedzi LocalStack, który emuluje usługi AWS lokalnie, więc ich wartości nie opisują opóźnień chmury. Mediany z tabeli~\ref{tab:czasy-etapow} posłużyły w modelu kosztów jako dolna granica czasu wywołań funkcji Lambda (podrozdział~\ref{subsec:finops-model}).
 
 \begin{figure}[!htbp]
     \centering
@@ -260,102 +288,202 @@ Rozkład czasu kroków AI Workera w kontenerze przedstawia rysunek~\ref{fig:czas
 % - do uzupełnienia po przebiegu serii trybu B.
 
 % -------------------------------------------------------------------------
-\subsection{Analiza finansowa i optymalizacja kosztów chmurowych (FinOps)}
+\subsection{Weryfikacja prototypu wdrożenia}
+\label{sec:wyniki-poc}
+
+Prototyp z podrozdziału~\ref{sec:aws-prototyp} ma zachować algorytm środowiska referencyjnego i szeregowanie decyzji. Oba wymagania sprawdzono lokalnie. Pomiary, które wymagają konta AWS, opisano jako plan.
+
+\subsubsection{Zgodność decyzji ze środowiskiem referencyjnym}
+\label{subsec:poc-zgodnosc}
+
+Reguła decyzji istnieje w kodzie raz. Funkcja \texttt{db.decide} otrzymuje obiekt protokołu \texttt{DecisionOps}, a oba adaptery bazy, oparty na psycopg i \texttt{DataApiRepository}, dostarczają jej tylko operacje: blokadę, wyszukanie sąsiada, odczyt jakości pod blokadą, wstawienie i podmianę. Testy w pliku \texttt{services/\allowbreak ai\_worker/\allowbreak tests/\allowbreak test\_db.py} wywołują tę funkcję na atrapie operacji i sprawdzają, że blokada poprzedza wyszukanie sąsiada, równa ocena jakości kończy się odrzuceniem, a o podmianie rozstrzyga jakość odczytana ponownie pod blokadą. Test \texttt{test\_\allowbreak runtime\_\allowbreak statements\_\allowbreak translate\_\allowbreak to\_\allowbreak named\_\allowbreak parameters} w pliku \texttt{test\_data\_api.py} porównuje z oczekiwanym tekstem każdą z siedmiu instrukcji SQL wykonywanych podczas decyzji. Instrukcje budują te same klasy PyPika z \texttt{sql.py}; adapter Data API zamienia w nich tylko znaczniki parametrów na nazwane, a rzutowania \texttt{::vector} i operator \texttt{<=>} pozostają bez zmian. Atrapa \texttt{Stubber} odpowiada w ustalonej kolejności, więc testy wymuszają dokładną sekwencję żądań Data API: siedem przy wstawieniu i odrzuceniu, osiem przy podmianie. Porównania decyzji obu adapterów na tych samych obrazach nie wykonano, bo adapter Data API wymaga klastra Aurora.
+
+Zmiany w bramie potrzebne dla \texttt{gateway-fn} sprawdzono regresją bramy CLI. Ten sam zestaw plików przetworzono trzykrotnie na LocalStack 3.7.2 i \texttt{pgvector} 0.8.7: na commicie \texttt{af68023} przed zmianami, na \texttt{e5fd7f1} po wydzieleniu zapisów końcowych do pakietu \texttt{internal/\allowbreak ingest} i na \texttt{a22acf5} po zmianach obsługi rekordu idempotencji. Wejściem było 16 pierwszych w porządku leksykograficznym plików katalogu \texttt{Pair/} zbioru Near Duplicate Dataset, przetwarzanych jednym zadaniem (\texttt{-{}-workers 1}) z progiem 0,60, a przed każdym przebiegiem stan magazynów wyzerowano. Tak mała próba nie zastępuje oceny z podrozdziału~\ref{subsec:wynik-potoku}, ale obejmuje wszystkie cztery wyniki przetwarzania. Każdy przebieg dał 1 wynik \texttt{inserted}, 1 \texttt{hash\_duplicate}, 9 \texttt{semantic\_duplicate} i 5 \texttt{replaced}, a wynik każdego z 16 plików był taki sam we wszystkich trzech przebiegach (plik \texttt{results/\allowbreak poc/\allowbreak localstack\_\allowbreak regression/\allowbreak summary.json} i pliki \texttt{events.jsonl} w katalogach przebiegów, nazwanych od commitów).
+
+\subsubsection{Szeregowanie decyzji}
+\label{subsec:poc-wyscig}
+
+Eksperyment sprawdza, czy blokada doradcza z podrozdziału~\ref{subsec:wspolbieznosc} usuwa wyścig dwóch równoległych decyzji, przedstawiony na rysunku~\ref{fig:aws-szeregowanie}. Skrypt \texttt{scripts/\allowbreak aws\_experiments/\allowbreak race\_local.py} wylosował funkcją \texttt{build\_sample} z modułu \texttt{evalkit} (ziarno 7) 200 par DISC2021 złożonych z referencji i jej przekształconego zapytania. Odrzucono 78 par o odległości \(d_{\cos}\) większej niż 0,60, bo dla nich dwa wstawienia są decyzją poprawną, więc w eksperymencie pozostały 122 pary. Wektory SSCD i oceny InfoGain policzono przed pomiarem. Pary przetwarzano kolejno. Dla każdej z nich dwa wątki czekały na wspólnej barierze \texttt{threading.Barrier(2)}, po czym jednocześnie wywoływały decyzję, każdy dla jednego obrazu pary.
+
+Porównano dwa warianty. W wariancie z blokadą decyzję podejmuje metoda \texttt{resolve} AI Workera, czyli transakcja na tabeli \texttt{image\_\allowbreak embeddings} z blokadą \texttt{pg\_\allowbreak advisory\_\allowbreak xact\_\allowbreak lock(74821001)} i odczytem \texttt{SELECT ... FOR UPDATE}. Wariant kontrolny wywołuje tę samą funkcję \texttt{db.decide} na tymczasowej tabeli \texttt{race\_\allowbreak control\_\allowbreak embeddings}, z blokadą zastąpioną operacją pustą i odczytem jakości bez \texttt{FOR UPDATE}, każde wywołanie w osobnej transakcji. Kod wariantu kontrolnego istnieje tylko w skrypcie eksperymentu. Serwer PostgreSQL działał z domyślnym poziomem izolacji READ COMMITTED. Naruszeniem nazwano parę, w której oba wywołania zakończyły się statusem \texttt{inserted}. Wyniki zestawia tabela~\ref{tab:poc-wyscig}.
+
+\begin{table}[!htbp]
+\centering
+\caption{Lokalny eksperyment wyścigu dwóch decyzji dla 122 par DISC2021 w zasięgu progu 0,60, jeden przebieg z 18.12.2026 (\texttt{pgvector} 0.8.7, kod z commitu \texttt{234a261}). Opracowanie własne na podstawie pliku \texttt{results/\allowbreak poc/\allowbreak race\_2026-12-18\_01-42-25/\allowbreak summary.json}.}
+\label{tab:poc-wyscig}
+\small
+\begin{tabular}{|p{0.50\textwidth}|>{\raggedleft\arraybackslash}p{0.15\textwidth}|>{\raggedleft\arraybackslash}p{0.17\textwidth}|}
+\hline
+\textbf{Wielkość} & \textbf{Z blokadą} & \textbf{Bez szeregowania} \\
+\hline
+Pary z dwoma statusami \texttt{inserted} (naruszenia) & 0 & 114 (93,4\%) \\
+Pary \texttt{inserted} i \texttt{duplicate\_\allowbreak rejected} & 70 & 2 \\
+Pary \texttt{inserted} i \texttt{replaced} & 52 & 6 \\
+Wiersze w tabeli po przebiegu (bez wyścigu: 122) & 122 & 236 \\
+Mediana czasu \texttt{resolve} [ms] & 37,6 & 32,3 \\
+\hline
+\end{tabular}
+\end{table}
+
+Z blokadą każda para zakończyła się jednym wstawieniem i jedną decyzją wobec zapisanego już obrazu, a w tabeli zostały 122 wiersze, po jednym na parę. Bez szeregowania 114 par dało dwa wstawienia, a w tabeli znalazło się 236 wierszy zamiast 122. Tylko 8 par zakończyło się poprawnie, choć oba wątki ruszały z bariery jeszcze przed otwarciem połączenia z bazą. Okno wyścigu obejmuje więc prawie każdą parę wywołań startujących jednocześnie.
+
+Wynik pochodzi z jednego przebiegu na jednej maszynie i nie był powtarzany. Mediany czasu \texttt{resolve} obejmują zestawienie połączenia z bazą, a w wariancie z blokadą także oczekiwanie na nią, więc różnica 5,3~ms między wariantami nie jest miarą kosztu blokady. Eksperyment dotyczy dwóch wywołań naraz i tylko par w zasięgu progu. Nie sprawdzono, czy ta sama blokada działa w transakcji prowadzonej przez Data API ani jak zachowują się wywołania po wznowieniu wstrzymanego klastra Aurora, bo oba testy wymagają konta AWS; należą do listy testów w chmurze z podrozdziału~\ref{sec:aws-prototyp}.
+
+\subsubsection{Pomiary wymagające konta AWS}
+\label{subsec:poc-niezmierzone}
+
+Poniższych pomiarów nie wykonano, a w tej pracy brak dla nich liczb. Podano metodę, która pozwoliłaby zestawić ich wyniki z wynikami środowiska referencyjnego. Czasy funkcji pochodziłyby z wierszy \texttt{REPORT}, które Lambda zapisuje w CloudWatch Logs po każdym wywołaniu: pól \texttt{Init Duration} (faza inicjalizacji przy zimnym starcie~\cite{aws_lambda_lifecycle}), \texttt{Duration} i \texttt{Max Memory Used}.
+% TODO: dodać \cite do dokumentacji formatu wiersza REPORT (Lambda, monitorowanie w CloudWatch Logs) po weryfikacji URL.
+\begin{itemize}
+    \item Zimny start i czas inferencji \texttt{ai-worker-fn} przy 1769, 3008 i 10\,240~MB pamięci, na co najmniej 200 obrazach DISC2021 dla każdej konfiguracji. Pomiar rozstrzygnąłby, o ile większa pamięć skraca obliczenie wektora~\cite{aws_lambda_memory}, i zastąpiłby w modelu kosztów lokalne mediany.
+    \item Opóźnienie od zapisu obiektu pod prefiksem \texttt{incoming/} do utworzenia jego opisu JSON pod \texttt{metadata/}, na około 1000 obrazach próby notatnika \texttt{eval\_meta.ipynb} z ziarnem 7, z rozkładem osobno dla każdego wyniku przetwarzania.
+    \item Zużycie usług w tym samym przebiegu: liczba żądań S3, DynamoDB, SQS i Data API oraz GB-s obu funkcji, porównane z liczbami wywołań z tabeli~\ref{tab:finops-wywolania} i z rachunkiem za okres pomiaru.
+    \item Zgodność odległości S3 Vectors z \(d_{\cos}\) w \texttt{pgvector}: te same wektory zapisane w obu indeksach, porównanie zwracanych odległości i najbliższych sąsiadów, ponieważ dokumentacja S3 Vectors nie podaje wzoru odległości kosinusowej (podrozdział~\ref{sec:aws-indeks}).
+\end{itemize}
+
+% -------------------------------------------------------------------------
+\subsection{Analiza kosztów}
 \label{sec:analiza-finops}
 
-Model kosztów porównuje zapis każdego pliku bezpośrednio do S3 z przetwarzaniem przez bramę, w którym liczba wywołań S3 i DynamoDB wynika z kodu bramy. Tabela~\ref{tab:finops-wywolania} podaje te wywołania dla czterech wyników przetwarzania pliku i koszt API na tysiąc plików. Stawki pobrano z interfejsu AWS Price List API 22.11.2026 dla regionu \texttt{eu-central-1}, w którym działa domyślna konfiguracja bramy~\cite{aws_price_list_api,aws_s3_pricing,aws_dynamodb_pricing,aws_aurora_pricing,aws_rds_postgresql_pricing}. Wynoszą one m.in. 0,0245~USD za GB-miesiąc w S3 Standard, 0,0054~USD za tysiąc żądań \texttt{PutObject}, 0,7625~USD za milion jednostek zapisu (WRU) i 0,1525~USD za milion jednostek odczytu (RRU) DynamoDB oraz 0,306~USD za GB-miesiąc przechowywania w DynamoDB.
+Model kosztów porównuje dwa sposoby zapisu tych samych plików. W przypadku odniesienia klient zapisuje każdy plik do S3 jednym żądaniem \texttt{PutObject}, a magazyn przechowuje wszystkie pliki. W architekturze docelowej z rozdziału~\ref{chap:aws} ten sam zapis trafia pod \texttt{incoming/} i uruchamia potok kolejek i funkcji, który podnosi koszt jednorazowy każdego pliku, ale obniża miesięczny koszt przechowywania. Zestawienie dodatkowego kosztu z oszczędnością odpowiada praktyce FinOps, w której koszt chmury ocenia się względem wartości dostarczanej przez system~\cite{finops_principles}. Model zaimplementowano w skrypcie \texttt{scripts/\allowbreak finops/\allowbreak finops.py}. Liczby z tego podrozdziału pochodzą z plików z 18.12.2026 w katalogu \texttt{results/\allowbreak finops/}: raportów tekstowych \texttt{report\_\allowbreak <region>-\allowbreak aws-\allowbreak 2026-12-18.txt} oraz plików CSV w katalogach \texttt{<region>-\allowbreak aws-\allowbreak 2026-12-18/}. Podpis każdej tabeli i rysunku wskazuje plik źródłowy. Architektury nie wdrożono, więc wyniku modelu nie porównano z rzeczywistym rachunkiem.
+
+\subsubsection{Model kosztów}
+\label{subsec:finops-model}
+
+Model przypisuje każdemu z czterech wyników przetwarzania pliku liczbę wywołań usług, a koszt jednorazowy jest średnią ważoną udziałami wyników. Udział plików odrzuconych jako duplikaty percepcyjne oznaczono przez X, jako duplikaty binarne przez Y, a plików, które podmieniły zapisaną wersję o niższej ocenie jakości, przez Z. Scenariusz bazowy przyjmuje X = Y = 0,25 i Z = 0 oraz średni plik 2,5~MB, czyli 409,6 pliku na gigabajt. Wariant A opisuje jednorazowy wsad 1000~GB, a wariant B stały napływ 100~GB miesięcznie. Bezpłatnych progów usług nie uwzględniono. Liczby wywołań na plik podaje tabela~\ref{tab:finops-wywolania}.
 
 \begin{table}[!htbp]
 \centering
-\caption{Wywołania usług na jeden plik i koszt API bramy na tysiąc plików w regionie \texttt{eu-central-1}. Opracowanie własne na podstawie pliku \texttt{results/finops/report\_eu-central-1.txt} (\texttt{finops.py}, 28.11.2026).}
+\caption{Wywołania usług na jeden plik w architekturze docelowej według wyniku przetwarzania oraz koszt tysiąca plików o danym wyniku w wariancie Aurora z minimum 0~ACU, region \texttt{eu-central-1}; zapis bez potoku to jedno \texttt{PutObject} (0,0054~USD za 1000 plików). Opracowanie własne na podstawie pliku \texttt{results/\allowbreak finops/\allowbreak report\_\allowbreak eu-central-1-\allowbreak aws-\allowbreak 2026-12-18.txt} (sekcje 2 i 3; \texttt{finops.py}, cennik z 18.12.2026).}
 \label{tab:finops-wywolania}
-\small
-\begin{tabular}{|l|c|c|c|c|c|c|r|}
+\footnotesize
+\begin{tabular}{|>{\raggedright\arraybackslash}p{0.36\textwidth}|>{\centering\arraybackslash}p{0.11\textwidth}|>{\centering\arraybackslash}p{0.11\textwidth}|>{\centering\arraybackslash}p{0.11\textwidth}|>{\centering\arraybackslash}p{0.11\textwidth}|}
 \hline
-\textbf{Wynik} & \textbf{PUT} & \textbf{HEAD} & \textbf{DEL} & \textbf{DDB R} & \textbf{DDB W} & \textbf{gRPC} & \textbf{USD/1000} \\
+\textbf{Wywołanie na plik} & \texttt{inserted} & \texttt{hash\_\allowbreak duplicate} & \texttt{semantic\_\allowbreak duplicate} & \texttt{replaced} \\
 \hline
-bez bramy & 1 & 0 & 0 & 0 & 0 & 0 & 0,005400 \\
-\texttt{inserted} & 2 & 0 & 0 & 1 & 2 & 1 & 0,012401 \\
-\texttt{hash\_duplicate} (Y) & 1 & 0 & 0 & 2 & 0 & 0 & 0,005553 \\
-\texttt{semantic\_duplicate} (X) & 1 & 0 & 0 & 1 & 0 & 1 & 0,005476 \\
-\texttt{replaced} (Z) & 2 & 1 & 2 & 2 & 4 & 1 & 0,014432 \\
+S3 \texttt{PutObject} (klient i opis JSON) & 2 & 2 & 2 & 2 \\
+S3 \texttt{CopyObject} & 1 & 0 & 0 & 1 \\
+S3 \texttt{GetObject} & 2 & 1 & 2 & 2 \\
+S3 \texttt{HeadObject} & 1 & 0 & 1 & 1 \\
+S3 \texttt{DeleteObject} & 1 & 1 & 1 & 3 \\
+Odczyty DynamoDB & 1 & 2 & 1 & 2 \\
+Zapisy DynamoDB & 4 & 2 & 2 & 6 \\
+Wiadomości SQS & 3 & 1 & 3 & 3 \\
+Wywołania \texttt{gateway-fn} / \texttt{ai-worker-fn} & 2 / 1 & 1 / 0 & 2 / 1 & 2 / 1 \\
+Żądania Data API (w tym z wektorem) & 7 (2) & 0 & 7 (1) & 8 (2) \\
+Instrukcje SQL & 5 & 0 & 5 & 6 \\
 \hline
-\end{tabular}
-\end{table}
-
-Odrzucenie duplikatu prawie nie zwiększa kosztu API, ponieważ zapis JSON zastępuje zapis obrazu, a dochodzą tylko jeden lub dwa odczyty DynamoDB. Głównym kosztem jednorazowym są pliki unikalne, dla których brama zapisuje dodatkowo JSON i dwa rekordy DynamoDB. Model przyjmuje, że X, Y i Z oznaczają udziały plików odrzuconych jako duplikaty semantyczne, odrzuconych jako duplikaty binarne i podmieniających gorszą wersję, a wariant A zakłada jednorazowy wsad danych, wariant B stały miesięczny napływ. Wyniki dla scenariusza z X = Y = 0,25, Z = 0 i średnim plikiem 2,5~MB zestawia tabela~\ref{tab:finops-zwrot}. W tym scenariuszu brama zmniejsza miesięczny koszt przechowywania 1000~GB z 24,50~USD do 12,29~USD przy lokalnym indeksie wektorowym.
-
-\begin{table}[!htbp]
-\centering
-\caption{Opłacalność wariantów indeksu wektorowego w scenariuszu X = Y = 0,25, Z = 0, region \texttt{eu-central-1}; wariant A: 1000~GB jednorazowo, wariant B: 100~GB/mies. Opracowanie własne na podstawie pliku \texttt{results/finops/report\_eu-central-1.txt} (\texttt{finops.py}, 28.11.2026).}
-\label{tab:finops-zwrot}
-\begin{tabular}{|p{0.30\textwidth}|>{\raggedleft\arraybackslash}p{0.12\textwidth}|>{\raggedleft\arraybackslash}p{0.12\textwidth}|>{\raggedleft\arraybackslash}p{0.14\textwidth}|>{\raggedleft\arraybackslash}p{0.12\textwidth}|}
-\hline
-\textbf{Indeks wektorowy} & \textbf{Próg \(V_{\min}\) [GB]} & \textbf{Zwrot A [mies.]} & \textbf{Bilans A po 12 mies. [USD]} & \textbf{Zwrot B [mies.]} \\
-\hline
-PostgreSQL lokalnie & każdy & 0,12 & 145,05 & 0,12 \\
-Amazon S3 Vectors~\cite{aws_s3_vectors} & każdy & 0,65 & 138,31 & 0,63 \\
-Aurora Serverless v2, min. 0 ACU~\cite{aws_aurora_autopause} & każdy & 1,12 & 131,64 & 1,62 \\
-RDS \texttt{db.t4g.micro} & 1360,52 & brak & \(-54{,}27\) & 26,44 \\
-Aurora Serverless v2, min. 0,5 ACU & 4221,74 & brak & \(-475{,}59\) & 84,70 \\
+Koszt 1000 plików [USD] & 0,0831 & 0,0171 & 0,0762 & 0,0884 \\
 \hline
 \end{tabular}
 \end{table}
 
-Skumulowany wynik netto dla wszystkich wariantów przedstawia rysunek~\ref{fig:finops-wynik}. Warianty bez stałej opłaty zwracają się w ciągu kilku dni (lokalny PostgreSQL), około 20 dni (S3 Vectors) i nieco ponad miesiąca (Aurora z automatycznym wstrzymaniem), a warianty z instancją pracującą stale przy wsadzie 1000~GB nie zwracają się wcale, bo ich miesięczny koszt przekracza oszczędność na przechowywaniu. W regionie \texttt{us-east-1} niższe stawki skracają zwrot w wariancie A do 0,11, 0,64 i 1,03 miesiąca dla trzech pierwszych wariantów, a próg \(V_{\min}\) dla RDS obniżają do 1219,28~GB, więc wybór regionu nie zmienia kolejności wariantów.
+Każdy plik, także odrzucony, wymaga dwóch żądań \texttt{PutObject}: zapisu klienta pod \texttt{incoming/} i opisu \texttt{metadata/\allowbreak<file\_name>.json}. Duplikat binarny kończy przetwarzanie w jednym wywołaniu \texttt{gateway-fn}. Pozostałe pliki przechodzą przez trzy kolejki, dwa wywołania \texttt{gateway-fn} i jedno wywołanie \texttt{ai-worker-fn}. Ta funkcja pobiera obraz z S3, a biblioteka s3transfer poprzedza pobranie żądaniem \texttt{HeadObject}. Decyzja w Aurorze zajmuje siedem żądań Data API, a przy podmianie osiem. Wśród zapisów DynamoDB są dwa zapisy rekordu idempotencji z podrozdziału~\ref{sec:aws-idempotencja}, czyli \texttt{Claim} i \texttt{Complete}.
+
+Stawki regionu \texttt{eu-central-1} odczytano 18.12.2026 z plików ofert AWS Price List, opublikowanych między 10 a 17 grudnia 2026~\cite{aws_price_list_api,aws_lambda_price_list_euc1}. Czas funkcji Lambda kosztuje 0,0000166667~USD za GB-s na architekturze x86\_64 i 0,0000133334~USD na arm64, a milion wywołań 0,20~USD~\cite{aws_lambda_pricing}. Milion żądań SQS kosztuje 0,40~USD. Milion żądań Data API, liczonych w jednostkach po 32~KB, kosztuje 0,42~USD, a godzina pracy jednej jednostki ACU Aurora Serverless v2 0,14~USD~\cite{aws_aurora_pricing}. W S3 tysiąc żądań \texttt{PutObject} lub \texttt{CopyObject} kosztuje 0,0054~USD, tysiąc żądań \texttt{GetObject} lub \texttt{HeadObject} 0,00043~USD, przechowywanie w klasie S3 Standard 0,0245~USD za GB-miesiąc, a usunięcia są bezpłatne~\cite{aws_s3_pricing}. DynamoDB w trybie na żądanie kosztuje 0,7625~USD za milion jednostek zapisu i 0,1525~USD za milion jednostek odczytu~\cite{aws_dynamodb_pricing}.
+
+Pamięć i architekturę funkcji przyjęto z szablonu CDK: 512~MB i arm64 dla \texttt{gateway-fn} oraz 3008~MB i x86\_64 dla \texttt{ai-worker-fn}. Czasy wywołań przyjęto z median trybu A (tabela~\ref{tab:czasy-etapow}). Etap binarny trwa 53,8~ms, a po trafieniu w indeksie fragmentów dodatkowe 267,7~ms. Zapisy końcowe trwają 188,4~ms, a z wycofaniem poprzedniej wersji dodatkowe 460,0~ms. Wywołanie \texttt{ai-worker-fn} trwa 242,3~ms, czyli tyle, ile suma median oceny jakości, wektora SSCD i decyzji. Są to dolne granice czasu w Lambdzie. Brama CLI czytała pliki z dysku, a AI Worker otrzymywał bajty strumieniem gRPC, więc mediany nie obejmują pobrania obrazu z S3 w żadnej z funkcji. Lokalna decyzja była jedną transakcją na otwartym połączeniu psycopg, a w Lambdzie składa się z siedmiu lub ośmiu kolejnych żądań HTTPS do Data API. Model pomija też zimne starty. Koszt obu funkcji jest więc zaniżony, a skutek tego zaniżenia ocenia przegląd czasu w podrozdziale~\ref{subsec:finops-wrazliwosc}. Drugie założenie, którego nie da się sprawdzić bez wdrożenia, dotyczy bazy: każdy plik zajmuje klaster Aurora przez jedną sekundę przy 1~ACU, co odpowiada 3600 plikom na godzinę pracy klastra.
+
+Liczby wywołań w tabeli~\ref{tab:finops-wywolania} wynikają z kodu funkcji, a nie z pomiaru zużycia. Sprawdzono je na atrapach. Tymczasowy test pakietu \texttt{internal/\allowbreak lambdafn} uruchomił obsługę zdarzeń przychodzących i wyników na atrapach z \texttt{storagetest} dla każdego z czterech wyników. Dziennik wywołań atrap zapisano w pliku \texttt{results/\allowbreak finops/\allowbreak call\_\allowbreak counts\_\allowbreak lambdafn-\allowbreak aws-\allowbreak 2026-12-18.txt}. Liczby żądań S3 wykonywanych przez \texttt{gateway-fn}, operacji DynamoDB i wysłanych wiadomości SQS zgadzają się z modelem. Sekwencje żądań Data API odpowiadają kolejkom odpowiedzi atrapy \texttt{Stubber} w testach adaptera (podrozdział~\ref{subsec:poc-zgodnosc}). Żądania \texttt{HeadObject} i \texttt{GetObject} w \texttt{ai-worker-fn} wykonuje biblioteka s3transfer, a testy handlera używają atrapy klienta S3, więc tych dwóch liczb nie sprawdzono.
 
 \begin{figure}[!htbp]
     \centering
-    \includegraphics[width=\linewidth]{ch5/w11-wynik-skumulowany.pdf}
-    \caption{Skumulowany wynik netto względem zapisu bez bramy w wariantach A i B; punkty oznaczają zwrot, a dolny rząd powiększa pierwsze dwa miesiące, w których przypadają zwroty wariantów bez stałej opłaty. Opracowanie własne na podstawie pliku \texttt{w11\_ledger\_eu-central-1.csv} (\texttt{finops.py -{}-plot}, scenariusz, \texttt{eu-central-1}, 28.11.2026).}
+    \includegraphics[width=\linewidth]{ch5/w13-koszt-1000-plikow-aws-2026-12-18.pdf}
+    \caption{Koszt jednorazowy tysiąca plików według kategorii w scenariuszu X = Y = 0,25, Z = 0, region \texttt{eu-central-1}; linia przerywana oznacza zapis bez potoku (jedno \texttt{PutObject}). Opracowanie własne na podstawie pliku \texttt{koszt\_\allowbreak 1000\_\allowbreak plikow\_\allowbreak eu-central-1.csv} (\texttt{finops.py -{}-plot}, katalog \texttt{eu-central-1-\allowbreak aws-\allowbreak 2026-12-18}, cennik z 18.12.2026).}
+    \label{fig:finops-koszt-1000}
+\end{figure}
+
+Rysunek~\ref{fig:finops-koszt-1000} przedstawia koszt jednorazowy tysiąca plików w scenariuszu bazowym według kategorii. W zależności od wariantu indeksu wynosi on od 0,0484~USD dla S3 Vectors do 0,0649~USD dla Aurory z minimum 0~ACU, wobec 0,0054~USD bez potoku. Duplikat binarny kosztuje około 3,2 razy więcej niż sam zapis, a plik, który dociera do \texttt{ai-worker-fn}, od 14 do 16 razy więcej (tabela~\ref{tab:finops-wywolania}). W wariancie z minimum 0~ACU największe pozycje to aktywność Aurory, 0,0292~USD na tysiąc plików, żądania S3, 0,0146~USD, i czas \texttt{ai-worker-fn}, 0,0090~USD.
+
+\subsubsection{Warianty indeksu i opłacalność}
+\label{subsec:finops-warianty}
+
+Model porównuje cztery warianty indeksu wektorowego. Wariantem wybranym w rozdziale~\ref{chap:aws} jest Aurora Serverless v2 z minimum 0~ACU i automatycznym wstrzymaniem, dostępna przez Data API~\cite{aws_aurora_autopause}. W drugim wariancie minimum wynosi 0,5~ACU, więc klaster pracuje stale. Trzeci wariant zachowuje to minimum, ale zamiast Data API używa RDS Proxy, który działa w VPC bazy~\cite{aws_rds_proxy}. Funkcje muszą wtedy dołączyć do VPC i korzystać z interfejsowych punktów końcowych SQS i Secrets Manager w dwóch strefach dostępności, a klaster i tak nie byłby wstrzymywany, bo proxy utrzymuje połączenia~\cite{aws_aurora_autopause}. Czwartym wariantem jest Amazon S3 Vectors~\cite{aws_s3_vectors}, rozliczany za przechowywanie, zapis wektorów i zapytania~\cite{aws_s3_pricing}. Nie zapewnia on transakcji, więc nie realizuje szeregowania sprawdzonego w podrozdziale~\ref{subsec:poc-wyscig}. Instancji Amazon RDS for PostgreSQL, rozliczanej za każdą godzinę pracy~\cite{aws_rds_postgresql_pricing}, model nie obejmuje, bo nie spełnia wymagania skalowania do zera z podrozdziału~\ref{sec:aws-odwzorowanie}.
+
+Koszt stały F obejmuje w każdym wariancie przechowywanie obrazu \texttt{ai-worker-fn} w ECR (0,639~GiB, 0,0639~USD miesięcznie) i trzy alarmy kolejek DLQ (0,30~USD), a w wariantach z Aurorą także sekret bazy (0,40~USD). Minimum 0,5~ACU kosztuje 51,10~USD miesięcznie, RDS Proxy dodaje 6,57~USD, a dwa interfejsowe punkty końcowe w dwóch strefach 35,04~USD. Daje to 0,76, 51,86, 93,47 i 0,36~USD miesięcznie dla kolejnych wariantów. Wolumen \(V_{\min}\) to najmniejszy wsad, który w wariancie A w ogóle się zwraca, a \(V_{12}\) to wsad zwracający się w ciągu 12 miesięcy. Wyniki scenariusza bazowego zestawia tabela~\ref{tab:finops-zwrot}.
+
+\begin{table}[!htbp]
+\centering
+\caption{Opłacalność wariantów indeksu wektorowego w scenariuszu X = Y = 0,25, Z = 0, plik 2,5~MB, region \texttt{eu-central-1}; wariant A: 1000~GB jednorazowo, wariant B: 100~GB/mies.; ,,brak'' oznacza brak zwrotu w horyzoncie modelu. Opracowanie własne na podstawie pliku \texttt{results/\allowbreak finops/\allowbreak report\_\allowbreak eu-central-1-\allowbreak aws-\allowbreak 2026-12-18.txt} (sekcje 3, 5, 6 i 7; \texttt{finops.py}, cennik z 18.12.2026).}
+\label{tab:finops-zwrot}
+\footnotesize
+\begin{tabular}{|>{\raggedright\arraybackslash}p{0.24\textwidth}|>{\raggedleft\arraybackslash}p{0.07\textwidth}|>{\raggedleft\arraybackslash}p{0.10\textwidth}|>{\raggedleft\arraybackslash}p{0.07\textwidth}|>{\raggedleft\arraybackslash}p{0.07\textwidth}|>{\raggedleft\arraybackslash}p{0.08\textwidth}|>{\raggedleft\arraybackslash}p{0.08\textwidth}|}
+\hline
+\textbf{Indeks wektorowy} & \textbf{F [USD/ mies.]} & \textbf{USD/1000 plików} & \(\boldsymbol{V_{\min}}\) \textbf{[GB]} & \(\boldsymbol{V_{12}}\) \textbf{[GB]} & \textbf{Zwrot A [mies.]} & \textbf{Zwrot B [mies.]} \\
+\hline
+Aurora, min. 0~ACU, Data API & 0,76 & 0,0649 & 63 & 76 & 2,15 & 4,59 \\
+Aurora, min. 0,5~ACU, Data API & 51,86 & 0,0503 & 4288 & 4910 & brak & 87,80 \\
+Aurora, min. 0,5~ACU, RDS Proxy i VPC & 93,47 & 0,0500 & 7728 & 8840 & brak & brak \\
+Amazon S3 Vectors & 0,36 & 0,0484 & 30 & 34 & 1,49 & 2,70 \\
+\hline
+\end{tabular}
+\end{table}
+
+Warianty bez opłaty za minimalną pojemność bazy zwracają wsad 1000~GB po 1,49 miesiąca (S3 Vectors) i 2,15 miesiąca (Aurora z minimum 0~ACU), a po 12 miesiącach dają odpowiednio 124,23 i 111,62~USD nadwyżki. Oszczędność na przechowywaniu wsadu 1000~GB przy R = 0,5 wynosi 12,10~USD miesięcznie, więc nie pokrywa kosztu stałego wariantów z minimum 0,5~ACU. Bilans tych wariantów po roku to \(-495{,}61\)~USD bez proxy i \(-994{,}80\)~USD z proxy, a zwracają się one dopiero od 4288 i 7728~GB danych. Przy napływie 100~GB miesięcznie zwrot następuje po 2,70 i 4,59 miesiąca dla wariantów bez opłaty stałej i po 87,80 miesiąca dla minimum 0,5~ACU, a wariant z RDS Proxy nie zwraca się w horyzoncie 120 miesięcy. Przebieg wyniku skumulowanego w obu wariantach napływu przedstawia rysunek~\ref{fig:finops-wynik}.
+
+\begin{figure}[!htbp]
+    \centering
+    \includegraphics[width=\linewidth]{ch5/w11-wynik-skumulowany-aws-2026-12-18.pdf}
+    \caption{Skumulowany wynik netto architektury docelowej względem zapisu bez potoku w wariantach A i B dla czterech wariantów indeksu; punkty oznaczają zwrot. Opracowanie własne na podstawie pliku \texttt{w11\_\allowbreak ledger\_\allowbreak eu-central-1.csv} (\texttt{finops.py -{}-plot}, katalog \texttt{eu-central-1-\allowbreak aws-\allowbreak 2026-12-18}, scenariusz, cennik z 18.12.2026).}
     \label{fig:finops-wynik}
 \end{figure}
 
-Wynik zależy niemal liniowo od łącznego udziału duplikatów \(R = X + Y + Z\). Rysunek~\ref{fig:finops-wolumen} przedstawia wolumen, przy którym poszczególne warianty zwracają się w ciągu 12 miesięcy. Lokalny indeks wektorowy zwraca się w tym horyzoncie przy dowolnym wolumenie już od \(R = 0{,}02\), S3 Vectors od \(R = 0{,}06\), a Aurora z automatycznym wstrzymaniem od \(R = 0{,}08\). Przy \(R = 0{,}10\) zwrot wsadu 1000~GB trwa 1,09 miesiąca dla lokalnego indeksu i 5,88 miesiąca dla S3 Vectors, a instancja RDS wymaga co najmniej 6985~GB danych.
+Scenariusz bazowy zakłada, że duplikaty stanowią połowę plików. Udziały zmierzone w trybie A na trzech próbach wynoszą X = 4,54\%, Y = 12,50\% i Z = 3,10\%, a plik podmieniający jest średnio 1,29 raza większy od zastępowanego. Wynikają one z konstrukcji próby DISC2021, w której kopie binarne stanowią 200 z 1600 plików, a nie z rzeczywistego strumienia. Model z tymi udziałami liczono dla pliku 2,5~MB, bo pliki DISC2021 mają średnio 0,16~MB, a jego wyniki podaje tabela~\ref{tab:finops-zmierzone}. Nowych plików jest prawie 80\%, więc oszczędność na przechowywaniu maleje, a koszt tysiąca plików rośnie. Zwrot wsadu 1000~GB wydłuża się do 5,58 miesiąca dla S3 Vectors i 7,55 miesiąca dla Aurory z minimum 0~ACU. Przy tych udziałach S3 Vectors kosztuje na tysiąc plików więcej niż oba warianty z minimum 0,5~ACU, bo każdy nowy plik powiększa indeks, a opłata za dane przetworzone przez zapytanie rośnie z jego rozmiarem.
+
+\begin{table}[!htbp]
+\centering
+\caption{Opłacalność wariantów indeksu przy udziałach duplikatów zmierzonych w trybie A (X = 4,54\%, Y = 12,50\%, Z = 3,10\%) i pliku 2,5~MB, region \texttt{eu-central-1}; ,,brak'' oznacza brak zwrotu w horyzoncie modelu. Opracowanie własne na podstawie pliku \texttt{results/\allowbreak finops/\allowbreak report\_\allowbreak eu-central-1-\allowbreak measured-\allowbreak 2.5mb-\allowbreak aws-\allowbreak 2026-12-18.txt} (\texttt{finops.py -{}-from-eval}, cennik z 18.12.2026).}
+\label{tab:finops-zmierzone}
+\footnotesize
+\begin{tabular}{|>{\raggedright\arraybackslash}p{0.30\textwidth}|>{\raggedleft\arraybackslash}p{0.10\textwidth}|>{\raggedleft\arraybackslash}p{0.09\textwidth}|>{\raggedleft\arraybackslash}p{0.09\textwidth}|>{\raggedleft\arraybackslash}p{0.09\textwidth}|>{\raggedleft\arraybackslash}p{0.09\textwidth}|}
+\hline
+\textbf{Indeks wektorowy} & \textbf{USD/1000 plików} & \(\boldsymbol{V_{\min}}\) \textbf{[GB]} & \(\boldsymbol{V_{12}}\) \textbf{[GB]} & \textbf{Zwrot A [mies.]} & \textbf{Zwrot B [mies.]} \\
+\hline
+Aurora, min. 0~ACU, Data API & 0,0747 & 169 & 354 & 7,55 & 14,96 \\
+Aurora, min. 0,5~ACU, Data API & 0,0577 & 11\,466 & 18\,937 & brak & brak \\
+Aurora, min. 0,5~ACU, RDS Proxy i VPC & 0,0573 & 20\,665 & 33\,969 & brak & brak \\
+Amazon S3 Vectors & 0,0639 & 78 & 135 & 5,58 & 10,92 \\
+\hline
+\end{tabular}
+\end{table}
+
+\subsubsection{Analiza wrażliwości}
+\label{subsec:finops-wrazliwosc}
+
+Na wynik najsilniej wpływa łączny udział duplikatów R = X + Y, przy X = Y = R/2 i Z = 0. Rysunek~\ref{fig:finops-wolumen} przedstawia wsad, który zwraca się w ciągu 12 miesięcy, w funkcji R. Gdy R nie przekracza 0,11, Aurora z minimum 0~ACU nie zwraca się w tym horyzoncie przy żadnym wolumenie, bo jednorazowy narzut na gigabajt przewyższa oszczędność z 12 miesięcy; przy R = 0,12 wymaga około 4,4~TB. S3 Vectors zwraca się w 12 miesięcy już przy R = 0,10, od wsadu około 1,4~TB. Przy R = 0,30 wsady progowe spadają do 157~GB dla Aurory z minimum 0~ACU i 66~GB dla S3 Vectors, a warianty z minimum 0,5~ACU wymagają nadal 9565 i 17\,200~GB.
 
 \begin{figure}[!htbp]
     \centering
-    \includegraphics[width=\linewidth]{ch5/w12-wolumen-progowy.pdf}
-    \caption{Wolumen progowy jednorazowego wsadu zwracającego się w 12 miesięcy w funkcji \(R = X + Y + Z\) (\(X = Y = R/2\), \(Z = 0\)); kolorowe linie pionowe oznaczają udział, od którego wariant bez stałej opłaty zwraca się przy dowolnym wolumenie, czarna ciągła \(R\) scenariusza, a czarna przerywana \(R = 0{,}20\) zmierzone w trybie A. Opracowanie własne na podstawie pliku \texttt{sweep\_R\_eu-central-1.csv} (\texttt{finops.py -{}-sweep -{}-mark-r}, scenariusz, 29.11.2026).}
+    \includegraphics[width=\linewidth]{ch5/w12-wolumen-progowy-aws-2026-12-18.pdf}
+    \caption{Wolumen jednorazowego wsadu zwracającego się w 12 miesięcy w funkcji \(R = X + Y\) (\(X = Y = R/2\), \(Z = 0\)); linia pionowa oznacza \(R\) scenariusza bazowego. Opracowanie własne na podstawie pliku \texttt{sweep\_\allowbreak R\_\allowbreak eu-central-1.csv} (\texttt{finops.py -{}-sweep}, katalog \texttt{eu-central-1-\allowbreak aws-\allowbreak 2026-12-18}, cennik z 18.12.2026).}
     \label{fig:finops-wolumen}
 \end{figure}
 
-Model ma trzy istotne założenia. Pierwszym jest zerowy koszt obliczeń w wariancie lokalnym: jeżeli maszyna z AI Workerem i PostgreSQL kosztuje dodatkowo \(F\) miesięcznie, zwrot zależy od wolumenu, jak pokazuje tabela~\ref{tab:finops-koszt-staly}. Przy \(F = 10\)~USD wariant lokalny wymaga 819,1~GB danych, czyli zbliża się do progu instancji RDS. Drugim założeniem jest równy rozmiar wersji przy podmianie; skrypt pozwala go zmienić parametrem \texttt{-{}-z-size-ratio}, a przy danych z oceny potoku wyznacza go z rozmiarów plików zastępowanych i zastępujących. Trzecim jest pominięcie bezpłatnych 25~GB przechowywania DynamoDB~\cite{aws_dynamodb_pricing}, które przy tej skali danych pokryłyby cały indeks, więc wyniki są ostrożne. Udziały X, Y i Z w scenariuszu są przyjęte; opcja \texttt{-{}-from-eval} podstawia w ich miejsce udziały zmierzone w trybie A, których wynik opisano poniżej.
+Wpływ pozostałych parametrów na koszt tysiąca plików i czas zwrotu wsadu 1000~GB w dwóch wariantach bez opłaty stałej podaje tabela~\ref{tab:finops-wrazliwosc}. Pamięć \texttt{ai-worker-fn} zmieniano przy stałym czasie wywołania. W Lambdzie moc procesora rośnie proporcjonalnie do pamięci~\cite{aws_lambda_memory}, więc przy 10\,240~MB obliczenie wektora może trwać krócej, a koszt dla tej wartości jest ograniczeniem górnym. Czas \texttt{ai-worker-fn} jest w modelu dolną granicą, dlatego przegląd obejmuje także jego dwu- i czterokrotność. Czterokrotnie dłuższe wywołanie wydłuża zwrot z 2,15 do 3,11 miesiąca dla Aurory i z 1,49 do 2,41 miesiąca dla S3 Vectors, a przy udziałach zmierzonych do 10,94 i 8,55 miesiąca. Czterokrotnie dłuższy etap binarny \texttt{gateway-fn} zmienia zwrot dla Aurory tylko z 2,15 do 2,19 miesiąca. Silniej działa przyjęte obciążenie Aurory: przy 1800 plikach na godzinę pracy klastra zwrot wydłuża się do 3,20 miesiąca, a przy 7200 skraca do 1,62 miesiąca. Wariant S3 Vectors od tego parametru nie zależy.
 
 \begin{table}[!htbp]
 \centering
-\caption{Wpływ stałego miesięcznego kosztu \(F\) maszyny z AI Workerem i PostgreSQL na opłacalność wariantu lokalnego; wsad 1000~GB, napływ 100~GB/mies. Opracowanie własne na podstawie pliku \texttt{sweep\_local\_fixed\_eu-central-1.csv} (\texttt{finops.py -{}-sweep}, 28.11.2026).}
-\label{tab:finops-koszt-staly}
-\begin{tabular}{|r|r|r|r|}
+\caption{Wrażliwość kosztu tysiąca plików i zwrotu wsadu 1000~GB (wariant A) na parametry modelu w scenariuszu X = Y = 0,25, Z = 0; w każdym wierszu zmieniono jeden parametr. Opracowanie własne na podstawie plików \texttt{sweep\_\allowbreak memory\_\allowbreak eu-central-1.csv} i \texttt{sweep\_\allowbreak assumptions\_\allowbreak eu-central-1.csv} (katalog \texttt{eu-central-1-\allowbreak aws-\allowbreak 2026-12-18}) oraz \texttt{sweep\_\allowbreak assumptions\_\allowbreak us-east-1.csv} (katalog \texttt{us-east-1-\allowbreak aws-\allowbreak 2026-12-18}); \texttt{finops.py -{}-sweep}, cennik z 18.12.2026.}
+\label{tab:finops-wrazliwosc}
+\footnotesize
+\begin{tabular}{|>{\raggedright\arraybackslash}p{0.38\textwidth}|>{\raggedleft\arraybackslash}p{0.10\textwidth}|>{\raggedleft\arraybackslash}p{0.09\textwidth}|>{\raggedleft\arraybackslash}p{0.10\textwidth}|>{\raggedleft\arraybackslash}p{0.09\textwidth}|}
 \hline
-\(\boldsymbol{F}\) \textbf{[USD/mies.]} & \textbf{Zwrot A [mies.]} & \textbf{Zwrot B [mies.]} & \(\boldsymbol{V_{\min}}\) \textbf{[GB]} \\
+& \multicolumn{2}{c|}{\textbf{Aurora, min. 0~ACU}} & \multicolumn{2}{c|}{\textbf{S3 Vectors}} \\
+\textbf{Parametr} & \textbf{USD/1000 plików} & \textbf{Zwrot A [mies.]} & \textbf{USD/1000 plików} & \textbf{Zwrot A [mies.]} \\
 \hline
-0 & 0,12 & 0,12 & każdy \\
-5 & 0,20 & 7,42 & 409,5 \\
-10 & 0,66 & 15,61 & 819,1 \\
-20 & brak & 32,01 & 1638,2 \\
+Scenariusz bazowy (3008~MB, 242,3~ms, 3600 plików/h) & 0,0649 & 2,15 & 0,0484 & 1,49 \\
+\hline
+Pamięć \texttt{ai-worker-fn} 1769~MB & 0,0612 & 2,02 & 0,0447 & 1,36 \\
+Pamięć \texttt{ai-worker-fn} 10\,240~MB & 0,0863 & 2,92 & 0,0698 & 2,23 \\
+Czas \texttt{ai-worker-fn} \(\times 2\) (484,6~ms) & 0,0738 & 2,47 & 0,0573 & 1,80 \\
+Czas \texttt{ai-worker-fn} \(\times 4\) (969,2~ms) & 0,0916 & 3,11 & 0,0751 & 2,41 \\
+Aurora: 1800 plików na godzinę pracy & 0,0940 & 3,20 & 0,0484 & 1,49 \\
+Aurora: 7200 plików na godzinę pracy & 0,0503 & 1,62 & 0,0484 & 1,49 \\
+Logi: 4~KB na wywołanie zamiast 1~KB & 0,0695 & 2,32 & 0,0530 & 1,65 \\
+SQS: 10 wiadomości na odbiór & 0,0631 & 2,08 & 0,0466 & 1,43 \\
+Region \texttt{us-east-1} & 0,0584 & 2,06 & 0,0455 & 1,50 \\
 \hline
 \end{tabular}
 \end{table}
 
-Udziały zmierzone w trybie A wynoszą X = 4,54\%, Y = 12,50\% i Z = 3,10\%, czyli \(R = 0{,}20\), a plik podmieniający jest średnio 1,29 raza większy od zastępowanego. Wynikają one z konstrukcji próby, w której kopie binarne stanowią 200 z 1600 plików, a nie z rzeczywistego strumienia. Tabela~\ref{tab:finops-zmierzone} porównuje czas zwrotu jednorazowego wsadu 1000~GB w scenariuszu i przy udziałach zmierzonych, a zmierzone \(R\) zaznaczono na rysunku~\ref{fig:finops-wolumen}. Przy pliku 2,5~MB mniejszy udział duplikatów wydłuża zwrot lokalnego indeksu z 0,12 do 0,51 miesiąca, a S3 Vectors z 0,65 do 2,87 miesiąca.
-
-Znacznie silniej działa rozmiar pliku. Średni plik próby DISC2021 ma 0,16~MB, więc gigabajt danych to 6332 pliki zamiast 410, a koszt wywołań API na gigabajt rośnie piętnastokrotnie. Lokalny indeks zwraca się wtedy dopiero po 9,89 miesiąca, a pozostałe warianty w ogóle. Brama opłaca się więc przy dużych plikach, takich jak zdjęcia z aparatów, natomiast przy miniaturach koszt dodatkowych wywołań API może przewyższyć oszczędność na przechowywaniu.
-
-\begin{table}[!htbp]
-\centering
-\caption{Czas zwrotu wsadu 1000~GB (wariant A) w scenariuszu i przy udziałach duplikatów zmierzonych w trybie A, region \texttt{eu-central-1}; ,,brak'' oznacza wariant, który nie zwraca się przy tym wolumenie. Opracowanie własne na podstawie plików \texttt{report\_\allowbreak eu-central-1.txt}, \texttt{report\_\allowbreak eu-central-1-\allowbreak measured-\allowbreak 2.5mb.txt} i \texttt{report\_\allowbreak eu-central-1-\allowbreak measured.txt} (\texttt{finops.py}, 29.11.2026).}
-\label{tab:finops-zmierzone}
-\small
-\begin{tabular}{|p{0.3\textwidth}|>{\raggedleft\arraybackslash}p{0.17\textwidth}|>{\raggedleft\arraybackslash}p{0.17\textwidth}|>{\raggedleft\arraybackslash}p{0.17\textwidth}|}
-\hline
-\textbf{Indeks wektorowy} & \textbf{Scenariusz: R = 0,5, plik 2,5~MB [mies.]} & \textbf{Zmierzone R = 0,20, plik 2,5~MB [mies.]} & \textbf{Zmierzone R = 0,20, plik 0,16~MB [mies.]} \\
-\hline
-PostgreSQL lokalnie & 0,12 & 0,51 & 9,89 \\
-Amazon S3 Vectors & 0,65 & 2,87 & 82,88 \\
-Aurora Serverless v2, min. 0 ACU & 1,12 & 3,66 & brak \\
-RDS \texttt{db.t4g.micro} & brak & brak & brak \\
-Aurora Serverless v2, min. 0,5 ACU & brak & brak & brak \\
-\hline
-\end{tabular}
-\end{table}
+Pozostałe założenia zmieniają wynik w niewielkim stopniu. Logi o rozmiarze 4~KB zamiast 1~KB na wywołanie podnoszą koszt tysiąca plików o około 7\%, odbiór 10 wiadomości SQS jednym żądaniem obniża go o 0,0018~USD, a 30 wybudzeń Aurory w miesiącu dodaje 0,35~USD kosztu stałego. Plik oferty nie podaje minimum rozliczeniowego RDS Proxy; przy 8~ACU koszt stały wariantu z proxy wzrósłby z 93,47 do 192,02~USD miesięcznie. Żadna z tych zmian nie zmienia kolejności wariantów. W regionie \texttt{us-east-1} niższe stawki zmniejszają jednocześnie narzut i oszczędność, więc zwrot wsadu 1000~GB trwa 2,06 miesiąca dla Aurory z minimum 0~ACU i 1,50 miesiąca dla S3 Vectors, a koszty stałe wariantów z minimum 0,5~ACU spadają do 44,56 i 79,24~USD miesięcznie.
