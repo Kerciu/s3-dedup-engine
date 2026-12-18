@@ -54,6 +54,18 @@ func TestDownloadNoSuchKeyIsSentinel(t *testing.T) {
 	}
 }
 
+func TestCopyToPayloadNoSuchKeyIsSentinel(t *testing.T) {
+	store := newTestS3(t, func(w http.ResponseWriter, _ *http.Request) {
+		w.Header().Set("Content-Type", "application/xml")
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = w.Write([]byte(`<?xml version="1.0" encoding="UTF-8"?><Error><Code>NoSuchKey</Code><Message>missing</Message></Error>`))
+	})
+	err := store.CopyToPayload(context.Background(), "incoming/x.jpg", "x.jpg")
+	if !errors.Is(err, ErrIncomingMissing) {
+		t.Fatalf("err = %v, want ErrIncomingMissing", err)
+	}
+}
+
 func TestDownloadWritesFile(t *testing.T) {
 	store := newTestS3(t, func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/bkt/incoming/a b.jpg" {

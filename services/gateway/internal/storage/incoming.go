@@ -12,6 +12,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+	"github.com/aws/smithy-go"
 
 	"s3-dedup-engine/services/gateway/internal/constants"
 )
@@ -107,7 +108,10 @@ func copySource(bucket, key string) string {
 
 func wrapIncoming(op, key string, err error) error {
 	var nsk *types.NoSuchKey
-	if errors.As(err, &nsk) {
+	var apiErr smithy.APIError
+	// The SDK models NoSuchKey only for GetObject; CopyObject surfaces it as a
+	// generic API error with the same code.
+	if errors.As(err, &nsk) || (errors.As(err, &apiErr) && apiErr.ErrorCode() == "NoSuchKey") {
 		return fmt.Errorf("%s %s: %w", op, key, errors.Join(ErrIncomingMissing, err))
 	}
 	return fmt.Errorf("%s %s: %w", op, key, err)
