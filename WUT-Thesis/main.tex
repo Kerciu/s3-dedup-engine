@@ -60,13 +60,13 @@
 \abstract
 Chmurowe magazyny obiektowe, takie jak Amazon S3, skalują się praktycznie bez ograniczeń, ale w modelu rozliczeniowym Pay-As-You-Go płaci się za każdy przechowywany bajt. W sklepach internetowych, mediach społecznościowych i archiwach zdjęć ten sam obraz bywa zapisywany wielokrotnie: w innej rozdzielczości, w innym formacie albo z drobnymi artefaktami kompresji. Funkcje skrótu, np. MD5 i SHA-256, tu zawodzą, bo zmiana jednego bajtu daje zupełnie inny skrót.
 
-W pracy przedstawiono koncepcję oraz implementację inteligentnej bramy deduplikacyjnej, która zamiast zawartości bajtowej porównuje treść obrazów. Model SSCD, przeznaczony do wykrywania kopii, przekształca każdy obraz w wielowymiarowy wektor cech (embedding), a podobieństwo mierzy odległość kosinusowa wyznaczana w bazie PostgreSQL z rozszerzeniem pgvector. Gdy nowy obraz jest bliski już przechowywanemu, mechanizm porównuje jakość obu wersji autorskim wskaźnikiem InfoGain, ważoną sumą znormalizowanej rozdzielczości, wariancji laplasjanu i kontrastu RMS, po czym odrzuca duplikat gorszej jakości albo zastępuje nim słabszą wersję.
+W pracy przedstawiono koncepcję oraz implementację inteligentnej bramy deduplikacyjnej, która zamiast zawartości bajtowej porównuje treść obrazów. Model SSCD, przeznaczony do wykrywania kopii, przekształca każdy obraz w wielowymiarowy wektor cech, a podobieństwo mierzy odległość kosinusowa wyznaczana w bazie PostgreSQL z rozszerzeniem pgvector. Gdy nowy obraz jest bliski już przechowywanemu, mechanizm porównuje jakość obu wersji autorskim wskaźnikiem InfoGain, ważoną sumą znormalizowanej rozdzielczości, wariancji laplasjanu i kontrastu RMS, po czym odrzuca duplikat gorszej jakości albo zastępuje nim słabszą wersję.
 
-Rozwiązanie tworzą narzędzie CLI w języku Go, pośredniczące w zapisie do usług AWS, oraz AI Worker w języku Python, który uruchamia model SSCD i rozstrzyga o duplikacie; oba zweryfikowano w środowisku referencyjnym, w którym usługi AWS emuluje LocalStack. Duplikaty binarne brama rozpoznaje odczytem po kluczu w Amazon DynamoDB, bez uruchamiania modelu, a pozostałe pliki trafiają do analizy semantycznej. Zaprojektowano też architekturę docelową sterowaną zdarzeniami: zapis do S3 uruchamia przez kolejki Amazon SQS dwie funkcje AWS Lambda, a decyzję podejmuje transakcja w Aurora PostgreSQL z pgvector, wywoływana przez Data API. Zaimplementowano ją jako prototyp wdrożenia (szablon AWS CDK, kod obu funkcji i testy), którego nie uruchomiono na koncie AWS. Lokalny eksperyment wyścigu pokazał, że bez blokady doradczej oba obrazy pary bliskich duplikatów są wstawiane w 114 ze 122 par, a z blokadą nigdy.
+Rozwiązanie tworzą narzędzie CLI w języku Go, pośredniczące w zapisie do usług AWS, oraz AI Worker w języku Python, który uruchamia model SSCD i rozstrzyga o duplikacie; oba zweryfikowano w środowisku referencyjnym, w którym usługi AWS emuluje LocalStack. Duplikaty binarne brama rozpoznaje odczytem po kluczu w Amazon DynamoDB, bez uruchamiania modelu, a pozostałe pliki trafiają do analizy semantycznej. Zaprojektowano też architekturę docelową sterowaną zdarzeniami: zapis do S3 uruchamia przez kolejki Amazon SQS dwie funkcje AWS Lambda, a decyzję podejmuje transakcja w Aurora PostgreSQL z pgvector, wywoływana przez Data API. Zaimplementowano ją jako prototyp wdrożenia (szablon AWS CDK, kod obu funkcji i testy), którego nie uruchomiono na koncie AWS. Lokalny eksperyment wyścigu pokazał, że bez blokady doradczej oba obrazy pary duplikatów percepcyjnych są wstawiane w 114 ze 122 par, a z blokadą nigdy.
 
 Model przy domyślnym progu odległości 0,60 rozpoznał 61\% przekształconych kopii ze zbioru DISC2021 bez fałszywego alarmu wśród 400 trudnych par negatywnych. W ocenie całego potoku błędnie dopasował jeden z 1200 plików bez odpowiednika w magazynie. Dla zdjęć produktów zalecono próg około 0,25, bo przy progu 0,60 pierwsze zdjęcie nowego produktu w około połowie przypadków znajduje w zasięgu zdjęcie innego produktu. Według modelu kosztów FinOps dla regionu eu-central-1, przy połowie duplikatów i pliku 2,5~MB, wsad 1000~GB zwraca się po 2,15 miesiąca przy Aurorze wstrzymywanej bez ruchu, a przy udziałach duplikatów zmierzonych w ocenie potoku po 7,55 miesiąca; przy stałej minimalnej pojemności bazy potrzeba co najmniej 4288~GB danych.
 
-\keywords Cloud Storage, Amazon S3, deduplikacja semantyczna, deduplikacja obrazów, embeddingi, SSCD, ocena jakości obrazu, Amazon DynamoDB, pgvector, AWS Lambda, Amazon SQS, architektura zdarzeniowa, FinOps
+\keywords Cloud Storage, Amazon S3, deduplikacja semantyczna, deduplikacja obrazów, wektory cech, SSCD, ocena jakości obrazu, Amazon DynamoDB, pgvector, AWS Lambda, Amazon SQS, architektura zdarzeniowa, FinOps
 %----------------------------------------
 % Streszczenie po angielsku dla \langpol
 % Polish abstract if \langeng is set
@@ -108,7 +108,8 @@ With the default distance threshold of 0.60 the model recognised 61\% of the tra
 % Bibliografia
 %---------------
 \cleardoublepage % Zaczynamy od nieparzystej strony
-\printbibliography
+\setcounter{biburlnumpenalty}{9000}\setcounter{biburlucpenalty}{9000}\setcounter{biburllcpenalty}{9000}
+\begingroup\sloppy\printbibliography\endgroup
 \clearpage
 
 % Wykaz symboli i skrótów.
@@ -244,7 +245,8 @@ Tabela~\ref{tab:app-wersje} zestawia wersje oprogramowania odczytane z plików k
     \end{tabular}
 \end{table}
 
-\begin{table}[!h] \centering
+\begin{table}[!htbp] \centering
+    \small
     \caption{Parametry przebiegów. Opracowanie własne na podstawie notatników \texttt{tune\_threshold.ipynb}, \texttt{eval\_meta.ipynb}, skryptów \texttt{finops.py} i \texttt{race\_local.py} oraz plików \texttt{results/\allowbreak poc/\allowbreak race\_2026-12-18\_01-42-25/\allowbreak summary.json} i \texttt{results/\allowbreak poc/\allowbreak localstack\_\allowbreak regression/\allowbreak summary.json}.}
     \label{tab:app-parametry}
     \begin{tabular}{|p{0.36\textwidth}|p{0.54\textwidth}|} \hline
@@ -254,9 +256,8 @@ Tabela~\ref{tab:app-wersje} zestawia wersje oprogramowania odczytane z plików k
         \texttt{baseline\_phash.py} & pHash i dHash, 64 bity, \texttt{imagehash} 4.3.2; te same obrazy i definicje par co \texttt{tune\_threshold} \\ \hline
         \texttt{embed\_parity.py} & 20 zdjęć Near Duplicate Dataset (ziarno 7); tolerancja \(10^{-5}\) na współrzędnej \\ \hline
         \texttt{eval\_meta}, tryb A & \texttt{N\_POS} = 200, \texttt{N\_REF\_EXTRA} = 800, \texttt{N\_DISTRACT} = 200, \texttt{DUP\_FRACTION} = 0,20, \texttt{BATCH\_SIZE} = 400, ziarna 7, 11, 13 i powtórzenie ziarna 7, \texttt{-{}-threshold 0.60}, \texttt{-{}-workers 10} \\ \hline
-        % eval_meta, tryb B: ta sama próba (ziarno 7), --workers 1, 2, 4, 8, 10, 16, po trzy powtórzenia - wiersz do przywrócenia po przebiegu serii
         \texttt{finops.py} & region \texttt{eu-central-1} (w analizie wrażliwości także \texttt{us-east-1}), cennik z plików ofert AWS Price List odczytanych 18.12.2026; scenariusz X = Y = 0,25, Z = 0, plik 2,5~MB; udziały zmierzone w trybie A (\texttt{-{}-from-eval}) z plikiem 2,5~MB (\texttt{-{}-size-mb 2.5}); wariant A 1000~GB, wariant B 100~GB/mies., horyzont B 120 mies.; \texttt{gateway-fn} 512~MB arm64, \texttt{ai-worker-fn} 3008~MB x86\_64; czasy wywołań z median trybu A; 3600 plików na godzinę pracy klastra przy 1~ACU \\ \hline
-        Regresja bramy CLI (LocalStack) & 16 plików z katalogu \texttt{Pair/} zbioru Near Duplicate Dataset, wybranych jako pierwsze według nazw w porządku leksykograficznym; \texttt{-{}-workers 1}, \texttt{-{}-threshold 0.60}; LocalStack 3.7.2, \texttt{pgvector} 0.8.7; stan zerowany (\texttt{docker compose down -v}) przed każdym przebiegiem; commity \texttt{af68023}, \texttt{e5fd7f1} i \texttt{a22acf5}; 18.12.2026 \\ \hline
+        Regresja bramy CLI (LocalStack) & 16 plików z katalogu \texttt{Pair/} zbioru Near Duplicate Dataset, wybranych jako pierwsze według nazw w porządku leksykograficznym; \texttt{-{}-workers 1}, \texttt{-{}-threshold 0.60}; LocalStack 3.7.2, \texttt{pgvector} 0.8.7; stan zerowany (\texttt{docker compose down -v}) przed każdym przebiegiem; commity \texttt{af68023}, \texttt{e5fd7f1}, \texttt{a22acf5} i \texttt{bb28a20}; 18.12.2026 \\ \hline
         \texttt{race\_local.py} (wyścig decyzji) & 200 par DISC2021 (referencja i przekształcone zapytanie) z \texttt{build\_sample}, ziarno 7; próg 0,60, odrzucone 78 par, użyte 122; dwa wątki z \texttt{threading.Barrier(2)}; blokada \texttt{pg\_\allowbreak advisory\_\allowbreak xact\_\allowbreak lock(74821001)}, izolacja READ COMMITTED; \texttt{pgvector} 0.8.7, \texttt{torch 2.14.1+cpu} z sześcioma wątkami, Python 3.12.6; commit \texttt{234a261}, przebieg z 18.12.2026 \\ \hline
     \end{tabular}
 \end{table}
@@ -288,8 +289,8 @@ wywołaniu bramy w trybie A. \\
 \texttt{THRESHOLD} & 0,60 & Próg przekazywany bramie
 (\texttt{-{}-threshold}). \\
 \hline
-\texttt{WORKERS} & 10; 1--16 & Liczba równoległych zadań bramy
-(\texttt{-{}-workers}) w trybie A; seria wartości w trybie B. \\
+\texttt{WORKERS} & 10 & Liczba równoległych zadań bramy
+(\texttt{-{}-workers}) w trybie A. \\
 \hline
 \end{tabular}
 \end{table}
@@ -411,8 +412,8 @@ Zabezpieczenia zasobnika & blokada dostępu publicznego, SSE-S3 (\texttt{AES256}
 s3:GetObject, s3:DeleteObject           <zasobnik>/incoming/*
 s3:PutObject                            <zasobnik>/payloads/*
                                         <zasobnik>/metadata/*
-s3:GetObject, s3:DeleteObject           <zasobnik>/payloads/*
-s3:DeleteObject                         <zasobnik>/metadata/*
+s3:DeleteObject                         <zasobnik>/payloads/*
+                                        <zasobnik>/metadata/*
 s3:ListBucket                           <zasobnik>
 dynamodb:GetItem, PutItem, UpdateItem,  <tabela>
          DeleteItem, Query
@@ -440,7 +441,7 @@ sqs:ReceiveMessage, DeleteMessage,      dedup-semantic
 logs:CreateLogStream, PutLogEvents      log-group:ai-worker-fn
 \end{lstlisting}
 \begin{sloppypar}
-Uprawnienie \texttt{s3:GetObject} do \texttt{payloads/*} w roli \texttt{gateway-fn} pozwala odczytać nagłówek zastępowanej wersji żądaniem \texttt{HeadObject}, ale obecny kod funkcji takiego żądania nie wysyła, więc to uprawnienie można usunąć. Funkcja pomocnicza \texttt{Bucket\allowbreak Notifications\allowbreak Handler} ma własną rolę z uprawnieniem \texttt{s3:\allowbreak Put\allowbreak Bucket\allowbreak Notification} do zasobnika. Do tej roli dołączono politykę zarządzaną przez AWS o nazwie \texttt{AWSLambdaBasicExecutionRole}, co jest odstępstwem od reguły \texttt{AwsSolutions-IAM4} potwierdzonym w pliku \texttt{nag.py}.
+Rola \texttt{gateway-fn} nie ma \texttt{s3:GetObject} poza \texttt{incoming/}: pod \texttt{payloads/} i \texttt{metadata/} może tylko zapisywać i usuwać obiekty. Funkcja pomocnicza \texttt{Bucket\allowbreak Notifications\allowbreak Handler} ma własną rolę z uprawnieniem \texttt{s3:\allowbreak Put\allowbreak Bucket\allowbreak Notification} do zasobnika. Do tej roli dołączono politykę zarządzaną przez AWS o nazwie \texttt{AWSLambdaBasicExecutionRole}, co jest odstępstwem od reguły \texttt{AwsSolutions-IAM4} potwierdzonym w pliku \texttt{nag.py}.
 \end{sloppypar}
 
 \end{document} % Dobranoc.
