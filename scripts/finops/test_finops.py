@@ -100,7 +100,9 @@ EXPECTED_CALLS = {
 
 
 @pytest.mark.parametrize("outcome", fo.OUTCOMES)
-def test_calls_per_outcome_match_the_handlers(outcome):
+def test_scenario_calls_match_the_recorded_counts(outcome):
+    """EXPECTED_CALLS restates results/finops/call_counts_lambdafn-aws-2026-12-18.txt
+    (storagetest fakes) and the Data API Stubber sequences; it pins the model."""
     sc = fo.build_scenarios()[outcome]
     for name, expected in EXPECTED_CALLS[outcome].items():
         assert getattr(sc, name) == expected, name
@@ -357,6 +359,8 @@ def test_load_eval_inputs_pools_runs(tmp_path):
     out = fo.load_eval_inputs([a, b])
     assert out["files"] == 400
     assert out["x_semantic"] == pytest.approx((10 + 90) / 400)
+    assert out["y_full"] == pytest.approx((20 + 30) / 400)
+    assert out["z_substituted"] == pytest.approx(30 / 400)
     assert out["avg_file_mb"] == pytest.approx((100 + 600) / 400)
     assert out["z_size_ratio"] == pytest.approx(1.5)
     assert out["source"].startswith("zmierzone")
@@ -382,3 +386,76 @@ def test_sweeps_produce_rows():
         if r["parameter"] == "proxy_min_billed_acu" and r["backend"] == "aurora_proxy"
     ]
     assert proxy8[1]["fixed_month"] > proxy8[0]["fixed_month"]
+
+
+def test_duration_sweep_scales_the_local_medians():
+    """ai_ms and gw_binary_ms rows: local medians (a lower bound) x1, x2, x4."""
+    sweep = dict(fo.ASSUMPTION_SWEEP)
+    assert sweep["ai_ms"] == pytest.approx(tuple(fo.AI_MS_LOCAL * k for k in (1, 2, 4)))
+    assert fo.Infra().ai_ms == pytest.approx(242.2975)
+    chunk = fo.LOCAL_MEDIANS_MS["chunk"]
+    assert sweep["gw_binary_ms"] == pytest.approx((chunk, 2 * chunk, 4 * chunk))
+    assert sweep["ingest_files_per_hour"] == (1800.0, 3600.0, 7200.0)
+    p = fo.pricing_for("eu-central-1")
+    wl = fo.Workload()
+    rows = [
+        r
+        for r in fo.sweep_assumption_rows(wl, fo.Infra(), p, 1000.0, 100.0)
+        if r["parameter"] == "ai_ms" and r["backend"] == "s3vectors"
+    ]
+    assert len(rows) == 3
+    costs = [r["tool_per_1000"] for r in rows]
+    # doubling ai_ms adds exactly one more ai-worker-fn GB-s share per similar/new file
+    ai_share = 1 - wl.y_full
+    extra = ai_share * fo.AI_MS_LOCAL / 1000 * 3008 / 1024 * p.lambda_x86_gbs * 1000
+    assert costs[1] - costs[0] == pytest.approx(extra, abs=1e-7)
+    assert costs[2] - costs[0] == pytest.approx(3 * extra, abs=1e-7)
+    paybacks = [float(r["T_A_months"]) for r in rows]
+    assert paybacks == sorted(paybacks)
+
+
+def test_fewer_files_per_hour_cost_more_aurora_acu():
+    p = fo.pricing_for("eu-central-1")
+    sc = fo.build_scenarios()["new"]
+    acu = [
+        fo.once_costs(sc, fo.Workload(), fo.Infra(ingest_files_per_hour=f), p)[
+            "aurora_acu"
+        ]
+        for f in (1800.0, 3600.0, 7200.0)
+    ]
+    assert acu[0] == pytest.approx(2 * acu[1]) and acu[2] == pytest.approx(acu[1] / 2)
+    assert acu[1] == pytest.approx(0.14 / 3600)
+
+
+# Headline numbers quoted in raport_finops.md and the thesis (eu-central-1, scenario).
+HEADLINE_PER_1000 = {
+    "aurora_pause": 0.064867,
+    "aurora_min": 0.050284,
+    "aurora_proxy": 0.049968,
+    "s3vectors": 0.048376,
+}
+
+
+def test_headline_numbers_are_pinned():
+    p = fo.pricing_for("eu-central-1")
+    wl = fo.Workload()
+    rows = {r["backend"]: r for r in fo.cost_per_1000_rows(wl, fo.Infra(), p, 1000.0)}
+    for b, value in HEADLINE_PER_1000.items():
+        assert round(rows[b]["total_tool"], 6) == value, b
+    pause = fo.Infra(backend="aurora_pause")
+    s3v = fo.Infra(backend="s3vectors")
+    led = lambda inf: fo.simulate([1000.0] + [0.0] * 119, wl, inf, p)  # noqa: E731
+    assert round(fo.payback_months(led(pause)), 2) == 2.15
+    assert round(fo.payback_months(led(s3v)), 2) == 1.49
+    assert round(fo.static_viability_volume(wl, pause, p), 2) == 63.16
+    assert round(fo.static_viability_volume(wl, s3v, p), 2) == 29.87
+    fixed = {
+        b: round(sum(fo.fixed_month_costs(fo.Infra(backend=b), p).values()), 4)
+        for b in fo.BACKENDS
+    }
+    assert fixed == {
+        "aurora_pause": 0.7639,
+        "aurora_min": 51.8639,
+        "aurora_proxy": 93.4739,
+        "s3vectors": 0.3639,
+    }

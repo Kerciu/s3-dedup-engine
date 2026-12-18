@@ -11,7 +11,7 @@
     Średni plik                   : 2.50 MB -> 409.6 plików/GB
     gateway-fn                    : 512 MB, arm64
     ai-worker-fn                  : 3008 MB, x86_64
-    Czasy [ms] (mediany lokalne)  : etap binarny 53.8 (+ pełny skrót 267.7), zapisy końcowe 188.4 (+ podmiana 459.9), ai-worker-fn 242.3
+    Czasy [ms] (dolna granica)    : etap binarny 53.8 (+ pełny skrót 267.7), zapisy końcowe 188.4 (+ podmiana 459.9), ai-worker-fn 242.3
     Wiadomości na wywołanie/odbiór: 1 / 1; puste odbiory SQS: 0/mies. (założenie)
     Zimne starty ai-worker-fn     : 0.00% x 2820 ms
     Logi                          : 1024 B/wiadomość, retencja 14 dni
@@ -117,4 +117,3 @@
 ============================================================================================================
 
 zapisano CSV w ..\..\results\finops\eu-central-1-measured-2.5mb-aws-2026-12-18
-zapisano wykresy W11-W13 w ..\..\results\finops\eu-central-1-measured-2.5mb-aws-2026-12-18

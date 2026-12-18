@@ -81,6 +81,9 @@ LOCAL_MEDIANS_MS = {
 # Rozmiar obrazu ai-worker-fn:poc po kompresji gzip (docker save | gzip -6),
 # zmierzony 2026-12-18: 685 922 758 B. ECR przechowuje warstwy skompresowane.
 ECR_IMAGE_BYTES_MEASURED = 685_922_758
+AI_MS_LOCAL = (
+    LOCAL_MEDIANS_MS["score"] + LOCAL_MEDIANS_MS["embed"] + LOCAL_MEDIANS_MS["resolve"]
+)
 # INIT REPORT emulatora RIE (raport zadania 6): 3885, 2820, 2284 ms -> mediana.
 RIE_INIT_MS_MEDIAN = 2820.0
 
@@ -573,22 +576,20 @@ class Infra:
     ai_memory_mb: int = 3008
     gw_arch: str = "arm64"
     ai_arch: str = "x86_64"
+    # Mediany lokalne są dolną granicą czasu w Lambdzie: nie obejmują GetObject
+    # z S3 (CLI czytało plik z dysku) ani żądań HTTPS Data API (resolve_ms to
+    # jedno połączenie psycopg); ASSUMPTION_SWEEP mnoży je x2 i x4.
     gw_binary_ms: float = LOCAL_MEDIANS_MS["chunk"]
     gw_full_hash_ms: float = LOCAL_MEDIANS_MS["full_hash"]
     gw_final_ms: float = LOCAL_MEDIANS_MS["upload"]
     gw_retire_ms: float = LOCAL_MEDIANS_MS["retire"]
-    ai_ms: float = (
-        LOCAL_MEDIANS_MS["score"]
-        + LOCAL_MEDIANS_MS["embed"]
-        + LOCAL_MEDIANS_MS["resolve"]
-    )
+    ai_ms: float = AI_MS_LOCAL
     ai_cold_start_share: float = 0.0  # udział wywołań z zimnym startem (założenie)
     ai_init_ms: float = RIE_INIT_MS_MEDIAN
     msgs_per_invocation: float = 1.0  # średnia liczba wiadomości w paczce ESM
     # --- SQS ---
-    sqs_msgs_per_receive: float = (
-        1.0  # wiadomości na ReceiveMessage / DeleteMessageBatch
-    )
+    # wiadomości na ReceiveMessage / DeleteMessageBatch
+    sqs_msgs_per_receive: float = 1.0
     sqs_empty_receives_month: float = 0.0  # puste odbiory long-pollingu (założenie: 0)
     # --- logi, obraz, alarmy, sekret ---
     log_bytes_per_message: float = 1024.0  # założenie
@@ -615,9 +616,8 @@ class Infra:
     proxy_min_billed_acu: float = 0.0  # minimum 8 ACU niepotwierdzone w cenniku
     vpc_endpoints: int = 2  # SQS + Secrets Manager (interfejsowe)
     vpc_azs: int = 2  # deploy/dedup_stack/database.py: max_azs=2
-    vpce_bytes_per_file: float = (
-        2048.0  # wiadomość wynikowa SQS przez endpoint (założenie)
-    )
+    # wiadomość wynikowa SQS przez endpoint (założenie)
+    vpce_bytes_per_file: float = 2048.0
     ddb_free_tier: bool = False
 
     def s3v_vector_bytes(self, file_name_len: int) -> int:
@@ -1140,7 +1140,7 @@ def print_report(args, wl: Workload, base_infra: Infra, p: Pricing) -> None:
     print(f"    gateway-fn                    : {inf.gw_memory_mb} MB, {inf.gw_arch}")
     print(f"    ai-worker-fn                  : {inf.ai_memory_mb} MB, {inf.ai_arch}")
     print(
-        f"    Czasy [ms] (mediany lokalne)  : etap binarny {inf.gw_binary_ms:.1f}"
+        f"    Czasy [ms] (dolna granica)    : etap binarny {inf.gw_binary_ms:.1f}"
         f" (+ pełny skrót {inf.gw_full_hash_ms:.1f}), zapisy końcowe {inf.gw_final_ms:.1f}"
         f" (+ podmiana {inf.gw_retire_ms:.1f}), ai-worker-fn {inf.ai_ms:.1f}"
     )
@@ -1365,6 +1365,11 @@ ASSUMPTION_SWEEP = (
     ("sqs_msgs_per_receive", (1.0, 10.0)),
     ("ai_cold_start_share", (0.0, 0.01)),
     ("aurora_pause_bursts_month", (0.0, 30.0)),
+    # czasy Lambdy: mediany lokalne (dolna granica) x1, x2, x4
+    ("ai_ms", tuple(round(AI_MS_LOCAL * k, 4) for k in (1, 2, 4))),
+    ("gw_binary_ms", tuple(round(LOCAL_MEDIANS_MS["chunk"] * k, 4) for k in (1, 2, 4))),
+    # aktywność Aurory: 2, 1 albo 0,5 s pracy bazy na plik
+    ("ingest_files_per_hour", (1800.0, 3600.0, 7200.0)),
 )
 
 

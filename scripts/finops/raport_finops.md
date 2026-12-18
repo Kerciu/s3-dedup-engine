@@ -5,7 +5,7 @@ Raport opisuje model kosztów zaimplementowany w `scripts/finops/finops.py` i je
 - **baseline** – klient zapisuje każdy plik bezpośrednio do Amazon S3 (jedno `PutObject`, pełne przechowywanie),
 - **narzędzie** – architektura docelowa zaimplementowana w kodzie (`deploy/`, `services/gateway/cmd/lambda`, `services/ai_worker/lambda_handler.py`): `PutObject` klienta do `incoming/` → powiadomienie S3 → SQS `dedup-incoming` → Lambda `gateway-fn` (etap binarny) → SQS `dedup-semantic` → Lambda `ai-worker-fn` (SSCD, wynik jakości, transakcja na indeksie wektorowym) → SQS `dedup-results` → `gateway-fn` (zapisy końcowe).
 
-Architektura nie została wdrożona na koncie AWS. Liczby wywołań usług pochodzą z kodu handlerów i są sprawdzone na atrapach z testów (sekcja 3). Czasy trwania funkcji Lambda to mediany pomiarów lokalnych (LocalStack i pgvector na laptopie), a nie pomiary w AWS. Porównania z rzeczywistym zużyciem (Cost Explorer, CloudWatch) nie ma.
+Architektura nie została wdrożona na koncie AWS. Liczby wywołań usług pochodzą z kodu handlerów i są sprawdzone na atrapach z testów (sekcja 3). Czasy trwania funkcji Lambda to mediany pomiarów lokalnych (LocalStack i pgvector na laptopie), a nie pomiary w AWS; są dolną granicą czasu w Lambdzie, więc koszt Lambdy jest zaniżony (sekcja 5). Porównania z rzeczywistym zużyciem (Cost Explorer, CloudWatch) nie ma.
 
 Scenariusz bazowy: X = 0,25 (duplikaty semantyczne odrzucone), Y = 0,25 (duplikaty binarne), Z = 0 (podmiany), średni plik 2,5 MB (409,6 pliku/GB), nazwa pliku 23 znaki, wariant A – 1000 GB jednorazowo, wariant B – 100 GB/mies. Region domyślny to `eu-central-1`; wyniki dla `us-east-1` podano dla porównania. Bezpłatne progi (free tier) Lambdy, SQS, DynamoDB, Data API i CloudWatch są pominięte we wszystkich wynikach; jedynie 25 GB przechowywania DynamoDB można włączyć opcją `--ddb-free-tier`.
 
@@ -50,7 +50,7 @@ Stawki odczytano z plików ofert AWS Price List API (`https://pricing.us-east-1.
 Reguły rozliczeń przyjęte w modelu:
 
 - odczyt DynamoDB ostatecznie spójny (do 4 KB) = 0,5 RRU, zapis do 1 KB = 1 WRU, narzut 100 B na element;
-- ładunek Data API jest liczony w jednostkach 32 KB na żądanie (żądanie z ładunkiem 35 KB to dwa żądania rozliczeniowe), osobno dla danych wysłanych i odebranych;
+- ładunek Data API jest liczony w jednostkach 32 KB na żądanie (żądanie z ładunkiem 35 KB to dwa żądania rozliczeniowe); cennik stosuje tę regułę osobno do danych wysłanych i odebranych, a model liczy tylko ładunek wysyłany, bo odpowiedzi transakcji (identyfikator, odległość, wynik jakości) są o rzędy wielkości mniejsze niż 32 KB;
 - progi wolumenowe S3 Vectors (100 tys. i 10 mln wektorów) pochodzą ze strony cennika S3, bo plik oferty podaje tylko stawki.
 
 ---
@@ -108,6 +108,7 @@ Oznaczenia: N_f = 1024 / s_MB – liczba plików na 1 GB wejścia; udziały wyni
 - Lambda: GB-s · stawka architektury + wywołania · c_req / m, gdzie m – średnia liczba wiadomości w paczce ESM (domyślnie 1). GB-s = czas [s] · pamięć [MB] / 1024;
   - `gateway-fn` (512 MB, arm64): etap binarny 53,76 ms (+ pełny skrót 267,68 ms po trafieniu fragmentu), zapisy końcowe 188,40 ms (+ 459,95 ms przy podmianie);
   - `ai-worker-fn` (3008 MB, x86_64): 242,30 ms = wynik jakości 6,44 + osadzenie 211,58 + decyzja 24,27 ms;
+  - oba czasy są dolną granicą (sekcja 5), a ich wpływ pokazuje przegląd ×1, ×2, ×4 w sekcji 7;
 - Data API: żądania · ⌈ładunek / 32 KB⌉ · c_DataAPI. Żądanie z wektorem niesie literał 512 liczb w formacie `%.8f` (do 12 znaków na wymiar) i ok. 1 KB narzutu, razem 7170 B, czyli jedną jednostkę rozliczeniową;
 - Aurora I/O: instrukcje SQL · 1 I/O · c_IO;
 - Aurora ACU w czasie pracy: (ACU_akt − ACU_min) · 1 / f_h · c_ACU, gdzie ACU_akt = 1 i f_h = 3600 plików/h (założenie: jedna sekunda pracy bazy na plik);
@@ -142,7 +143,7 @@ Wielkości, których nie da się ustalić bez wdrożenia, są parametrami wiersz
 
 | Parametr | Wartość domyślna | Uzasadnienie | Opcja |
 | :--- | ---: | :--- | :--- |
-| Czasy funkcji Lambda | mediany lokalne | `results/eval_meta/A/tables/stage_times_all_seeds.csv`, `ai_times_all_seeds.csv` | `--ai-ms` |
+| Czasy funkcji Lambda | mediany lokalne (dolna granica) | `results/eval_meta/A/tables/stage_times_all_seeds.csv`, `ai_times_all_seeds.csv`; pomiary bramy CLI i serwera gRPC na laptopie | `--ai-ms` |
 | Pamięć `gateway-fn` / `ai-worker-fn` | 512 / 3008 MB | `deploy/dedup_stack/config.py` | `--gw-memory-mb`, `--ai-memory-mb` |
 | Udział zimnych startów `ai-worker-fn` | 0 (INIT 2820 ms) | INIT emulatora RIE (mediana z trzech startów) | `--cold-start-share` |
 | Wiadomości na wywołanie / odbiór SQS | 1 / 1 | ruch rozproszony w czasie; ESM pozwala na paczki do 10 | `--msgs-per-invocation`, `--sqs-msgs-per-receive` |
@@ -152,6 +153,15 @@ Wielkości, których nie da się ustalić bez wdrożenia, są parametrami wiersz
 | Wybudzenia Aurory z pauzy | 0 / mies. | wsad przetwarzany w jednym ciągu | `--pause-bursts` |
 | Minimum rozliczeniowe RDS Proxy | 0 ACU | cennik nie podaje minimum dla Aurora Serverless v2 | `--proxy-min-acu` |
 | Wywołania API Secrets Manager na plik | 0 | Data API korzysta z sekretu wskazanego w żądaniu; odczyty sekretu nie są liczone osobno (założenie) | – |
+
+Czasy funkcji Lambda są dolną granicą, a koszt Lambdy obliczony z nich jest zaniżony. Mediany lokalne pomijają:
+
+- pobranie obrazu z S3 (`GetObject`) w obu funkcjach: brama CLI czytała plik z dysku, a serwer gRPC dostawał bajty w strumieniu RPC;
+- dekodowanie obrazu w `ai-worker-fn` w zakresie, w jakim nie mieści się w czasie wyniku jakości i osadzenia;
+- opóźnienie sieciowe transakcji Data API: lokalny `resolve_ms` (24,27 ms) to transakcja na jednym połączeniu psycopg, a w Lambdzie ta sama decyzja to 7–8 kolejnych żądań HTTPS (przykładowo przy 15 ms na żądanie ok. 105 ms zamiast 24 ms, czyli ok. 1/3 więcej GB-s `ai-worker-fn`);
+- zimny start (parametr osobny, domyślnie 0).
+
+Pełny skrót SHA-256 (`FillHashes`), który ścieżka Lambdy liczy w etapie binarnym dla każdego pliku spoza duplikatów binarnych, w bramie CLI był częścią etapu `upload`, więc mieści się w czasie zapisów końcowych tej samej funkcji `gateway-fn` (ta sama pamięć i architektura); łączny czas bramy go obejmuje, inny jest tylko podział między wywołania. Przegląd w sekcji 7 mnoży czas `ai-worker-fn` i etapu binarnego `gateway-fn` ×2 i ×4.
 
 ---
 
@@ -260,8 +270,11 @@ Model trzyma czas stały, więc koszt rośnie liniowo z pamięcią. W AWS Lambda
 | Wiadomości na odbiór SQS | 1 → 10 | −0,0018 USD/1000; T_A 2,15 → 2,08 mies. |
 | Zimne starty `ai-worker-fn` | 0 → 1% | +0,0010 USD/1000 |
 | Wybudzenia Aurory z pauzy | 0 → 30 / mies. | +0,35 USD/mies.; T_B 4,59 → 4,92 mies. |
+| Czas `ai-worker-fn` (dolna granica ×1 / ×2 / ×4) | 242,3 / 484,6 / 969,2 ms | 0,0649 / 0,0738 / 0,0916 USD/1000 (Aurora z auto-pauzą), 0,0484 / 0,0573 / 0,0751 (S3 Vectors); T_A 2,15 / 2,47 / 3,11 i 1,49 / 1,80 / 2,41 mies. |
+| Czas etapu binarnego `gateway-fn` (×1 / ×2 / ×4) | 53,8 / 107,5 / 215,0 ms | 0,0649 / 0,0652 / 0,0659 USD/1000 (Aurora z auto-pauzą); T_A 2,15 / 2,16 / 2,19 mies. |
+| Pliki na godzinę pracy Aurory | 1800 / 3600 / 7200 | 0,0940 / 0,0649 / 0,0503 USD/1000 (Aurora z auto-pauzą); T_A 3,20 / 2,15 / 1,62 mies.; S3 Vectors bez zmian |
 
-Żadne z tych założeń nie zmienia kolejności wariantów. Na wynik najmocniej wpływają udział duplikatów R, czas pracy Aurory na plik (`--ingest-files-per-hour`) i koszt stały wariantów z minimalną pojemnością.
+Żadne z tych założeń nie zmienia kolejności wariantów. Na wynik najmocniej wpływają udział duplikatów R, czas pracy Aurory na plik (`--ingest-files-per-hour`), czas `ai-worker-fn` i koszt stały wariantów z minimalną pojemnością. Czterokrotnie dłuższy czas `ai-worker-fn` wydłuża zwrot wsadu 1000 GB o ok. 45% (Aurora z auto-pauzą) i 62% (S3 Vectors), ale warianty bez kosztu stałego bazy nadal zwracają się w ciągu kilku miesięcy (`us-east-1`: 3,09 i 2,48 mies.; udziały zmierzone: 10,94 i 8,55 mies.).
 
 ---
 
