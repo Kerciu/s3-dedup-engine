@@ -9,7 +9,7 @@ mode, including every JPEG, takes exactly the plain conversion as before.
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Literal, Tuple, Type
 
 import numpy as np
 from PIL import Image
@@ -30,6 +30,15 @@ Mode = Literal["RGB", "L"]
 
 class InvalidImage(ValueError):
     """The client sent an image the worker refuses to analyse."""
+
+
+# Errors that mean the received bytes are not an acceptable image. OSError
+# covers UnidentifiedImageError and truncated files.
+DECODE_ERRORS: Tuple[Type[BaseException], ...] = (
+    OSError,
+    InvalidImage,
+    Image.DecompressionBombError,
+)
 
 
 def check_size(image: Image.Image, limit: int = MAX_IMAGE_PIXELS) -> None:

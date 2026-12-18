@@ -13,7 +13,6 @@ from types import FrameType, TracebackType
 from typing import IO, ClassVar, Iterator, Optional, Sequence, Tuple, Type
 
 import grpc
-from PIL import Image
 
 from const.grpc import (
     GRPC_MAX_MESSAGE_BYTES,
@@ -30,7 +29,7 @@ from embeddings.sscd import (
     get_embedder,
 )
 from events import append_event
-from imaging import InvalidImage
+from imaging import DECODE_ERRORS
 from logger import get_logger, setup_logging
 from pb import dedup_pb2, dedup_pb2_grpc
 from quality.score import QualityScorer, get_scorer
@@ -38,13 +37,6 @@ from quality.score import QualityScorer, get_scorer
 log = get_logger()
 
 ServerOptions = Sequence[Tuple[str, int]]
-# Errors that mean the streamed bytes are not an acceptable image. OSError
-# covers UnidentifiedImageError and truncated files.
-DECODE_ERRORS: Tuple[Type[BaseException], ...] = (
-    OSError,
-    InvalidImage,
-    Image.DecompressionBombError,
-)
 
 
 class SpooledImage:
