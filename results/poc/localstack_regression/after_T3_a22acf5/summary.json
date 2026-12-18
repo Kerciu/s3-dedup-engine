@@ -1,0 +1,23 @@
+{
+  "total_processed_count": 16,
+  "total_processed_bytes": 1899358,
+  "uploaded_unique_count": 1,
+  "uploaded_unique_bytes": 104289,
+  "full_hash_duplicate_count": 1,
+  "full_hash_saved_bytes": 104289,
+  "semantic_duplicate_count": 9,
+  "semantic_saved_bytes": 1076841,
+  "replaced_count": 5,
+  "replaced_deleted_bytes": 604242,
+  "failed_count": 0,
+  "failed_bytes": 0,
+  "bytes_not_uploaded": 1181130,
+  "bytes_not_uploaded_percent": 62.19,
+  "bytes_removed_from_bucket": 604242,
+  "total_storage_saved_bytes": 1785372,
+  "ai_bypass_rate_percent": 6.25,
+  "elapsed_seconds": 7.642,
+  "images_per_second": 2.09,
+  "megabytes_per_second": 0.24,
+  "estimated_monthly_savings_usd": 0.000038
+}
