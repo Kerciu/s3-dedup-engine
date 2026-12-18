@@ -17,6 +17,11 @@ dependencies = [
     "torch>=2.5.0",
 ]
 
+[project.optional-dependencies]
+lambda = [
+    "boto3>=1.45.3",
+]
+
 # CPU-only torch on every platform. Without this, the Linux resolution in
 # uv.lock pulls the CUDA wheel and ~40 nvidia-* packages, which is why the
 # Docker image used to bypass the lock.
@@ -30,6 +35,7 @@ explicit = true
 
 [dependency-groups]
 dev = [
+    "boto3>=1.45.3",
     "grpc-stubs>=1.53.0.6",
     "mypy>=1.19.1",
     "pre-commit>=4.5.1",
@@ -61,4 +67,10 @@ ignore_errors = true
 
 [[tool.mypy.overrides]]
 module = ["cv2", "cv2.*"]
+ignore_missing_imports = true
+
+# boto3/botocore ship no type information; data_api.RdsDataClient types the
+# four rds-data calls the repository makes instead of a stub package.
+[[tool.mypy.overrides]]
+module = ["boto3", "boto3.*", "botocore", "botocore.*"]
 ignore_missing_imports = true
