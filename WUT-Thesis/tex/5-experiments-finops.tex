@@ -148,7 +148,7 @@ Podrozdział opisuje decyzje i czas działania bramy CLI z AI Workerem w trybie 
 \subsubsection{Wynik całego potoku}
 \label{subsec:wynik-potoku}
 
-Ocena w trybie A sprawdza decyzje działającego systemu przy progu \(0{,}60\) i dziesięciu zadaniach bramy. Wszystkie 4800 plików z trzech prób zakończyło się decyzją, bez żadnego wyniku \texttt{failed}, a powtórny przebieg z ziarnem 7 przypisał każdemu plikowi tę samą etykietę. TPR i FPR systemu dla trzech ziaren podaje tabela~\ref{tab:potok-tpr-fpr}.
+Ocena w trybie A sprawdza decyzje działającego systemu przy progu \(0{,}60\) i dziesięciu zadaniach bramy. Wszystkie 4800 plików z trzech prób zakończyło się decyzją, bez żadnego wyniku \texttt{failed}, a powtórny przebieg z ziarnem 7 przypisał każdemu plikowi tę samą etykietę. TPR i FPR systemu dla trzech ziaren podaje tabela~\ref{tab:potok-tpr-fpr}. Przy 200 zapytaniach z odpowiednikiem i 400 parach negatywnych brak błędów danego rodzaju ogranicza ich odsetek z góry tylko do około \(3/n\)~\cite{hanley1983rule}, zapytania DISC2021 są automatycznymi przekształceniami referencji~\cite{douze2021disc}, tryb A mierzy kolejność uporządkowaną, a indeks z jednego archiwum referencji zawiera najwyżej 1400 wektorów, więc przy pełnym zbiorze referencyjnym FPR może być wyższy.
 
 \begin{table}[!htbp]
 \centering
