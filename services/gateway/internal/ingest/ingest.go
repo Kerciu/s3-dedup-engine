@@ -10,6 +10,10 @@ import (
 	"encoding/hex"
 	"fmt"
 	"image"
+	// Registered here, not only in cmd/gateway, so that every binary using
+	// LoadImageRecord (the CLI and the Lambda) decodes JPEG and PNG headers.
+	_ "image/jpeg"
+	_ "image/png"
 	"io"
 	"log/slog"
 	"os"
