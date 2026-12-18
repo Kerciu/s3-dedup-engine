@@ -332,8 +332,7 @@ Wynik pochodzi z jednego przebiegu na jednej maszynie i nie był powtarzany. Med
 \subsubsection{Pomiary wymagające konta AWS}
 \label{subsec:poc-niezmierzone}
 
-Poniższych pomiarów nie wykonano, a w tej pracy brak dla nich liczb. Podano metodę, która pozwoliłaby zestawić ich wyniki z wynikami środowiska referencyjnego. Czasy funkcji pochodziłyby z wierszy \texttt{REPORT}, które Lambda zapisuje w CloudWatch Logs po każdym wywołaniu: pól \texttt{Init Duration} (faza inicjalizacji przy zimnym starcie~\cite{aws_lambda_lifecycle}), \texttt{Duration} i \texttt{Max Memory Used}.
-% TODO: dodać \cite do dokumentacji formatu wiersza REPORT (Lambda, monitorowanie w CloudWatch Logs) po weryfikacji URL.
+Poniższych pomiarów nie wykonano, a w tej pracy brak dla nich liczb. Podano metodę, która pozwoliłaby zestawić ich wyniki z wynikami środowiska referencyjnego. Czasy funkcji pochodziłyby z wierszy \texttt{REPORT}, które Lambda zapisuje w CloudWatch Logs po każdym wywołaniu: pól \texttt{Init Duration} (faza inicjalizacji przy zimnym starcie~\cite{aws_lambda_lifecycle}), \texttt{Duration} i \texttt{Max Memory Used}~\cite{aws_lambda_cloudwatch_logs}.
 \begin{itemize}
     \item Zimny start i czas inferencji \texttt{ai-worker-fn} przy 1769, 3008 i 10\,240~MB pamięci, na co najmniej 200 obrazach DISC2021 dla każdej konfiguracji. Pomiar rozstrzygnąłby, o ile większa pamięć skraca obliczenie wektora~\cite{aws_lambda_memory}, i zastąpiłby w modelu kosztów lokalne mediany.
     \item Opóźnienie od zapisu obiektu pod prefiksem \texttt{incoming/} do utworzenia jego opisu JSON pod \texttt{metadata/}, na około 1000 obrazach próby notatnika \texttt{eval\_meta.ipynb} z ziarnem 7, z rozkładem osobno dla każdego wyniku przetwarzania.

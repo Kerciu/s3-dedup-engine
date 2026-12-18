@@ -90,7 +90,7 @@
 \draw[flow, <->] (gw.north) |- (top) -| node[num, pos=0.25, above=1pt] {4}
   node[num, pos=0.42, above=1pt] {12} (s3.north);
 % 5: indeks duplikatów binarnych i rekord idempotencji
-\draw[flow, <->] (gw) -- node[num, above=1pt] {5} (ddb);
+\draw[flow, <->] (gw) -- node[num, pos=0.35, above=1pt] {5} node[num, pos=0.65, above=1pt] {12} (ddb);
 % 6: przekazanie do etapu semantycznego
 \draw[flow] (gwl.south -| x6) |- node[num, pos=0.3, left=1pt] {6} (7.2,-2.4) -- (qsem.north);
 % 7: mapowanie źródła zdarzeń -> ai-worker-fn
