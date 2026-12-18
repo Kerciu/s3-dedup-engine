@@ -1,0 +1,52 @@
+{
+  "date": "2026-12-18",
+  "commit": "fca2138abeccac8bb734f90a0217d2ae08270523",
+  "code_dirty": false,
+  "description": "Liczby testów prototypu wdrożenia i środowiska referencyjnego po przeglądzie końcowym, uruchomionych lokalnie bez konta AWS, tą samą metodą co tests_2026-12-18.json (commit c8877ff). Testy Go liczone jako testy najwyższego poziomu z wynikiem pass (go test -json), podtesty osobno; testy Python według raportu JUnit pytest.",
+  "suites": {
+    "gateway_go": {
+      "command": "cd services/gateway && go test ./... -json -count=1",
+      "toolchain": "go1.26.0",
+      "top_level_passed": 86,
+      "subtests_passed": 8,
+      "failed": 0,
+      "per_package_top_level": {
+        "cmd/gateway": 9,
+        "internal/analytics": 5,
+        "internal/dedup": 21,
+        "internal/grpcclient": 5,
+        "internal/ingest": 9,
+        "internal/lambdafn": 23,
+        "internal/storage": 9,
+        "internal/storage/storagetest": 5
+      }
+    },
+    "ai_worker_python": {
+      "command": "cd services/ai_worker && uv run python -m pytest",
+      "python": "3.12.6",
+      "passed": 223,
+      "failed": 0,
+      "per_file": {
+        "tests/test_data_api.py": 25,
+        "tests/test_lambda_handler.py": 17,
+        "tests/test_db.py": 28
+      }
+    },
+    "deploy_cdk": {
+      "command": "cd deploy && uv run pytest",
+      "file": "tests/test_stack.py",
+      "passed": 31,
+      "failed": 0
+    },
+    "finops_model": {
+      "command": "cd services/ai_worker && uv run --with-requirements ../../scripts/requirements-tune.txt python -m pytest ../../scripts/finops",
+      "passed": 48,
+      "failed": 0
+    },
+    "race_local": {
+      "command": "cd services/ai_worker && uv run --with-requirements ../../scripts/requirements-tune.txt python -m pytest ../../scripts/tests/test_race_local.py",
+      "passed": 17,
+      "failed": 0
+    }
+  }
+}

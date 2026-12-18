@@ -33,18 +33,18 @@ DISC2021, pary do analizy progu & 200 par pozytywnych (zapytanie i jego referenc
 
 Strojenie progu wykonuje notatnik \texttt{tune\_threshold.ipynb}, który wyznacza wektory wszystkich zdjęć i odległości wszystkich par. Czas kroków AI Workera przed transakcją PostgreSQL, czyli oceny jakości i wyznaczenia wektora, zmierzył skrypt \texttt{bench\_ai.py}, wywołujący te same funkcje co serwer gRPC kolejno dla każdego obrazu próby DISC2021, a model kosztów architektury docelowej liczy skrypt \texttt{finops.py}; oba znajdują się w katalogu \texttt{scripts} repozytorium. Przebiegi deterministyczne, czyli analiza par i model kosztów, nie wymagały powtórzeń. Ocenę całego potoku w trybie A, opisaną w podrozdziale~\ref{sec:ewaluacja-progów}, wykonano dla ziaren 7, 11 i 13, każdą od czystego stanu magazynów, a przebieg z ziarnem 7 powtórzono w celu sprawdzenia powtarzalności. Notatnik \texttt{eval\_meta.ipynb} uruchomił bramę na komputerze gospodarza, a AI Workera, PostgreSQL i LocalStack w kontenerach maszyny wirtualnej Docker z 12 procesorami i 3,8~GiB pamięci.
 
-Prototyp wdrożenia sprawdzono wyłącznie środkami dostępnymi bez konta AWS, które wymienia podrozdział~\ref{sec:aws-prototyp}. Należą do nich testy jednostkowe obu funkcji, testy adaptera Data API na atrapie klienta \texttt{boto3}, synteza szablonu CDK z asercjami i regułami cdk-nag oraz budowa obrazu kontenera i jego uruchomienie pod emulatorem interfejsu środowiska Lambda. Wszystkie zestawy testów repozytorium uruchomiono ponownie na commicie \texttt{c8877ff}, a ich liczności podaje tabela~\ref{tab:testy-poc}. Żadnego pomiaru nie wykonano w chmurze. Nie zmierzono czasów funkcji Lambda, opóźnień kolejek, wznawiania klastra Aurora ani rzeczywistego kosztu; metodę tych pomiarów opisuje podrozdział~\ref{subsec:poc-niezmierzone}.
+Prototyp wdrożenia sprawdzono wyłącznie środkami dostępnymi bez konta AWS, które wymienia podrozdział~\ref{sec:aws-prototyp}. Należą do nich testy jednostkowe obu funkcji, testy adaptera Data API na atrapie klienta \texttt{boto3}, synteza szablonu CDK z asercjami i regułami cdk-nag oraz budowa obrazu kontenera i jego uruchomienie pod emulatorem interfejsu środowiska Lambda. Wszystkie zestawy testów repozytorium uruchomiono ponownie na commicie \texttt{fca2138}, a ich liczności podaje tabela~\ref{tab:testy-poc}. Żadnego pomiaru nie wykonano w chmurze. Nie zmierzono czasów funkcji Lambda, opóźnień kolejek, wznawiania klastra Aurora ani rzeczywistego kosztu; metodę tych pomiarów opisuje podrozdział~\ref{subsec:poc-niezmierzone}.
 
 \begin{table}[!htbp]
 \centering
-\caption{Testy uruchomione lokalnie, bez konta AWS, na commicie \texttt{c8877ff}; każdy zakończył się powodzeniem. Opracowanie własne na podstawie pliku \texttt{results/\allowbreak poc/\allowbreak tests\_2026-12-18.json}.}
+\caption{Testy uruchomione lokalnie, bez konta AWS, na commicie \texttt{fca2138}; każdy zakończył się powodzeniem. Opracowanie własne na podstawie pliku \texttt{results/\allowbreak poc/\allowbreak tests\_2026-12-18\_final.json}.}
 \label{tab:testy-poc}
 \footnotesize
 \begin{tabular}{|>{\raggedright\arraybackslash}p{0.25\textwidth}|>{\raggedleft\arraybackslash}p{0.12\textwidth}|>{\raggedright\arraybackslash}p{0.53\textwidth}|}
 \hline
 \textbf{Zestaw} & \textbf{Liczba testów} & \textbf{Zakres} \\
 \hline
-Brama w Go, osiem pakietów & 85 (i 8 podtestów) & etapy łańcucha deduplikacji, zapisy końcowe i magazyny na atrapach; 22 testy pakietu \texttt{internal/\allowbreak lambdafn} dotyczą \texttt{gateway-fn} \\
+Brama w Go, osiem pakietów & 86 (i 8 podtestów) & etapy łańcucha deduplikacji, zapisy końcowe i magazyny na atrapach; 23 testy pakietu \texttt{internal/\allowbreak lambdafn} dotyczą \texttt{gateway-fn} \\
 \hline
 AI Worker w Pythonie & 223 & m.in. 28 testów decyzji i zapytań SQL (\texttt{test\_db.py}), 17 testów handlera \texttt{ai-worker-fn}, 25 testów adaptera Data API \\
 \hline
@@ -52,7 +52,7 @@ Szablon CDK (\texttt{deploy/\allowbreak tests}) & 31 & synteza stosu \texttt{S3D
 \hline
 Model kosztów (\texttt{scripts/\allowbreak finops}) & 48 & liczby wywołań, stawki regionów, zgodność wzorów zamkniętych z symulacją \\
 \hline
-Eksperyment wyścigu & 15 & logika skryptu \texttt{race\_local.py} bez bazy danych \\
+Eksperyment wyścigu & 17 & logika skryptu \texttt{race\_local.py} bez bazy danych \\
 \hline
 \end{tabular}
 \end{table}
