@@ -1,8 +1,8 @@
 \clearpage
-\section{Architektura systemu deduplikacyjnego}
+\section{Architektura środowiska referencyjnego}
 \label{sec:architektura-systemu}
 
-System dzieli pracę między bramę CLI w Go, która wykrywa duplikaty binarne i zarządza zapisem do magazynów, oraz AI Workera w Pythonie, który rozstrzyga o duplikatach percepcyjnych w jednej transakcji PostgreSQL. Zapisy do S3 i DynamoDB następują po tej decyzji jako niezależne operacje bez wspólnej transakcji. Sposób wyznaczania reprezentacji obrazów i oceny jakości omówiono w podrozdziałach~\ref{sec:model-sscd} i~\ref{sec:infogain-jakosc}, a w tym rozdziale uwzględniono jedynie ich miejsce w potoku.
+Opisana w tym rozdziale konfiguracja służy do weryfikacji algorytmu deduplikacji i do pomiarów jakości oraz czasu przetwarzania, a wdrożenie w AWS opisuje rozdział~\ref{chap:aws}. System dzieli pracę między bramę CLI w Go, która wykrywa duplikaty binarne i zarządza zapisem do magazynów, oraz AI Workera w Pythonie, który rozstrzyga o duplikatach percepcyjnych w jednej transakcji PostgreSQL. Zapisy do S3 i DynamoDB następują po tej decyzji jako niezależne operacje bez wspólnej transakcji. Sposób wyznaczania reprezentacji obrazów i oceny jakości omówiono w podrozdziałach~\ref{sec:model-sscd} i~\ref{sec:infogain-jakosc}, a w tym rozdziale uwzględniono jedynie ich miejsce w potoku.
 
 \subsection{Założenia projektowe i wymagania}
 
@@ -30,7 +30,7 @@ Skuteczność deduplikacji, czas etapów przetwarzania i koszty weryfikuje rozdz
 \subsection{Podział na komponenty i warstwę danych}
 \label{subsec:architektura-hybrydowa}
 
-System obejmuje dwa komponenty połączone interfejsem gRPC oraz trzy magazyny danych, jak przedstawia rysunek~\ref{fig:architektura-hybrydowa}. W konfiguracji użytej w badaniach AI Worker, PostgreSQL 16 z rozszerzeniem \texttt{pgvector} 0.8.7 i LocalStack 3.7.2 działają w kontenerach Docker Compose~\cite{docker_compose_docs} o przypiętych wersjach obrazów. Brama CLI jest uruchamiana na komputerze gospodarza i łączy się z nimi przez \texttt{localhost:4566} oraz \texttt{localhost:50051}. Brama wymaga Go 1.26. Obraz AI Workera instaluje biblioteki dokładnie w wersjach z pliku blokady \texttt{uv.lock}, tych samych co środowisko notatników ewaluacyjnych, w tym \texttt{torch} 2.14.1 w wersji na CPU~\cite{paszke2019pytorch}. LocalStack udostępnia lokalną emulację usług AWS, w tym S3 i DynamoDB, przeznaczoną do prac rozwojowych i testów~\cite{localstack_overview}. Konfiguracja ta nie stanowi wdrożenia w rzeczywistym środowisku AWS, dlatego opóźnienia operacji S3 i DynamoDB mierzone w rozdziale~\ref{chap:ewaluacja-i-finops} nie są reprezentatywne dla chmury.
+System obejmuje dwa komponenty połączone interfejsem gRPC oraz trzy magazyny danych, jak przedstawia rysunek~\ref{fig:architektura-hybrydowa}. W konfiguracji użytej w badaniach AI Worker, PostgreSQL 16 z rozszerzeniem \texttt{pgvector} 0.8.7 i LocalStack 3.7.2 działają w kontenerach Docker Compose~\cite{docker_compose_docs} o przypiętych wersjach obrazów. Brama CLI jest uruchamiana na komputerze gospodarza i łączy się z nimi przez \texttt{localhost:4566} oraz \texttt{localhost:50051}. Brama wymaga Go 1.26. Obraz AI Workera instaluje biblioteki dokładnie w wersjach z pliku blokady \texttt{uv.lock}, tych samych co środowisko notatników ewaluacyjnych, w tym \texttt{torch} 2.14.1 w wersji na CPU~\cite{paszke2019pytorch}. LocalStack udostępnia lokalną emulację usług AWS, w tym S3 i DynamoDB, przeznaczoną do prac rozwojowych i testów~\cite{localstack_overview}. Konfiguracja ta jest środowiskiem referencyjnym, a nie wdrożeniem w rzeczywistym środowisku AWS, dlatego opóźnienia operacji S3 i DynamoDB mierzone w rozdziale~\ref{chap:ewaluacja-i-finops} nie są reprezentatywne dla chmury.
 
 \begin{figure}[!htbp]
     \centering
@@ -132,16 +132,7 @@ Domyślne progi biblioteki wynoszą \(512\,\mathrm{KiB}\) i \(8\,\mathrm{MiB}\),
 
 Gdy sprawdzenie stopnia wielomianu nie przejdzie albo biblioteka nie zwróci poprawnego, niepustego fragmentu, plik jest przewijany do początku i jako fragment przyjmowany jest prefiks o długości do \(64\,\mathrm{KiB}\), który w tej zastępczej ścieżce nie wynika z podziału CDC.
 
-Niech \(C_1(f)\) oznacza fragment rzeczywiście zwrócony przez \texttt{readFirstChunk}: pierwszy fragment CDC albo, w ścieżce zastępczej, prefiks długości \(\min(|f|,64\,\mathrm{KiB})\). Zdefiniowano dwa identyfikatory:
-
-\begin{equation}
-\label{eq:cdc-hashes}
-c=\operatorname{SHA256}\!\left(C_1(f)\right),
-\qquad
-h=\operatorname{SHA256}(f).
-\end{equation}
-
-Funkcję SHA-256 definiuje standard FIPS~180-4~\cite{shs2015}, a równanie~\eqref{eq:cdc-hashes} wprowadza oznaczenia projektu, które nie zakładają jednoczesnego obliczenia obu skrótów. W zwykłej ścieżce CDC plik krótszy niż \(512\,\mathrm{KiB}\) stanowi cały pierwszy fragment, więc \(c=h\); w ścieżce zastępczej taka równość zachodzi tylko dla plików nie większych niż \(64\,\mathrm{KiB}\).
+Skrót \(c\) jest skrótem SHA-256 fragmentu, który rzeczywiście zwraca funkcja \texttt{read\allowbreak First\allowbreak Chunk}, czyli pierwszego fragmentu CDC albo, w ścieżce zastępczej, prefiksu o długości do \(64\,\mathrm{KiB}\), a \(h\) jest skrótem SHA-256 całego pliku; funkcję SHA-256 definiuje standard FIPS~180-4~\cite{shs2015}, a oba skróty nie muszą być obliczane jednocześnie. W zwykłej ścieżce CDC plik krótszy niż \(512\,\mathrm{KiB}\) stanowi cały pierwszy fragment, więc \(c=h\); w ścieżce zastępczej taka równość zachodzi tylko dla plików nie większych niż \(64\,\mathrm{KiB}\).
 
 Po wyznaczeniu \(c\) wykonywana jest operacja \texttt{Query} dla \texttt{PK = CHUNK\#<c>} z parametrem \texttt{Limit = 1}, który ogranicza liczbę ocenianych elementów, ale nie gwarantuje ogólnie jednego dopasowania po zastosowaniu filtra~\cite{awsQuery}. Zapytanie nie używa \texttt{FilterExpression}, dlatego obecność zwróconego elementu wystarcza do wskazania kandydata, a wynik zapisywany jest we fladze \texttt{ChunkMatched}. Obie ścieżki wyszukiwania przedstawia rysunek~\ref{fig:cdc-lookup-algo}.
 
@@ -160,30 +151,11 @@ Trafienie dla \(c\) nie potwierdza tożsamości plików, ponieważ mogą one mie
 
 Następnie wykonywane jest \texttt{GetItem} dla \texttt{PK = CHUNK\#<c>} i \texttt{SK = FULL\#<h>}, czyli odczyt rekordu po pełnym kluczu głównym, obejmującym w tej tabeli klucz partycji i klucz sortowania~\cite{awsGetItem}. Trafienie kończy łańcuch decyzją \texttt{soft\_dedup}: brama nie uruchamia RPC ani nie zapisuje kolejnej kopii obrazu, ale zapisuje obiekt JSON z metadanymi przetwarzania.
 
-Niech \(\mathcal{I}\) oznacza ustalony zbiór par skrótów \((c',h')\) w indeksie, a \(\mathcal{C}=\{c'\mid \exists h':(c',h')\in\mathcal{I}\}\) zbiór skrótów początkowych fragmentów. Warunek rozpoznania duplikatu w gałęzi binarnej zapisano jako:
+Duplikat binarny rozpoznawany jest wtedy, gdy para \((c,h)\) występuje w indeksie. Obecność pary oznacza też obecność rekordu z kluczem partycji \texttt{CHUNK\#<c>}, więc pierwsze zapytanie pozwala odroczyć obliczenie \(h\), a nie stanowi osobnego kryterium tożsamości. Warunek ten opisuje tylko gałąź binarną, ponieważ decyzję \texttt{soft\_dedup} daje również status \texttt{duplicate\_\allowbreak rejected} z gałęzi podobieństwa. Zgodność skrótów przyjęto jako kryterium tożsamości bez porównywania plików bajt po bajcie i bez zakładania matematycznej niemożliwości kolizji.
 
-\begin{equation}
-\label{eq:soft-dedup}
-\operatorname{dup}_{\mathrm{bin}}(f)
-\iff (c,h)\in\mathcal{I}.
-\end{equation}
+Jeżeli odczyty zakończą się poprawnie, plik przechodzi do analizy podobieństwa w dwóch przypadkach: gdy w indeksie nie ma żadnego rekordu z kluczem partycji \texttt{CHUNK\#<c>} albo gdy taki rekord istnieje, ale para \((c,h)\) nie. Obie ścieżki kontynuacji pokazuje prawa kolumna rysunku~\ref{fig:full-hash-continue-algo}. W pierwszym przypadku \(h\) nie jest obliczane na potrzeby wyszukania duplikatu; jeśli obraz zostanie zaakceptowany do zapisu, brakujący skrót oblicza funkcja \texttt{FillHashes} z pakietu \texttt{internal/\allowbreak ingest} przed przesłaniem danych i utworzeniem wpisu indeksu.
 
-Obecność pary implikuje obecność \(c\) w \(\mathcal{C}\), więc pierwsze zapytanie pozwala odroczyć obliczenie \(h\), zamiast dostarczać osobnego kryterium tożsamości. Predykat \(\operatorname{dup}_{\mathrm{bin}}\) opisuje tylko gałąź binarną, ponieważ decyzję \texttt{soft\_dedup} daje również status \texttt{duplicate\_\allowbreak rejected} z gałęzi podobieństwa. Zgodność skrótów przyjęto jako kryterium tożsamości bez porównywania plików bajt po bajcie i bez zakładania matematycznej niemożliwości kolizji.
-
-Jeżeli odczyty zakończą się poprawnie, kontynuacja do analizy podobieństwa odpowiada warunkowi:
-
-\begin{equation}
-\label{eq:full-hash-continue}
-\operatorname{continue}_{\mathrm{bin}}(f)
-\iff
-(c\notin\mathcal{C})
-\;\lor\;
-\bigl(c\in\mathcal{C}\land(c,h)\notin\mathcal{I}\bigr).
-\end{equation}
-
-W wykonaniu stosowana jest ocena warunkowa: brak kandydata pozwala przejść do analizy podobieństwa bez obliczania \(h\) na potrzeby wyszukania duplikatu, ale jeśli obraz zostanie zaakceptowany do zapisu, brakujące \(h\) jest obliczane w \texttt{uploadImage} przed przesłaniem danych i utworzeniem wpisu indeksu. Obie ścieżki kontynuacji pokazuje prawa kolumna rysunku~\ref{fig:full-hash-continue-algo}.
-
-Zapytania nie ustawiają \texttt{ConsistentRead}, co w DynamoDB oznacza domyślnie spójność ostateczną: odczyt może nie uwzględniać niedawnego zapisu~\cite{aws_read_consistency}. Równania~\eqref{eq:soft-dedup} i~\eqref{eq:full-hash-continue} opisują więc regułę dla ustalonego stanu indeksu, a brak trafienia oznacza niepotwierdzenie duplikatu w odczytanym stanie, bez gwarancji unikalności pliku.
+Zapytania nie ustawiają \texttt{ConsistentRead}, co w DynamoDB oznacza domyślnie spójność ostateczną: odczyt może nie uwzględniać niedawnego zapisu~\cite{aws_read_consistency}. Opisana reguła dotyczy więc ustalonego stanu indeksu, a brak trafienia oznacza niepotwierdzenie duplikatu w odczytanym stanie, bez gwarancji unikalności pliku.
 
 \subsection{Integracja z modułem analitycznym i obsługa wyników}
 \label{subsec:similarity-grpc-pipeline}
@@ -192,17 +164,7 @@ Zapytania nie ustawiają \texttt{ConsistentRead}, co w DynamoDB oznacza domyśln
 
 Po niepotwierdzeniu duplikatu binarnego plik otwierany jest ponownie i przesyłany od początku metodą \texttt{ProcessImageStream} usługi \texttt{dedup.v1.ImageDedupService}, przy czym podział transportowy jest niezależny od CDC. Klient używa bufora o pojemności \(B=2\,\mathrm{MiB}=2\cdot2^{20}\) bajtów i każdy dodatni wynik wywołania \texttt{Read} wysyła w osobnej wiadomości.
 
-Interfejs \texttt{io.Reader} dopuszcza odczyt krótszy od pojemności bufora, także przed końcem danych~\cite{go_io_reader}. Dla poprawnie przesłanego niepustego pliku, bez wcześniejszego zakończenia strumienia, oznaczono przez \(b_i\) liczbę bajtów obrazu w wiadomości \(i\), a przez \(s\) rozmiar pliku. Wówczas:
-
-\begin{equation}
-\label{eq:message-count}
-\sum_{i=1}^{n}b_i=s,\qquad
-0<b_i\leq B
-\quad\Longrightarrow\quad
-n\geq\left\lceil\frac{s}{B}\right\rceil.
-\end{equation}
-
-Równość w~\eqref{eq:message-count} nie jest gwarantowana, ponieważ krótkie odczyty nie są dopełniane funkcją \texttt{io.ReadFull}~\cite{go_io_reader}.
+Interfejs \texttt{io.Reader} dopuszcza odczyt krótszy od pojemności bufora, także przed końcem danych~\cite{go_io_reader}. Krótkie odczyty nie są dopełniane funkcją \texttt{io.ReadFull}, więc plik o rozmiarze \(s\) może zostać wysłany w większej liczbie wiadomości niż \(\lceil s/B\rceil\).
 
 W pierwszej wiadomości oprócz danych obrazu wypełnione są pola \texttt{image\_\allowbreak key}, \texttt{total\_\allowbreak size} oraz \texttt{threshold}, a w kolejnych tylko pole \texttt{data}. Limit odbioru i wysyłania po stronie AI Workera ustawiono na \(8\,\mathrm{MiB}\) na wiadomość; nie ogranicza on łącznego rozmiaru strumienia, a do danych obrazu dochodzi narzut kodowania pól Protocol Buffers~\cite{grpc_core_limits,protobuf_encoding}.
 
@@ -240,7 +202,7 @@ Rysunek~\ref{fig:sekwencja-obrazu} przedstawia kolejność operacji dla jednego 
     \item Brama serializuje opis obrazu i zapisuje go jako \texttt{metadata/\allowbreak<file\_name>.json}. Opis duplikatu binarnego zawiera w polu \texttt{existing\_s3\_key} klucz zachowanego obiektu, odczytany z rekordu \texttt{CHUNK\#<c>/\allowbreak FULL\#<h>}. Przy decyzji \texttt{soft\_dedup} przetwarzanie kończy się na tym kroku.
     \item Brama uzupełnia brakujący pełny skrót i zapisuje obraz pod kluczem \texttt{payloads/\allowbreak<file\_name>}.
     \item Brama zapisuje rekord metadanych pliku \texttt{FILE\#\allowbreak<file\_name>/\allowbreak META} i parę \texttt{CHUNK\#<c>/\allowbreak FULL\#<h>}. Jeśli zapis rekordu metadanych nadpisał rekord o innych skrótach, usuwa też nieaktualną parę poprzedniej treści.
-    \item Przy statusie \texttt{replaced} i kluczu \texttt{existing\_image\_key} innym niż nowa nazwa brama uruchamia \texttt{retireReplaced}. Funkcja odczytuje stary rekord metadanych pliku i usuwa poprzedni obraz, jego JSON, rekord metadanych oraz, jeśli odczytano potrzebne skróty, rekord zawartości.
+    \item Przy statusie \texttt{replaced} i kluczu \texttt{existing\_image\_key} innym niż nowa nazwa brama uruchamia funkcję \texttt{RetireReplaced} z pakietu \texttt{internal/\allowbreak ingest}. Funkcja odczytuje stary rekord metadanych pliku i usuwa poprzedni obraz, jego JSON, rekord metadanych oraz, jeśli odczytano potrzebne skróty, rekord zawartości.
 \end{enumerate}
 
 Operacje te nie tworzą transakcji, a przy identycznym kluczu starego i nowego obiektu osobne usuwanie jest pomijane. Żadna ze ścieżek nie usuwa lokalnego pliku źródłowego.
@@ -254,28 +216,9 @@ Operacje te nie tworzą transakcji, a przy identycznym kluczu starego i nowego o
 
 Skrypt inicjalizacyjny nie włącza wersjonowania zasobnika, czego nie należy jednak utożsamiać z gwarancją konfiguracji każdego środowiska, do którego zostanie podłączona brama. Przy włączonym wersjonowaniu S3 ponowny zapis pod tym samym kluczem tworzy nową wersję, a usunięcie bez identyfikatora wersji dodaje znacznik usunięcia zamiast kasować wcześniejsze wersje~\cite{aws_s3_versioning_workflows}.
 
-Dla statusu \texttt{replaced} rozmiar poprzedniego obrazu odczytywany jest przez \texttt{HeadObject}. Niech \(k_{\mathrm{old}}\) i \(k_{\mathrm{new}}\) oznaczają klucze, a \(s_{\mathrm{old}}\) i \(s_{\mathrm{new}}\) rozmiary w bajtach. Licznik projektu ma postać:
+Dla statusu \texttt{replaced} rozmiar poprzedniego obrazu odczytywany jest przez \texttt{HeadObject} i zapisywany w liczniku \texttt{deleted\_\allowbreak bytes}. Licznik ma wartość zero, gdy odczyt rozmiaru się nie powiedzie; przy tym samym kluczu starego i nowego obiektu przyjmuje dodatnią różnicę rozmiarów albo zero, gdy nowy plik nie jest mniejszy; przy różnych kluczach przyjmuje cały rozmiar poprzedniego obiektu. Nie jest więc jednolitą miarą oszczędności netto, a ponadto S3 rozlicza zachowane wersje jako pełne obiekty, nie różnice między wersjami~\cite{aws_s3_versioning_workflows}. Interpretację kosztową przedstawiono w podrozdziale~\ref{sec:analiza-finops}.
 
-\begin{equation}
-\label{eq:deleted-bytes}
-\texttt{deleted\_bytes}=
-\begin{cases}
-0, & \text{gdy odczyt rozmiaru nie powiedzie się},\\
-\max(0,s_{\mathrm{old}}-s_{\mathrm{new}}),
-    & \text{gdy }k_{\mathrm{old}}=k_{\mathrm{new}},\\
-s_{\mathrm{old}},
-    & \text{gdy }k_{\mathrm{old}}\neq k_{\mathrm{new}}.
-\end{cases}
-\end{equation}
-
-Przy tym samym kluczu równanie~\eqref{eq:deleted-bytes} liczy dodatnią różnicę rozmiarów, a przy różnych kluczach cały rozmiar poprzedniego obiektu, więc licznik nie jest jednolitą miarą oszczędności netto; ponadto S3 rozlicza zachowane wersje jako pełne obiekty, nie różnice między wersjami~\cite{aws_s3_versioning_workflows}. Interpretację kosztową przedstawiono w podrozdziale~\ref{sec:analiza-finops}.
-
-Kolejność zapisu ma dwie konsekwencje dla zawartości metadanych:
-
-\begin{itemize}
-    \item JSON z opisem obrazu jest serializowany przed zapisem obrazu. Dla obrazu zaakceptowanego bez trafienia w indeksie fragmentów nie zawiera więc pola \texttt{full\_hash}, liczonego dopiero w \texttt{uploadImage}, a przy błędzie zapisu obrazu pozostaje w zasobniku bez odpowiadającego mu obiektu.
-    \item Po podmianie (\texttt{replaced}) zapisane wcześniej pliki JSON odrzuconych duplikatów wskazują w polu \texttt{existing\_image\_key} usunięty obiekt, ponieważ metadane nie są przepinane na nowego reprezentanta.
-\end{itemize}
+JSON z opisem obrazu jest serializowany przed zapisem obrazu, więc obrazowi przyjętemu bez trafienia w indeksie fragmentów brakuje w nim pola \texttt{full\_hash}, a przy błędzie zapisu obrazu JSON pozostaje w zasobniku bez obiektu. Po podmianie wcześniejsze pliki JSON odrzuconych duplikatów nadal wskazują w polu \texttt{existing\_image\_key} usunięty obiekt. Skutki przerwania tej sekwencji opisano w podrozdziale~\ref{subsec:wspolbieznosc}, a jej ponawianie w architekturze docelowej w podrozdziale~\ref{sec:aws-idempotencja}.
 
 \subsection{Współbieżność i zakres gwarancji spójności}
 \label{subsec:wspolbieznosc}
@@ -294,6 +237,6 @@ W \texttt{EmbeddingRepository.\allowbreak resolve} otwierana jest transakcja Pos
 
 Przy odczycie jakości istniejącego obrazu stosowane jest także \texttt{SELECT ... FOR UPDATE}, które chroni wskazany wiersz przed konkurencyjną modyfikacją do końca transakcji~\cite{postgres16_locking}. Wyjście z kontekstu transakcji Psycopg kończy się zatwierdzeniem albo wycofaniem zmian zależnie od wystąpienia wyjątku~\cite{psycopg_transactions}, a zatwierdzenie następuje przed zwróceniem odpowiedzi do bramy.
 
-Ochrona PostgreSQL nie obejmuje późniejszych zapisów JSON, obrazu i indeksów DynamoDB, ponieważ kod nie stosuje wspólnej transakcji, zapisów warunkowych DynamoDB ani procedury kompensacji po błędzie. Przerwanie po zatwierdzeniu w PostgreSQL może zatem pozostawić rekord wektorowy bez odpowiadającego mu obrazu, a przerwanie kolejnych zapisów niepełny indeks, więc podmiana nie jest atomowa we wszystkich magazynach. Pierwszy przypadek naprawia ponowne przesłanie tego samego pliku. Najbliższym sąsiadem jest wtedy jego własny wektor, więc zgodnie z warunkiem \(k'=k\) w równaniu~\eqref{eq:ai-decision} wiersz zostaje nadpisany, a obraz zapisany. Gdy przerwana została podmiana, ponowienie zapisuje nowy plik, ale poprzedni obiekt zostaje w zasobniku bez wektora, bo \texttt{retireReplaced} uruchamia tylko status \texttt{replaced}.
+Ochrona PostgreSQL nie obejmuje późniejszych zapisów JSON, obrazu i indeksów DynamoDB, ponieważ kod nie stosuje wspólnej transakcji, zapisów warunkowych DynamoDB ani procedury kompensacji po błędzie, więc podmiana nie jest atomowa we wszystkich magazynach. Przerwanie po zatwierdzeniu w PostgreSQL może pozostawić wektor bez obrazu, co naprawia ponowne przesłanie pliku, bo jego najbliższym sąsiadem jest wtedy własny wektor o tym samym kluczu (podrozdział~\ref{sec:infogain-jakosc}). Ponowienie przerwanej podmiany zostawia jednak poprzedni obiekt w zasobniku bez wektora, ponieważ \texttt{RetireReplaced} uruchamia tylko status \texttt{replaced}. Ponawianie przetwarzania w architekturze docelowej omówiono w podrozdziale~\ref{sec:aws-idempotencja}.
 
 Zapis rekordu \texttt{FILE\#<file\_name>/\allowbreak META} korzysta z parametru \texttt{ReturnValues} o wartości \texttt{ALL\_OLD}. Gdy rekord o tej nazwie już istniał, DynamoDB zwraca jego poprzednią zawartość bez zużycia jednostek odczytu~\cite{aws_dynamodb_putitem}. Jeżeli zapisane w nim skróty różnią się od nowych, brama usuwa nieaktualny rekord \texttt{CHUNK\#<c>/\allowbreak FULL\#<h>}. Bez tego kroku plik o tej samej nazwie, ale innej treści, przesłany w kolejnym przebiegu, zostawiałby w indeksie wskazanie na obiekt, który zawiera już nową treść, a późniejsza kopia binarna starej treści zostałaby odrzucona jako jej duplikat.

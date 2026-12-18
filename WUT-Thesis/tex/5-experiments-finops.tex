@@ -65,14 +65,7 @@ Różne grupy, próba & 200 & 0,8850 & 0,8939 & 0,9867 & 0,5\% \\
 
 Zdjęcia w tym zbiorze są odrębnymi ujęciami jednego obiektu, a nie kopiami w sensie SSCD, dlatego mediana odległości w grupie przekracza próg około 0,25 podany przez autorów modelu dla precyzji 90\% na DISC2021~\cite{sscd_repo}, a przy tamtym progu za duplikaty uznano tylko 16\% par z jednej grupy. Na parach DISC2021 rozkład pozytywny jest szeroki (mediana 0,4967, percentyl 90 równy 0,8859), co odzwierciedla zróżnicowanie przekształceń zapytań, natomiast pary negatywne skupiają się w wąskim przedziale od 0,7386 do 0,8813. W próbie 1000 referencji nawet najbliższa niewłaściwa referencja leży więc dalej niż domyślny próg; przy większym magazynie najbliższa obca referencja leżałaby bliżej.
 
-Krzywe ROC przedstawia rysunek~\ref{fig:roc}, a przebieg TPR i FPR w funkcji progu rysunek~\ref{fig:tpr-fpr}. Wartości w progach raportowanych w notatniku zestawia tabela~\ref{tab:progi-metryki}. Na zbiorze \textit{Near Duplicate Dataset} pole pod krzywą ROC wynosi 0,9979, a na trudnych parach DISC2021 0,8556. Niższa wartość dla DISC2021 wynika z najsilniej przekształconych zapytań: percentyl 90 odległości par pozytywnych (0,8859) przekracza największą odległość pary negatywnej (0,8813), więc około jednej dziesiątej zapytań leży dalej od swojej referencji niż którakolwiek para negatywna.
-
-\begin{figure}[!htbp]
-    \centering
-    \includegraphics[width=\linewidth]{ch5/w2-roc.pdf}
-    \caption{Krzywe ROC z punktami dla progów 0,10, 0,25, 0,40 i 0,60. Oś FPR ma skalę logarytmiczną w panelu Near Duplicate Dataset i liniową w panelu DISC2021, w którym wszystkie zaznaczone progi mają FPR równy zeru. Opracowanie własne na podstawie plików \texttt{crystal\_roc.csv}, \texttt{disc\_roc.csv} i \texttt{*\_metrics.json} (\texttt{tune\_threshold.ipynb}, 28.11.2026).}
-    \label{fig:roc}
-\end{figure}
+Przebieg TPR i FPR w funkcji progu przedstawia rysunek~\ref{fig:tpr-fpr}, a wartości w progach raportowanych w notatniku zestawia tabela~\ref{tab:progi-metryki}. Na zbiorze \textit{Near Duplicate Dataset} pole pod krzywą ROC wynosi 0,9979 (plik \texttt{crystal\_\allowbreak metrics.json}), a na trudnych parach DISC2021 0,8556 (plik \texttt{disc\_\allowbreak metrics.json}). Niższa wartość dla DISC2021 wynika z najsilniej przekształconych zapytań: percentyl 90 odległości par pozytywnych (0,8859) przekracza największą odległość pary negatywnej (0,8813), więc około jednej dziesiątej zapytań leży dalej od swojej referencji niż którakolwiek para negatywna.
 
 \begin{figure}[!htbp]
     \centering

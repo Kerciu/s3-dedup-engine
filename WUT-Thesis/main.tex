@@ -200,7 +200,7 @@ python -m pytest scripts/tests scripts/finops/test_finops.py
 \appendix{Parametry przebiegów i wersje oprogramowania}
 \label{app:parametry}
 
-Tabela~\ref{tab:app-wersje} zestawia wersje oprogramowania odczytane z plików konfiguracyjnych repozytorium oraz z plików \texttt{run\_\allowbreak meta.json}. Zapisały je notatnik \texttt{tune\_\allowbreak threshold.ipynb} 28.11.2026 i notatnik \texttt{eval\_\allowbreak meta.ipynb} w trybie A 29.11.2026. Tabela~\ref{tab:app-parametry} podaje parametry przebiegów notatników i modelu kosztów.
+Tabela~\ref{tab:app-wersje} zestawia wersje oprogramowania odczytane z plików konfiguracyjnych repozytorium oraz z plików \texttt{run\_\allowbreak meta.json}. Zapisały je notatnik \texttt{tune\_\allowbreak threshold.ipynb} 28.11.2026 i notatnik \texttt{eval\_\allowbreak meta.ipynb} w trybie A 29.11.2026. Tabela~\ref{tab:app-parametry} podaje parametry przebiegów notatników i modelu kosztów. Tabele~\ref{tab:eval-meta-params} i~\ref{tab:eval-meta-labels} opisują parametry i etykiety notatnika \texttt{eval\_\allowbreak meta.ipynb}, którego procedurę przedstawiono w podrozdziale~\ref{sec:ewaluacja-progów}.
 
 \begin{table}[!h] \centering
     \caption{Wersje oprogramowania i sprzęt. Opracowanie własne na podstawie plików \texttt{docker-compose.yml}, \texttt{Dockerfile}, \texttt{go.mod} i \texttt{run\_meta.json}.}
@@ -231,6 +231,70 @@ Tabela~\ref{tab:app-wersje} zestawia wersje oprogramowania odczytane z plików k
         % eval_meta, tryb B: ta sama próba (ziarno 7), --workers 1, 2, 4, 8, 10, 16, po trzy powtórzenia - wiersz do przywrócenia po przebiegu serii
         \texttt{finops.py} & region \texttt{eu-central-1}, cennik z 22.11.2026; scenariusz X = Y = 0,25, Z = 0, plik 2,5~MB; udziały zmierzone (\texttt{-{}-from-eval}) z plikiem 0,16~MB albo 2,5~MB; wariant A 1000~GB, wariant B 100~GB/mies. \\ \hline
     \end{tabular}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\caption{Parametry notatnika \texttt{eval\_meta.ipynb}.
+Opracowanie własne na podstawie implementacji.}
+\label{tab:eval-meta-params}
+\begin{tabular}{|l|r|p{0.5\textwidth}|}
+\hline
+\textbf{Parametr} & \textbf{Wartość} & \textbf{Znaczenie} \\
+\hline
+\texttt{N\_POS} & 200 & Liczba zapytań z odpowiednikiem w próbie,
+losowanych spośród 529 zapytań, których referencja należy do archiwum. \\
+\hline
+\texttt{N\_REF\_EXTRA} & 800 & Liczba referencji tła bez zapytań. \\
+\hline
+\texttt{N\_DISTRACT} & 200 & Liczba zapytań rozpraszających. \\
+\hline
+\texttt{DUP\_FRACTION} & 0,20 & Udział referencji z kopią binarną
+(200 plików przy 1000 referencji). \\
+\hline
+\texttt{BATCH\_SIZE} & 400 & Największa liczba plików w jednym
+wywołaniu bramy w trybie A. \\
+\hline
+\texttt{SEED} & 7, 11, 13 & Ziarna losowania próby i kolejności. \\
+\hline
+\texttt{THRESHOLD} & 0,60 & Próg przekazywany bramie
+(\texttt{-{}-threshold}). \\
+\hline
+\texttt{WORKERS} & 10; 1--16 & Liczba równoległych zadań bramy
+(\texttt{-{}-workers}) w trybie A; seria wartości w trybie B. \\
+\hline
+\end{tabular}
+\end{table}
+
+\begin{table}[!htbp]
+\centering
+\caption{Etykiety oceny w notatniku \texttt{eval\_meta.ipynb}.
+Opracowanie własne na podstawie implementacji.}
+\label{tab:eval-meta-labels}
+\begin{tabular}{|l|p{0.62\textwidth}|}
+\hline
+\textbf{Etykieta} & \textbf{Warunek} \\
+\hline
+\texttt{TP\_dedup} & \texttt{hash\_duplicate} lub \texttt{semantic\_duplicate}
+wskazujący reprezentanta tej samej grupy. \\
+\hline
+\texttt{TP\_substitute} & \texttt{replaced} zastępujący reprezentanta tej
+samej grupy. \\
+\hline
+\texttt{FP\_dedup} & Duplikat wskazujący reprezentanta innej grupy,
+w tym każde dopasowanie obrazu rozpraszającego. \\
+\hline
+\texttt{FP\_substitute} & \texttt{replaced} zastępujący reprezentanta innej
+grupy. \\
+\hline
+\texttt{FN} & \texttt{inserted}, choć w magazynie był już reprezentant
+tej samej grupy. \\
+\hline
+\texttt{TN} & \texttt{inserted} przy braku reprezentanta tej grupy. \\
+\hline
+\texttt{failed} & Błąd przetwarzania pliku. \\
+\hline
+\end{tabular}
 \end{table}
 
 \end{document} % Dobranoc.

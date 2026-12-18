@@ -5,14 +5,18 @@
 AI Worker rozpoznaje duplikaty percepcyjne, czyli pliki o innej zawartości bajtowej, ale o tej samej treści wizualnej, np. ponownie skompresowane, przeskalowane lub przycięte kopie. Funkcje skrótu kryptograficznego nie wykrywają takich par, ponieważ zmiana kodowania obrazu daje inny skrót pliku~\cite{pizzi2022sscd,zauner2010}. Moduł składa się z trzech części: ekstrakcji wektora cech modelem SSCD, wyszukiwania najbliższego sąsiada w PostgreSQL z rozszerzeniem \texttt{pgvector} oraz bezreferencyjnej oceny jakości. Podstawy teoretyczne, czyli GeM, funkcję straty InfoNCE, regularyzację KoLeo i miarę kosinusową, przedstawiono w rozdziale~\ref{chap:przeglad-technologii}. Transport gRPC, buforowanie strumienia i mapowanie statusów w bramie opisano w podrozdziale~\ref{subsec:similarity-grpc-pipeline}, a ten rozdział obejmuje elementy potrzebne do zrozumienia decyzji podejmowanej przez AI Workera.
 
 % ------------------------------------------------------------------
-\subsection{Ekstrakcja cech i model SSCD}
+\subsection{Model SSCD}
 \label{sec:model-sscd}
 
 \subsubsection{Wykrywanie kopii a klasyfikacja obrazów}
 
 Autorzy SSCD przyjmują, że dwa obrazy są kopiami wtedy i tylko wtedy, gdy pochodzą z tego samego dwuwymiarowego źródła~\cite{pizzi2022sscd}. Dwa różne zdjęcia tego samego psa nie są więc kopiami, mimo że należą do tej samej klasy. Wektor odpowiedni dla klasyfikacji powinien zbliżać obrazy jednej klasy, natomiast wektor do wykrywania kopii powinien utrzymywać w oddaleniu nawet obrazy semantycznie podobne i wypełniać całą przestrzeń możliwie równomiernie~\cite{pizzi2022sscd}.
 
-Z tego powodu sieci wytrenowane z nadzorem na zbiorze ImageNet~\cite{deng2009imagenet} nie są dobrym wyborem do tego zadania, ponieważ uczą się niezmienniczości względem cech, które nie zmieniają klasy obiektu. W deduplikacji ta sama niezmienniczość prowadziłaby do łączenia różnych zdjęć o podobnej treści. Tabela~\ref{tab:sscd-uap} zestawia wyniki z pracy SSCD na zbiorze DISC2021. Miara \(\mu\mathrm{AP}\) jest polem pod krzywą precyzja--czułość wyznaczoną dla wszystkich par zwróconych przez system, łącznie dla wszystkich zapytań~\cite{douze2021disc}, co odpowiada stosowaniu jednego, wspólnego progu odległości dla całego zbioru~\cite{pizzi2022sscd}, czyli warunkom pracy bramy.
+Z tego powodu sieci wytrenowane z nadzorem na zbiorze ImageNet~\cite{deng2009imagenet} nie są dobrym wyborem do tego zadania, ponieważ uczą się niezmienniczości względem cech, które nie zmieniają klasy obiektu. W deduplikacji ta sama niezmienniczość prowadziłaby do łączenia różnych zdjęć o podobnej treści.
+
+\subsubsection{Uzasadnienie wyboru modelu}
+
+Tabela~\ref{tab:sscd-uap} zestawia wyniki z pracy SSCD na zbiorze DISC2021. Miara \(\mu\mathrm{AP}\) jest polem pod krzywą precyzja--czułość wyznaczoną dla wszystkich par zwróconych przez system, łącznie dla wszystkich zapytań~\cite{douze2021disc}, co odpowiada stosowaniu jednego, wspólnego progu odległości dla całego zbioru~\cite{pizzi2022sscd}, czyli warunkom pracy bramy.
 
 \begin{table}[!htbp]
 \centering
@@ -35,49 +39,21 @@ SSCD (DISC, adv.+mixup) & 512 & 61,5 & 72,5 \\
 \end{tabular}
 \end{table}
 
-Model SSCD osiąga wyższy wynik od pozostałych deskryptorów przy mniejszym wymiarze wektora niż modele Multigrain, a według autorów przewyższa SimCLR o 48 punktów procentowych \(\mu\mathrm{AP}\)~\cite{pizzi2022sscd}. Mniejszy wymiar ma znaczenie praktyczne, ponieważ zmniejsza rozmiar wiersza w bazie wektorowej i koszt porównania pary wektorów.
+Model SSCD osiąga wyższy wynik od pozostałych deskryptorów przy mniejszym wymiarze wektora niż modele Multigrain, a według autorów przewyższa SimCLR o 48 punktów procentowych \(\mu\mathrm{AP}\)~\cite{pizzi2022sscd}. Mniejszy wymiar zmniejsza rozmiar wiersza w bazie wektorowej i koszt porównania pary wektorów. Według dokumentacji \texttt{pgvector} wektor zajmuje \(4d+8\) bajtów~\cite{pgvector_docs}, co dla \(d=512\) daje 2056 bajtów na wektor, bez narzutu wiersza i indeksu.
+
+Inferencja nie wymaga GPU. Na procesorze komputera gospodarza z sześcioma wątkami PyTorch wyznaczenie wektora trwało w medianie 153,8~ms na obraz próby DISC2021 (tabela~\ref{tab:czasy-ai}). Pozwala to uruchomić AI Workera w środowisku bez akceleratora, w tym w funkcji bezserwerowej opisanej w rozdziale~\ref{chap:aws}; czasu inferencji w tym środowisku nie zmierzono. Wagi udostępniono w formacie TorchScript, który zapisuje model razem z kodem jego obliczeń, więc do inferencji wystarcza biblioteka PyTorch bez kodu treningowego~\cite{sscd_repo,pytorch_torchscript}. Rozważane jako tańsza alternatywa skróty percepcyjne pHash i dHash osiągnęły na tych samych obrazach wyraźnie gorsze wyniki od SSCD (tabela~\ref{tab:phash-porownanie}), dlatego ich nie zastosowano.
 
 \subsubsection{Budowa modelu}
 
-SSCD wykorzystuje sieć ResNet-50~\cite{he2016resnet} jako sieć bazową, której mapa cech z ostatniego bloku jest agregowana operacją GeM z parametrem \(p=3\)~\cite{radenovic2018gem,pizzi2022sscd}. Następnie stosowana jest warstwa liniowa rzutująca wektor do 512 wymiarów i normalizacja L2. W przeciwieństwie do SimCLR~\cite{chen2020simclr} warstwa rzutująca pozostaje po treningu częścią potoku wnioskowania~\cite{pizzi2022sscd}, który ma więc postać:
-
-\begin{equation}
-\label{eq:sscd-forward}
-\mathbf{e}(I)=
-\frac{W\,\mathrm{GeM}_{p=3}\!\left(F(I)\right)}
-{\left\|W\,\mathrm{GeM}_{p=3}\!\left(F(I)\right)\right\|_2},
-\qquad \mathbf{e}(I)\in\mathbb{R}^{512},
-\end{equation}
-
-gdzie \(F\) oznacza sieć bazową ResNet-50, a \(W\) macierz warstwy rzutującej. GeM uśrednia każdy kanał po wszystkich położeniach przestrzennych, więc długość wektora w równaniu~\eqref{eq:sscd-forward} nie zależy od wysokości i szerokości mapy cech~\cite{radenovic2018gem}, co pozwala podawać na wejście obrazy o różnych proporcjach boków bez kadrowania.
+SSCD wykorzystuje sieć ResNet-50~\cite{he2016resnet} jako sieć bazową. Mapa cech z ostatniego bloku jest agregowana operacją GeM z parametrem \(p=3\)~\cite{radenovic2018gem,pizzi2022sscd}, warstwa liniowa rzutuje otrzymany wektor do 512 wymiarów, a normalizacja L2 sprowadza go do długości jednostkowej. W przeciwieństwie do SimCLR~\cite{chen2020simclr} warstwa rzutująca pozostaje po treningu częścią potoku wnioskowania~\cite{pizzi2022sscd}. GeM uśrednia każdy kanał po wszystkich położeniach przestrzennych, więc długość wektora nie zależy od wysokości i szerokości mapy cech~\cite{radenovic2018gem}, co pozwala podawać na wejście obrazy o różnych proporcjach boków bez kadrowania.
 
 Model był trenowany metodą samonadzorowaną, bez etykiet klas, a pary pozytywne powstają jako dwie losowe transformacje tego samego obrazu~\cite{chen2020simclr,pizzi2022sscd}. W wariancie \texttt{sscd\_disc\_mixup} rozszerzony zestaw przekształceń uzupełniono o mieszanie obrazów metodami mixup i cutmix, stosowanymi z prawdopodobieństwem po 2,5\%~\cite{pizzi2022sscd}. Wklejenie fragmentu jednego obrazu w drugi modeluje kopie częściowe, np. kolaże~\cite{pizzi2022sscd}. Zbiór DISC2021 zawiera właśnie takie przekształcenia: nakładki tekstu i emotikon, zmiany kolorów, rozmycie, kompresję JPEG, kadrowanie, obroty, odbicia oraz osadzanie obrazu w zrzucie ekranu aplikacji~\cite{douze2021disc}. Odpowiadają one modyfikacjom, którym podlegają obrazy przesyłane ponownie do magazynu obiektowego.
 
 \subsubsection{Implementacja w AI Workerze}
 
-Model ładowany jest z pliku TorchScript \texttt{sscd\_disc\_mixup.torchscript.pt}, pobieranego z repozytorium Hugging Face \texttt{m3/sscd-copy-detection}~\cite{hf_m3_sscd}. Repozytorium to nie jest publikowane przez autorów SSCD, ale jego opis odsyła do oficjalnego repozytorium Meta~\cite{hf_m3_sscd,sscd_repo}, w którym udostępniono model o tej samej nazwie: ResNet-50, rozszerzenia adv.+mixup, wektor 512-wymiarowy~\cite{sscd_repo}. Funkcja \texttt{hf\_hub\_download} pobiera plik z ustalonej rewizji repozytorium (\texttt{a76722d3}), a przed wczytaniem modelu AI Worker porównuje sumę SHA-256 pliku z wartością zapisaną w kodzie i przerywa start przy niezgodności~\cite{hf_hub_download_docs}. Obraz kontenera zbudowany w innym terminie korzysta więc z tych samych wag, których sumę podaje załącznik~\ref{app:parametry}.
+Model ładowany jest z pliku TorchScript \texttt{sscd\_disc\_mixup.torchscript.pt}, pobieranego z repozytorium Hugging Face \texttt{m3/sscd-copy-detection}~\cite{hf_m3_sscd}. Repozytorium to nie jest publikowane przez autorów SSCD, ale jego opis odsyła do oficjalnego repozytorium Meta~\cite{hf_m3_sscd,sscd_repo}, w którym udostępniono model o tej samej nazwie: ResNet-50, rozszerzenia adv.+mixup, wektor 512-wymiarowy~\cite{sscd_repo}. Plik pobierany jest funkcją \texttt{hf\_hub\_download} z przypiętej rewizji repozytorium, sprawdzany sumą SHA-256 podaną w załączniku~\ref{app:parametry} i wczytywany funkcją \texttt{torch.jit.load} na CPU przed przyjęciem pierwszego żądania~\cite{hf_hub_download_docs,pytorch_torchscript}.
 
-Model wczytywany jest funkcją \texttt{torch.jit.load}~\cite{pytorch_torchscript} na procesor CPU i przełączany w tryb ewaluacji. Obiekt \texttt{SscdEmbedder} działa jako singleton procesu, którego pierwsze załadowanie chroni blokada \texttt{threading.Lock}, a serwer wywołuje ładowanie przed przyjęciem pierwszego żądania, dzięki czemu czas pobrania wag nie wlicza się do obsługi pierwszego obrazu.
-
-Przetwarzanie wstępne odpowiada zaleceniom autorów modelu. Repozytorium SSCD zaleca skalowanie krótszego boku do 288 pikseli albo skalowanie do kwadratu \(320\times320\)~\cite{sscd_repo}. W pracy SSCD trening prowadzono w rozdzielczości \(224\times224\), a ocenę po przeskalowaniu krótszego boku do 288 pikseli z zachowaniem proporcji~\cite{pizzi2022sscd}. AI Worker stosuje pierwszy wariant, w którym dla obrazu o wymiarach \(w\times h\) docelowy rozmiar wynosi:
-
-\begin{equation}
-\label{eq:sscd-resize}
-s=\frac{288}{\min(w,h)},\qquad
-(w',h')=\bigl(\max(1,\operatorname{round}(s\,w)),\;
-\max(1,\operatorname{round}(s\,h))\bigr).
-\end{equation}
-
-Następnie każdy piksel kanału \(c\in\{R,G,B\}\) jest skalowany do przedziału \([0,1]\) i standaryzowany statystykami ImageNet:
-
-\begin{equation}
-\label{eq:sscd-normalize}
-\tilde{x}_c=\frac{x_c/255-\mu_c}{\sigma_c},\qquad
-\boldsymbol{\mu}=(0{,}485;\,0{,}456;\,0{,}406),\quad
-\boldsymbol{\sigma}=(0{,}229;\,0{,}224;\,0{,}225).
-\end{equation}
-
-Tabela~\ref{tab:sscd-preprocessing} zestawia kroki przetwarzania wraz z miejscem ich realizacji w kodzie.
+Przetwarzanie wstępne odpowiada zaleceniom autorów modelu. Repozytorium SSCD zaleca skalowanie krótszego boku do 288 pikseli albo skalowanie do kwadratu \(320\times320\)~\cite{sscd_repo}. W pracy SSCD trening prowadzono w rozdzielczości \(224\times224\), a ocenę po przeskalowaniu krótszego boku do 288 pikseli z zachowaniem proporcji~\cite{pizzi2022sscd}. AI Worker stosuje pierwszy wariant: krótszy bok obrazu skalowany jest do 288 pikseli, dłuższy proporcjonalnie, a wymiary zaokrąglane są do liczb całkowitych nie mniejszych niż 1. Następnie wartości pikseli każdego kanału RGB dzielone są przez 255 i standaryzowane średnią i odchyleniem standardowym zbioru ImageNet. Tabela~\ref{tab:sscd-preprocessing} zestawia kroki przetwarzania wraz z miejscem ich realizacji w kodzie.
 
 \begin{table}[!htbp]
 \centering
@@ -95,11 +71,13 @@ Brama przekazuje wyłącznie pliki JPEG i PNG o co najwyżej
 a w każdym trybie dekoduje nagłówek obrazu dekoderami JPEG i PNG
 z biblioteki standardowej Go. \\
 \hline
-Skalowanie & Krótszy bok do 288 pikseli, interpolacja dwuliniowa,
-bez kadrowania; równanie~\eqref{eq:sscd-resize}. \\
+Skalowanie & Krótszy bok do 288 pikseli, dłuższy proporcjonalnie,
+interpolacja dwuliniowa, bez kadrowania; wymiary zaokrąglone,
+co najmniej 1 piksel. \\
 \hline
-Normalizacja & Podział przez 255 i standaryzacja średnią i odchyleniem
-ImageNet; równanie~\eqref{eq:sscd-normalize}. \\
+Normalizacja & Podział przez 255 i standaryzacja statystykami ImageNet:
+średnia \((0{,}485;\,0{,}456;\,0{,}406)\), odchylenie standardowe
+\((0{,}229;\,0{,}224;\,0{,}225)\) dla kanałów R, G, B. \\
 \hline
 Układ tensora & NCHW, partia o rozmiarze 1, typ \texttt{float32}. \\
 \hline
@@ -115,35 +93,17 @@ Samo \texttt{convert("RGB")} odrzuciłoby kanał przezroczystości, więc przezr
 
 Według repozytorium SSCD modele zwracają już wektory znormalizowane w normie L2~\cite{sscd_repo}, więc ponowna normalizacja \(\mathbf{e}\leftarrow\mathbf{e}/\max(\|\mathbf{e}\|_2,10^{-12})\) nie zmienia poprawnego wyniku. Zabezpiecza natomiast przed zmianą pliku wag na wariant bez normalizacji, a dolne ograniczenie normy chroni przed dzieleniem przez zero.
 
-Implementacja nie stosuje opisanej w pracy SSCD normalizacji podobieństwa zbiorem tła, w której od podobieństwa pary odejmuje się podobieństwo zapytania do \(n\)-tego sąsiada z oddzielnego zbioru obrazów niezwiązanych~\cite{pizzi2022sscd}:
-
-\begin{equation}
-\label{eq:sscd-score-norm}
-\hat{s}(q,r)=s(q,r)-\beta\,s(q,b_n).
-\end{equation}
-
-Według tabeli~\ref{tab:sscd-uap} normalizacja z równania~\eqref{eq:sscd-score-norm} podnosi \(\mu\mathrm{AP}\) modelu SSCD z 61,5\% do 72,5\%, ale jej wdrożenie wymagałoby utrzymywania i przeszukiwania drugiego indeksu dla każdego obrazu. W bramie porównywana jest wyłącznie surowa odległość kosinusowa.
+Implementacja nie stosuje opisanej w pracy SSCD normalizacji podobieństwa zbiorem tła, która podnosi \(\mu\mathrm{AP}\) modelu z 61,5\% do 72,5\% (tabela~\ref{tab:sscd-uap}), ale wymagałaby utrzymywania i przeszukiwania drugiego indeksu obrazów niezwiązanych~\cite{pizzi2022sscd}.
 
 % ------------------------------------------------------------------
-\subsection{Reprezentacja wektorowa i przeszukiwanie przestrzeni
-wielowymiarowej}
+\subsection{Reprezentacja wektorowa i wyszukiwanie}
 \label{sec:reprezentacja-wektorowa}
 
 \subsubsection{Miara odległości}
 
-Każdy obraz reprezentowany jest wektorem jednostkowym \(\mathbf{e}\in\mathbb{R}^{512}\), a zależność między podobieństwem kosinusowym a odległością zwracaną przez operator \texttt{<=>} podano w równaniu~\eqref{eq:tech-cosine-distance}. Dla wektorów jednostkowych zachodzi ponadto:
+Każdy obraz reprezentowany jest wektorem jednostkowym \(\mathbf{e}\in\mathbb{R}^{512}\), a odległość zwracaną przez operator \texttt{<=>} definiuje równanie~\eqref{eq:tech-cosine-distance}. Dla wektorów jednostkowych kwadrat odległości euklidesowej jest równy \(2\,d_{\cos}\), więc ranking sąsiadów według obu odległości jest taki sam. Dzięki temu progi podawane przez autorów modelu są ze sobą zgodne: dla \texttt{sscd\_disc\_mixup} repozytorium podaje podobieństwo kosinusowe powyżej 0,75, odległość euklidesową poniżej 0,7 albo jej kwadrat poniżej 0,5~\cite{sscd_repo}, a każdy z tych warunków odpowiada w przybliżeniu \(d_{\cos}<0{,}25\).
 
-\begin{equation}
-\label{eq:cos-euclid}
-\|\mathbf{x}-\mathbf{y}\|_2^2
-=\|\mathbf{x}\|_2^2+\|\mathbf{y}\|_2^2-2\,\mathbf{x}\cdot\mathbf{y}
-=2-2\cos(\mathbf{x},\mathbf{y})
-=2\,d_{\cos}(\mathbf{x},\mathbf{y}).
-\end{equation}
-
-Odległość kosinusowa jest więc połową kwadratu odległości euklidesowej, a ranking sąsiadów według \(d_{\cos}\) jest taki sam jak ranking według odległości euklidesowej. Pozwala to sprawdzić spójność progów podawanych przez autorów modelu: dla \texttt{sscd\_disc\_mixup} repozytorium podaje równoważne progi w postaci podobieństwa kosinusowego powyżej 0,75, odległości euklidesowej poniżej 0,7 albo jej kwadratu poniżej 0,5~\cite{sscd_repo}. Z równania~\eqref{eq:cos-euclid} wynika \(0{,}7^2/2\approx0{,}245\) oraz \(0{,}5/2=0{,}25\), czyli w przybliżeniu \(d_{\cos}<0{,}25\), więc trzy postacie progu są zgodne.
-
-Z równania~\eqref{eq:cos-euclid} wynika też, że \(d_{\cos}\) nie jest metryką, ponieważ kwadrat odległości euklidesowej nie spełnia nierówności trójkąta. Z warunków \(d_{\cos}(\mathbf{a},\mathbf{b})\leq t\) i \(d_{\cos}(\mathbf{b},\mathbf{c})\leq t\) nie wynika \(d_{\cos}(\mathbf{a},\mathbf{c})\leq t\), a jedynie \(d_{\cos}(\mathbf{a},\mathbf{c})\leq 4t\), więc relacja „jest duplikatem” zdefiniowana progiem nie jest przechodnia. Rysunek~\ref{fig:przestrzen-progu} pokazuje taki przypadek: oba wektory \(\mathbf{r}_1\) i \(\mathbf{r}_2\) mieszczą się w progu \(0{,}60\) od zapytania, choć ich wzajemna odległość przekracza próg. Ma to znaczenie przy podmianie reprezentanta grupy, opisanej w podrozdziale~\ref{sec:infogain-jakosc}.
+Z tej samej zależności wynika, że \(d_{\cos}\) nie jest metryką, ponieważ kwadrat odległości euklidesowej nie spełnia nierówności trójkąta. Z warunków \(d_{\cos}(\mathbf{a},\mathbf{b})\leq t\) i \(d_{\cos}(\mathbf{b},\mathbf{c})\leq t\) nie wynika \(d_{\cos}(\mathbf{a},\mathbf{c})\leq t\), a jedynie \(d_{\cos}(\mathbf{a},\mathbf{c})\leq 4t\), więc relacja „jest duplikatem” zdefiniowana progiem nie jest przechodnia. Rysunek~\ref{fig:przestrzen-progu} pokazuje taki przypadek: oba wektory \(\mathbf{r}_1\) i \(\mathbf{r}_2\) mieszczą się w progu \(0{,}60\) od zapytania, choć ich wzajemna odległość przekracza próg. Ma to znaczenie przy podmianie reprezentanta grupy, opisanej w podrozdziale~\ref{sec:infogain-jakosc}.
 
 \begin{figure}[!htbp]
     \centering
@@ -181,8 +141,6 @@ domyślnie \texttt{NOW()}. \\
 \hline
 \end{tabular}
 \end{table}
-
-Według dokumentacji \texttt{pgvector} wektor zajmuje \(4d+8\) bajtów~\cite{pgvector_docs}, co dla \(d=512\) daje 2056 bajtów na wektor, bez narzutu wiersza i indeksu. Wektor przekazywany jest do zapytania jako tekst z ośmioma miejscami po przecinku dla każdej składowej, a zaokrąglenie obu porównywanych wektorów zmienia iloczyn skalarny o wartość rzędu \(10^{-7}\), pomijalną wobec progów decyzyjnych rzędu \(10^{-1}\).
 
 W tabeli przechowywany jest tylko jeden wektor na grupę duplikatów, ponieważ wektory obrazów odrzuconych jako duplikaty nie są zapisywane. Przy podmianie wiersz reprezentanta jest aktualizowany w miejscu: zmienia się nazwa, wektor i wskaźnik jakości. Liczba wierszy rośnie więc tylko przy statusie \texttt{inserted} z nową nazwą pliku i nie zmienia się przy odrzuceniach ani podmianach.
 
@@ -224,8 +182,7 @@ Skutki przybliżenia dla decyzji można określić dokładnie. Niech \(\mathbf{v
 Przybliżenie nie może natomiast spowodować uznania za duplikat obrazu, którego zwrócony sąsiad leży dalej niż próg, ponieważ warunek progowy sprawdzany jest na dokładnie obliczonej odległości. Zapytanie zwraca jeden wiersz, więc filtrowanie po stronie zapytania i iteracyjne skanowanie indeksu, dostępne od wersji 0.8.0 \texttt{pgvector}~\cite{pgvector_docs}, nie mają tu zastosowania.
 
 % ------------------------------------------------------------------
-\subsection{Obiektywna ocena jakości obrazu (InfoGain) i logika
-decyzyjna}
+\subsection{Wskaźnik jakości InfoGain i logika decyzyjna}
 \label{sec:infogain-jakosc}
 
 \subsubsection{Problem wyboru lepszej wersji}
@@ -236,83 +193,52 @@ Potrzebna jest więc miara bezreferencyjna. W literaturze stosuje się do tego m
 
 \subsubsection{Definicja wskaźnika}
 
-W ocenie jakości obraz dekodowany jest raz: najpierw odczytywane są wymiary oryginalne \(w\times h\), a następnie tworzony jest obraz w skali szarości, przeskalowany tak, aby dłuższy bok miał 512 pikseli. Przed dekodowaniem wywoływana jest metoda \texttt{Image.draft}, która dla plików JPEG i MPO konfiguruje dekoder tak, aby od razu zwrócił obraz możliwie bliski żądanemu trybowi i rozmiarowi~\cite{pillow_image}. Ogranicza to koszt dekodowania dużych zdjęć, a dla pozostałych formatów wywołanie niczego nie zmienia, bo według dokumentacji metoda obsługuje tylko te dwa~\cite{pillow_image}. Przezroczystość i próbki 16-bitowe obsługiwane są tak samo jak przy wyznaczaniu wektora (tabela~\ref{tab:sscd-preprocessing}). Końcowe skalowanie do 512 pikseli wykonywane jest interpolacją dwuliniową, także w górę dla obrazów mniejszych.
+W ocenie jakości obraz dekodowany jest raz: najpierw odczytywane są wymiary oryginalne \(w\times h\), a następnie tworzony jest obraz \(G\) w skali szarości, przeskalowany tak, aby dłuższy bok miał 512 pikseli. Przed dekodowaniem wywoływana jest metoda \texttt{Image.draft}, która dla plików JPEG i MPO konfiguruje dekoder tak, aby od razu zwrócił obraz możliwie bliski żądanemu trybowi i rozmiarowi~\cite{pillow_image}. Ogranicza to koszt dekodowania dużych zdjęć, a dla pozostałych formatów wywołanie niczego nie zmienia, bo według dokumentacji metoda obsługuje tylko te dwa~\cite{pillow_image}. Przezroczystość i próbki 16-bitowe obsługiwane są tak samo jak przy wyznaczaniu wektora (tabela~\ref{tab:sscd-preprocessing}). Końcowe skalowanie do 512 pikseli wykonywane jest interpolacją dwuliniową, także w górę dla obrazów mniejszych.
 
-Na tej podstawie liczone są trzy składniki, z których każdy jest normalizowany funkcją:
-
-\begin{equation}
-\label{eq:clamped-ratio}
-\rho(v,r)=
-\begin{cases}
-0, & r\leq0,\\
-\min\!\left(\max\!\left(\dfrac{v}{r},0\right),1\right), & r>0.
-\end{cases}
-\end{equation}
-
-\paragraph{Rozdzielczość.}
-Składnik ten porównuje liczbę pikseli oryginału, sprzed zmniejszenia, z liczbą pikseli obrazu UHD:
-
-\begin{equation}
-\label{eq:q-resolution}
-q_{\mathrm{res}}=\rho\!\left(w\,h,\;3840\cdot2160\right).
-\end{equation}
-
-Obrazy o liczbie pikseli równej lub większej od \(8\,294\,400\) otrzymują wartość 1, więc powyżej tej granicy rozdzielczość nie różnicuje już wersji.
-
-\paragraph{Ostrość.}
-Ostrość mierzona jest wariancją laplasjanu obrazu w skali szarości \(G\) o dłuższym boku 512 pikseli:
-
-\begin{equation}
-\label{eq:q-sharpness}
-q_{\mathrm{sharp}}=\rho\!\left(\operatorname{Var}\!\left(\nabla^2 G\right),\;600\right).
-\end{equation}
-
-OpenCV wyznacza laplasjan jako sumę drugich pochodnych cząstkowych i przy domyślnym rozmiarze jądra stosuje maskę \(\begin{bmatrix}0&1&0\\1&-4&1\\0&1&0\end{bmatrix}\)~\cite{opencv_laplacian}. Wariancję laplasjanu zaproponowano jako miarę ostrości do automatycznego ustawiania ostrości mikroskopu~\cite{pechpacheco2000}. W porównaniu operatorów miary ostrości operatory oparte na laplasjanie dały najlepsze wyniki w typowych warunkach, ale były najbardziej wrażliwe na szum~\cite{pertuz2013focus}. Obraz zaszumiony może więc uzyskać zawyżoną ocenę ostrości, a rozmycie obniża wariancję, ponieważ tłumi szybkie zmiany jasności.
-
-Pomiar odbywa się na obrazie o stałym rozmiarze, więc ostrość jest porównywalna między plikami o różnej rozdzielczości. Obraz mały, powiększony do 512 pikseli przez interpolację, nie zyskuje nowych szczegółów, dlatego jego wariancja laplasjanu powinna być niższa niż dla tej samej sceny zmniejszonej z wysokiej rozdzielczości. Można więc oczekiwać, że składnik ostrości będzie częściowo skorelowany z rozdzielczością; na próbie DISC2021 obejmującej obrazy do około miliona pikseli korelacja ta okazała się słaba (podrozdział~\ref{sec:wydajonsc-potoku}).
-
-\paragraph{Kontrast.}
-Kontrast mierzony jest odchyleniem standardowym jasności pikseli obrazu \(G\), zapisanych jako liczby całkowite z przedziału \([0,255]\):
-
-\begin{equation}
-\label{eq:q-contrast}
-q_{\mathrm{con}}=\rho\!\left(\sigma(G),\;80\right).
-\end{equation}
-
-Jest to globalny kontrast RMS. Peli wskazuje, że pojedyncza wartość dla całego obrazu nie oddaje kontrastu postrzeganego lokalnie w obrazach złożonych~\cite{peli1990contrast}, dlatego w tym zastosowaniu składnik ma ograniczoną rolę: odróżnia wersje wyblakłe od wersji o pełnym zakresie tonalnym.
-
-\paragraph{Wynik łączny.}
-Wskaźnik jest ważoną sumą składników z równań~\eqref{eq:q-resolution}--\eqref{eq:q-contrast}:
-
-\begin{equation}
-\label{eq:quality-total}
-Q=0{,}5\,q_{\mathrm{res}}+0{,}3\,q_{\mathrm{sharp}}+0{,}2\,q_{\mathrm{con}},
-\qquad Q\in[0,1].
-\end{equation}
-
-Tabela~\ref{tab:quality-factors} zestawia parametry wskaźnika.
+Na tej podstawie liczone są trzy składniki zestawione w tabeli~\ref{tab:quality-factors}. Każdy z nich jest ilorazem wielkości mierzonej i wartości odniesienia, obciętym do przedziału \([0,1]\).
 
 \begin{table}[!htbp]
 \centering
 \caption{Składniki wskaźnika jakości.
 Opracowanie własne na podstawie implementacji.}
 \label{tab:quality-factors}
-\begin{tabular}{|l|p{0.33\textwidth}|r|r|}
+\begin{tabular}{|l|p{0.42\textwidth}|p{0.17\textwidth}|r|}
 \hline
 \textbf{Składnik} & \textbf{Wielkość mierzona} &
 \textbf{Odniesienie} & \textbf{Waga} \\
 \hline
-\(q_{\mathrm{res}}\) & liczba pikseli oryginału &
-\(3840\cdot2160\) & 0,5 \\
+\(q_{\mathrm{res}}\) & liczba pikseli oryginału \(w\,h\), sprzed
+zmniejszenia & \(3840\cdot2160\) (UHD) & 0,5 \\
 \hline
-\(q_{\mathrm{sharp}}\) & wariancja laplasjanu na obrazie 512 px &
-600 & 0,3 \\
+\(q_{\mathrm{sharp}}\) & wariancja laplasjanu
+\(\operatorname{Var}(\nabla^2 G)\) obrazu \(G\) w skali szarości
+o dłuższym boku 512 px & 600 & 0,3 \\
 \hline
-\(q_{\mathrm{con}}\) & odchylenie standardowe jasności &
-80 & 0,2 \\
+\(q_{\mathrm{con}}\) & odchylenie standardowe \(\sigma(G)\) jasności
+pikseli \(G\) w zakresie \([0,255]\) (kontrast RMS) & 80 & 0,2 \\
 \hline
 \end{tabular}
 \end{table}
+
+\paragraph{Rozdzielczość.}
+Składnik \(q_{\mathrm{res}}\) porównuje liczbę pikseli oryginału, sprzed zmniejszenia, z liczbą pikseli obrazu UHD. Obrazy o liczbie pikseli równej lub większej od \(8\,294\,400\) otrzymują wartość 1, więc powyżej tej granicy rozdzielczość nie różnicuje już wersji.
+
+\paragraph{Ostrość.}
+OpenCV wyznacza laplasjan jako sumę drugich pochodnych cząstkowych i przy domyślnym rozmiarze jądra stosuje maskę \(\begin{bmatrix}0&1&0\\1&-4&1\\0&1&0\end{bmatrix}\)~\cite{opencv_laplacian}. Wariancję laplasjanu zaproponowano jako miarę ostrości do automatycznego ustawiania ostrości mikroskopu~\cite{pechpacheco2000}. W porównaniu operatorów miary ostrości operatory oparte na laplasjanie dały najlepsze wyniki w typowych warunkach, ale były najbardziej wrażliwe na szum~\cite{pertuz2013focus}. Obraz zaszumiony może więc uzyskać zawyżoną ocenę ostrości, a rozmycie obniża wariancję, ponieważ tłumi szybkie zmiany jasności.
+
+Pomiar odbywa się na obrazie o stałym rozmiarze, więc ostrość jest porównywalna między plikami o różnej rozdzielczości. Obraz mały, powiększony do 512 pikseli przez interpolację, nie zyskuje nowych szczegółów, dlatego jego wariancja laplasjanu powinna być niższa niż dla tej samej sceny zmniejszonej z wysokiej rozdzielczości. Można więc oczekiwać, że składnik ostrości będzie częściowo skorelowany z rozdzielczością; na próbie DISC2021 obejmującej obrazy do około miliona pikseli korelacja ta okazała się słaba (podrozdział~\ref{sec:wydajonsc-potoku}).
+
+\paragraph{Kontrast.}
+Składnik \(q_{\mathrm{con}}\) jest globalnym kontrastem RMS. Peli wskazuje, że pojedyncza wartość dla całego obrazu nie oddaje kontrastu postrzeganego lokalnie w obrazach złożonych~\cite{peli1990contrast}, dlatego w tym zastosowaniu składnik ma ograniczoną rolę: odróżnia wersje wyblakłe od wersji o pełnym zakresie tonalnym.
+
+\paragraph{Wynik łączny.}
+Wskaźnik jest ważoną sumą składników z tabeli~\ref{tab:quality-factors}:
+
+\begin{equation}
+\label{eq:quality-total}
+Q=0{,}5\,q_{\mathrm{res}}+0{,}3\,q_{\mathrm{sharp}}+0{,}2\,q_{\mathrm{con}},
+\qquad Q\in[0,1].
+\end{equation}
 
 Wagi i wartości odniesienia są stałymi projektowymi w pliku \texttt{const/quality.py}, a repozytorium nie zawiera procedury, która dopasowywałaby je do ocen ludzi lub do zbioru testowego. Testy jednostkowe w \texttt{tests/test\_quality\_score.py} sprawdzają własności wskaźnika, a nie jego zgodność z percepcją:
 
@@ -329,40 +255,17 @@ Wagi i wartości odniesienia są stałymi projektowymi w pliku \texttt{const/qua
 
 Wskaźnik nie zawiera osobnej miary artefaktów kompresji, np. blokowości JPEG, więc artefakty wpływają na wynik tylko pośrednio, przez zmianę wariancji laplasjanu i rozkładu jasności. Z definicji operatora wynika, że krawędzie bloków \(8\times8\) dodają składowe o wysokiej częstotliwości i mogą nawet podnieść ocenę ostrości.
 
-\subsubsection{Przykład działania wag}
+\subsubsection{Przebieg oceny w AI Workerze}
 
-Waga rozdzielczości decyduje o tym, kiedy mniejsza wersja może wygrać z większą. Nowy obraz \(n\) zastępuje istniejący obraz \(o\), gdy \(Q_n>Q_o\), co po podstawieniu równania~\eqref{eq:quality-total} daje:
+Kolejność operacji w AI Workerze jest stała: po odebraniu całego strumienia obliczany jest wskaźnik \(Q\), następnie wektor \(\mathbf{e}\), a na końcu metoda \texttt{Embedding\allowbreak Repository.\allowbreak resolve}. Czasy tych kroków trafiają do dziennika w polach \texttt{score\_\allowbreak ms}, \texttt{embed\_\allowbreak ms} i \texttt{resolve\_\allowbreak ms}. Ocena jakości i wyznaczenie wektora odbywają się przed pobraniem blokady, więc mogą przebiegać równolegle w czterech wątkach serwera gRPC, a szeregowane jest tylko wyszukanie i zapis.
 
-\begin{equation}
-\label{eq:quality-tradeoff}
-0{,}3\,\Delta q_{\mathrm{sharp}}+0{,}2\,\Delta q_{\mathrm{con}}
->0{,}5\,\left(q^{o}_{\mathrm{res}}-q^{n}_{\mathrm{res}}\right),
-\end{equation}
-
-gdzie \(\Delta q=q^{n}-q^{o}\). Przykładowo zdjęcie \(4000\times3000\) ma \(q_{\mathrm{res}}=1\), a jego kopia \(1280\times960\) ma \(q_{\mathrm{res}}\approx0{,}148\), więc prawa strona nierówności~\eqref{eq:quality-tradeoff} wynosi około 0,426. Lewa strona nie przekracza 0,5, dlatego mniejsza kopia wygra tylko wtedy, gdy będzie znacznie ostrzejsza i bardziej kontrastowa od dużego, np. silnie rozmytego oryginału. Rysunek~\ref{fig:infogain-obszar} pokazuje obszar, w którym nowa wersja może wygrać, w zależności od jej rozdzielczości; dla dwóch obrazów co najmniej w rozdzielczości UHD prawa strona wynosi zero i o wyniku decydują wyłącznie ostrość i kontrast.
-
-\begin{figure}[!htbp]
-    \centering
-    \includegraphics[width=\linewidth]{ch4/infogain-obszar.pdf}
-    \caption{Przewaga ostrości i kontrastu wymagana do wygranej nowej wersji przy \(q^{o}_{\mathrm{res}}=1\) według nierówności~\eqref{eq:quality-tradeoff}. Opracowanie własne.}
-    \label{fig:infogain-obszar}
-\end{figure}
+Waga rozdzielczości decyduje o tym, kiedy mniejsza wersja może wygrać z większą. Nowy obraz zastępuje istniejący, gdy ma wyższy wskaźnik \(Q\) z równania~\eqref{eq:quality-total}. Przykładowo zdjęcie \(4000\times3000\) ma \(q_{\mathrm{res}}=1\), a jego kopia \(1280\times960\) ma \(q_{\mathrm{res}}\approx0{,}148\), więc różnica rozdzielczości obniża wynik mniejszej kopii o około 0,426. Ostrość i kontrast mogą łącznie dać najwyżej 0,5, dlatego mniejsza kopia wygra tylko wtedy, gdy będzie znacznie ostrzejsza i bardziej kontrastowa od dużego, np. silnie rozmytego oryginału. Dla dwóch obrazów co najmniej w rozdzielczości UHD składnik rozdzielczości jest równy i o wyniku decydują wyłącznie ostrość i kontrast.
 
 \subsubsection{Logika decyzyjna}
 
-Kolejność operacji w AI Workerze jest stała: po odebraniu całego strumienia obliczany jest wskaźnik \(Q\), następnie wektor \(\mathbf{e}\), a na końcu metoda \texttt{Embedding\allowbreak Repository.\allowbreak resolve}. Czasy tych kroków trafiają do dziennika w polach \texttt{score\_\allowbreak ms}, \texttt{embed\_\allowbreak ms} i \texttt{resolve\_\allowbreak ms}. Decyzję można zapisać jako:
+Metoda \texttt{resolve} wyszukuje najbliższego sąsiada nowego wektora i porównuje jego odległość \(d'\) z progiem \(t\) przekazanym w polu \texttt{threshold}, domyślnie \(0{,}60\). Status \texttt{inserted} zwracany jest, gdy tabela jest pusta (odległość umowna 1,0), gdy \(d'>t\) albo gdy najbliższy sąsiad ma ten sam klucz co nowy obraz. W pozostałych przypadkach decyduje wskaźnik jakości: przy \(Q_n\leq Q_o\) zwracany jest status \texttt{duplicate\_rejected}, a przy \(Q_n>Q_o\) status \texttt{replaced}, gdzie \(Q_n\) i \(Q_o\) to oceny nowego obrazu i sąsiada. Remis prowadzi więc do odrzucenia nowego obrazu i zachowania wersji wcześniejszej.
 
-\begin{equation}
-\label{eq:ai-decision}
-\mathrm{status}=
-\begin{cases}
-\texttt{inserted}, & \text{brak sąsiada lub } d'>t \text{ lub } k'=k,\\
-\texttt{duplicate\_rejected}, & d'\leq t \;\wedge\; k'\neq k \;\wedge\; Q_n\leq Q_o,\\
-\texttt{replaced}, & d'\leq t \;\wedge\; k'\neq k \;\wedge\; Q_n> Q_o,
-\end{cases}
-\end{equation}
-
-gdzie \(t\) jest progiem przekazanym w polu \texttt{threshold}, domyślnie \(0{,}60\), a \(k\) i \(k'\) to klucze nowego obrazu i najbliższego sąsiada. Przy pustej tabeli zwracana jest odległość umowna 1,0, a remis wskaźnika jakości prowadzi do odrzucenia nowego obrazu, więc przy równych ocenach zachowywana jest wersja wcześniejsza. Warunek \(k'=k\) dotyczy sytuacji, w której najbliższym sąsiadem jest wektor zapisany wcześniej pod tym samym kluczem. Tak jest przy ponownym przesłaniu pliku, którego poprzedni zapis do S3 lub DynamoDB się nie powiódł, a także przy nowej wersji pliku o tej samej nazwie. Porównanie pliku z własnym wektorem dałoby wtedy \(d'\approx0\) i równe oceny, czyli trwałe odrzucenie, dlatego wiersz klucza jest nadpisywany tak samo jak przy \texttt{INSERT \ldots{} ON CONFLICT}. Przebieg metody i mapowanie statusów z równania~\eqref{eq:ai-decision} na decyzje bramy przedstawia rysunek~\ref{fig:ai-resolve-algo}.
+Sąsiad o tym samym kluczu pojawia się przy ponownym przesłaniu pliku, którego poprzedni zapis do S3 lub DynamoDB się nie powiódł, a także przy nowej wersji pliku o tej samej nazwie. Porównanie pliku z własnym wektorem dałoby wtedy \(d'\approx0\) i równe oceny, czyli trwałe odrzucenie, dlatego wiersz klucza jest nadpisywany tak samo jak przy \texttt{INSERT \ldots{} ON CONFLICT}. Przebieg metody i mapowanie statusów na decyzje bramy przedstawia rysunek~\ref{fig:ai-resolve-algo}.
 
 \begin{figure}[!htbp]
     \centering
@@ -371,7 +274,7 @@ gdzie \(t\) jest progiem przekazanym w polu \texttt{threshold}, domyślnie \(0{,
     \label{fig:ai-resolve-algo}
 \end{figure}
 
-Cała metoda działa w jednej transakcji, w której transakcyjna blokada doradcza o stałym identyfikatorze szereguje rozstrzygnięcia wszystkich obrazów, a \texttt{SELECT ... FOR UPDATE} blokuje wiersz reprezentanta do końca transakcji~\cite{postgres16_locking}. Ocena jakości i wyznaczenie wektora odbywają się przed pobraniem blokady, więc mogą przebiegać równolegle w czterech wątkach serwera gRPC, a szeregowane jest tylko wyszukanie i zapis. Zakres tych gwarancji i brak wspólnej transakcji z zapisami S3 i DynamoDB omówiono w podrozdziale~\ref{subsec:wspolbieznosc}.
+Cała metoda działa w jednej transakcji, w której transakcyjna blokada doradcza o stałym identyfikatorze szereguje rozstrzygnięcia wszystkich obrazów, a \texttt{SELECT ... FOR UPDATE} blokuje wiersz reprezentanta do końca transakcji~\cite{postgres16_locking}. Zakres tych gwarancji i brak wspólnej transakcji z zapisami S3 i DynamoDB omówiono w podrozdziale~\ref{subsec:wspolbieznosc}.
 
 W bramie status jest mapowany zgodnie z tabelą~\ref{tab:ai-status-mapping} na jedną z trzech decyzji potoku zdefiniowanych w pliku \texttt{decision.go}: \texttt{continue}, \texttt{accept\_\allowbreak full} albo \texttt{soft\_\allowbreak dedup}. Mapowanie wykonuje funkcja \texttt{applySemanticStatus} z pliku \texttt{similarity.go}.
 
@@ -407,7 +310,7 @@ Grupa duplikatów reprezentowana jest jednym wektorem, który po podmianie zosta
 Operacja \texttt{INSERT ... ON CONFLICT (image\_key) DO UPDATE} nadpisuje wiersz, gdy obraz o tej samej nazwie nie ma sąsiada w progu. Ponowne przesłanie innego obrazu pod tą samą nazwą zastępuje więc wektor i wskaźnik jakości poprzedniego pliku bez porównania jakości. Przy statusie \texttt{replaced} wiersz sąsiada otrzymuje natomiast nazwę nowego pliku przez \texttt{UPDATE ... SET image\_key}, a kolumna \texttt{image\_key} ma ograniczenie \texttt{UNIQUE}. Inny wiersz o tej nazwie istnieje wtedy, gdy ponownie przesłany plik o tej samej nazwie i innej treści ma za najbliższego sąsiada innego reprezentanta. Aktualizacja narusza wówczas ograniczenie, transakcja jest wycofywana, a obraz kończy się błędem RPC.
 
 % ------------------------------------------------------------------
-\subsection{Metoda strojenia progu podobieństwa}
+\subsection{Metodyka oceny progu}
 \label{sec:ewaluacja-progów}
 
 \subsubsection{Miary oceny progu}
@@ -474,93 +377,9 @@ Progi raportowane w notatniku mają określone znaczenie: 0,60 jest domyślną w
 
 \subsubsection{Ocena potoku na zbiorze DISC2021}
 
-Cały system ocenia notatnik \texttt{eval\_meta.ipynb} na zbiorze DISC2021, który Meta przygotowała do konkursu Image Similarity Challenge 2021~\cite{douze2021disc,papakipos2022isc}. Zbiór liczy milion obrazów referencyjnych. Zapytań jest po 50\,000 w części rozwojowej i testowej, przy czym w każdej z nich tylko 10\,000 to przekształcone kopie referencji, a pozostałe 40\,000 to obrazy rozpraszające bez odpowiednika~\cite{douze2021disc}. Lokalny plik odpowiedzi \texttt{dev\_\allowbreak queries\_\allowbreak groundtruth.csv} potwierdza tę liczbę: zawiera 10\,000 par zapytanie--referencja o identyfikatorach od \texttt{Q00003} do \texttt{Q49996}.
+Cały system ocenia notatnik \texttt{eval\_meta.ipynb} na zbiorze DISC2021, który Meta przygotowała do konkursu Image Similarity Challenge 2021~\cite{douze2021disc,papakipos2022isc}. Zbiór liczy milion obrazów referencyjnych, a spośród 50\,000 zapytań w każdej z części rozwojowej i testowej tylko 10\,000 to przekształcone kopie referencji~\cite{douze2021disc}. Notatnik korzysta z jednego archiwum referencji (\texttt{refs\_50k\_0}, około 5\% zbioru referencyjnego) i jednego archiwum zapytań rozwojowych (\texttt{dev\_queries\_50k\_0}). Funkcja \texttt{build\_sample} buduje z nich próbę z czterech kohort: \texttt{augmented} (zapytania, których referencja należy do archiwum), \texttt{ref} (ich referencje uzupełnione o referencje tła), \texttt{exact\_dup} (bajtowe kopie części referencji) oraz \texttt{distractor} (zapytania bez odpowiednika). Parametry próby podaje tabela~\ref{tab:eval-meta-params} w załączniku~\ref{app:parametry}. Każdy przebieg zaczyna się od opróżnienia zasobnika, tabeli DynamoDB i tabeli \texttt{image\_embeddings}. Tryb A służy ocenie jakości: referencje, kopie binarne i zapytania przetwarzane są w osobnych fazach, dzięki czemu kopia binarna zawsze trafia na zapisany oryginał. Tryb B służy pomiarom wydajności: ta sama próba w losowej kolejności przetwarzana jest przy liczbie zadań bramy 1, 2, 4, 8, 10 i 16, po trzy razy dla każdej wartości.
 
-Notatnik korzysta z jednego archiwum obrazów referencyjnych (\texttt{refs\_50k\_0}, około 5\% zbioru referencyjnego) i jednego archiwum zapytań rozwojowych (\texttt{dev\_queries\_50k\_0}). Próbę buduje funkcja \texttt{build\_sample} z czterech kohort:
-
-\begin{itemize}
-    \item \texttt{augmented} -- zapytania, których referencja należy do
-    dostępnego archiwum. Spośród 529 takich zapytań losowanych jest
-    \texttt{N\_POS}.
-    \item \texttt{ref} -- referencje wylosowanych zapytań uzupełnione
-    o \texttt{N\_REF\_EXTRA} referencji, na które nie wskazuje żadne zapytanie
-    z pliku odpowiedzi (tło indeksu).
-    \item \texttt{exact\_dup} -- bajtowe kopie \texttt{R\_dup} dla
-    \texttt{DUP\_FRACTION} wszystkich referencji.
-    \item \texttt{distractor} -- \texttt{N\_DISTRACT} zapytań spoza pliku
-    odpowiedzi, ale z zakresu identyfikatorów, który ten plik obejmuje.
-\end{itemize}
-
-Warunek obecności referencji w próbie jest sprawdzany asercją, a parametry przebiegu podano w tabeli~\ref{tab:eval-meta-params}.
-
-\begin{table}[!htbp]
-\centering
-\caption{Parametry notatnika \texttt{eval\_meta.ipynb}.
-Opracowanie własne na podstawie implementacji.}
-\label{tab:eval-meta-params}
-\begin{tabular}{|l|r|p{0.5\textwidth}|}
-\hline
-\textbf{Parametr} & \textbf{Wartość} & \textbf{Znaczenie} \\
-\hline
-\texttt{N\_POS} & 200 & Liczba zapytań z odpowiednikiem w próbie. \\
-\hline
-\texttt{N\_REF\_EXTRA} & 800 & Liczba referencji tła bez zapytań. \\
-\hline
-\texttt{N\_DISTRACT} & 200 & Liczba zapytań rozpraszających. \\
-\hline
-\texttt{DUP\_FRACTION} & 0,20 & Udział referencji z kopią binarną
-(200 plików przy 1000 referencji). \\
-\hline
-\texttt{BATCH\_SIZE} & 400 & Największa liczba plików w jednym
-wywołaniu bramy w trybie A. \\
-\hline
-\texttt{SEED} & 7, 11, 13 & Ziarna losowania próby i kolejności. \\
-\hline
-\texttt{THRESHOLD} & 0,60 & Próg przekazywany bramie
-(\texttt{-{}-threshold}). \\
-\hline
-\texttt{WORKERS} & 10; 1--16 & Liczba równoległych zadań bramy
-(\texttt{-{}-workers}) w trybie A; seria wartości w trybie B. \\
-\hline
-\end{tabular}
-\end{table}
-
-Każdy przebieg zaczyna się od czystego stanu: notatnik opróżnia zasobnik i tabelę DynamoDB przez \texttt{boto3} oraz obcina tabelę \texttt{image\_embeddings} poleceniem \texttt{TRUNCATE}. Następnie zapisuje w pliku \texttt{run\_meta.json} commit repozytorium, parametry, wersje bibliotek oraz stan kontenerów. Tryb A służy ocenie jakości: pliki przetwarzane są w fazach referencje, kopie binarne i zapytania (\texttt{augmented} i \texttt{distractor} wymieszane), z osobnym wywołaniem bramy na fazę, dzięki czemu kopia binarna zawsze trafia na zapisany oryginał. Tryb B służy pomiarom wydajności: ta sama próba w losowej kolejności przetwarzana jest przy liczbie zadań bramy 1, 2, 4, 8, 10 i 16, po trzy razy dla każdej wartości.
-
-Etykiety przypisywane są przez grupy równoważności. Grupę tworzą referencja \(R\), jej kopia \(R\_dup\) i wszystkie zapytania wskazujące \(R\) w pliku odpowiedzi, a obraz rozpraszający i referencja tła stanowią grupy jednoelementowe. Kolejne zdarzenia z pliku \texttt{events.jsonl} odtwarzają stan magazynu: \texttt{inserted} dodaje plik jako reprezentanta, \texttt{replaced} zastępuje wskazanego reprezentanta nowym plikiem, a duplikaty nic nie dodają. Dla zdarzenia \texttt{hash\_duplicate} reprezentantem jest obiekt wskazany w polu \texttt{existing\_s3\_key}, a suma SHA-256 policzona lokalnie przed przebiegiem służy tylko zdarzeniom bez tego pola. Etykiety opisuje tabela~\ref{tab:eval-meta-labels}; kopia przetworzona przed oryginałem jest w tym ujęciu poprawnym \texttt{TN}, a oryginał poprawnym \texttt{TP\_dedup}.
-
-\begin{table}[!htbp]
-\centering
-\caption{Etykiety oceny w notatniku \texttt{eval\_meta.ipynb}.
-Opracowanie własne na podstawie implementacji.}
-\label{tab:eval-meta-labels}
-\begin{tabular}{|l|p{0.62\textwidth}|}
-\hline
-\textbf{Etykieta} & \textbf{Warunek} \\
-\hline
-\texttt{TP\_dedup} & \texttt{hash\_duplicate} lub \texttt{semantic\_duplicate}
-wskazujący reprezentanta tej samej grupy. \\
-\hline
-\texttt{TP\_substitute} & \texttt{replaced} zastępujący reprezentanta tej
-samej grupy. \\
-\hline
-\texttt{FP\_dedup} & Duplikat wskazujący reprezentanta innej grupy,
-w tym każde dopasowanie obrazu rozpraszającego. \\
-\hline
-\texttt{FP\_substitute} & \texttt{replaced} zastępujący reprezentanta innej
-grupy. \\
-\hline
-\texttt{FN} & \texttt{inserted}, choć w magazynie był już reprezentant
-tej samej grupy. \\
-\hline
-\texttt{TN} & \texttt{inserted} przy braku reprezentanta tej grupy. \\
-\hline
-\texttt{failed} & Błąd przetwarzania pliku. \\
-\hline
-\end{tabular}
-\end{table}
-
-Na poziomie systemu plik jest przypadkiem pozytywnym, gdy w chwili jego przetwarzania w magazynie znajdował się reprezentant jego grupy. TPR systemu jest odsetkiem takich plików dopasowanych do własnej grupy, a FPR odsetkiem pozostałych plików dopasowanych do jakiegokolwiek reprezentanta. Notatnik eksportuje manifest próby, zdarzenia z etykietami i czasami etapów (\texttt{events\_labeled.csv}) oraz podsumowanie z przedziałami Wilsona (\texttt{summary.json}), a sposób raportowania wyników opisano w rozdziale~\ref{chap:ewaluacja-i-finops}. Ta sama próba dostarcza pary DISC2021 do analizy progu. Pozytywami są pary zapytanie--referencja z kohorty \texttt{augmented}, a negatywami pary trudne, czyli obraz rozpraszający z najbliższą referencją w próbie oraz zapytanie z najbliższą inną referencją.
+Etykiety przypisywane są przez grupy równoważności. Grupę tworzą referencja \(R\), jej kopia \(R\_dup\) i wszystkie zapytania wskazujące \(R\) w pliku odpowiedzi, a kolejne zdarzenia z pliku \texttt{events.jsonl} odtwarzają stan magazynu i reprezentanta każdej grupy. Etykiety opisuje tabela~\ref{tab:eval-meta-labels} w załączniku~\ref{app:parametry}. Na poziomie systemu plik jest przypadkiem pozytywnym, gdy w chwili jego przetwarzania w magazynie znajdował się reprezentant jego grupy. TPR systemu jest odsetkiem takich plików dopasowanych do własnej grupy, a FPR odsetkiem pozostałych plików dopasowanych do jakiegokolwiek reprezentanta. Ta sama próba dostarcza pary DISC2021 do analizy progu: pozytywami są pary zapytanie--referencja z kohorty \texttt{augmented}, a negatywami pary trudne, czyli obraz rozpraszający z najbliższą referencją w próbie oraz zapytanie z najbliższą inną referencją.
 
 \subsubsection{Ograniczenia procedury}
 
@@ -585,5 +404,3 @@ Przy interpretacji wyników należy uwzględnić następujące ograniczenia:
     zbioru referencyjnego, więc indeks zawiera najwyżej 1400 wektorów,
     a FPR przy pełnym zbiorze referencyjnym może być wyższy.
 \end{itemize}
-
-Strojenie progu wymaga więc dwóch pomiarów: rozkładu odległości par z oznaczeniem \(P\) i \(N\) na danych zbliżonych do docelowych oraz oceny całego potoku z uwzględnieniem obrazów rozpraszających. Pierwszy pomiar wskazuje zakres progu z równania~\eqref{eq:tpr-fpr}, a drugi sprawdza wpływ przybliżonego wyszukiwania, kolejności przesyłania i podmiany reprezentanta na wynik końcowy.

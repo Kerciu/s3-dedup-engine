@@ -14,16 +14,16 @@ Brama deduplikacyjna łączy trzy grupy technologii: obiektowy magazyn Amazon S3
     \label{fig:aws-icon}
 \end{figure}
 
-Amazon Web Services (AWS, rys.~\ref{fig:aws-icon}) stanowi zbiór usług chmurowych udostępnianych przez firmę Amazon, obejmujący ponad dwieście produktów przeznaczonych do przechowywania, przetwarzania oraz analizy danych~\cite{aws_overview}. Zasoby przydzielane są na żądanie, a opłaty naliczane według rzeczywistego zużycia -- bez obowiązku wcześniejszej rezerwacji infrastruktury~\cite{aws_pricing}. Platforma działa w ramach regionów geograficznych. Każdy z nich obejmuje co najmniej trzy odseparowane strefy dostępności, połączone siecią o niskich opóźnieniach~\cite{aws_global_infrastructure}.
+Amazon Web Services (AWS, rys.~\ref{fig:aws-icon}) to zbiór usług chmurowych udostępnianych przez firmę Amazon, obejmujący ponad dwieście produktów przeznaczonych do przechowywania, przetwarzania oraz analizy danych~\cite{aws_overview}. Zasoby przydzielane są na żądanie, a opłaty naliczane według rzeczywistego zużycia -- bez obowiązku wcześniejszej rezerwacji infrastruktury~\cite{aws_pricing}. Platforma działa w ramach regionów geograficznych. Każdy z nich obejmuje co najmniej trzy odseparowane strefy dostępności, połączone siecią o niskich opóźnieniach~\cite{aws_global_infrastructure}.
 
-W opracowywanej bramie deduplikacyjnej wykorzystano trzy usługi tej platformy. Amazon S3 służy jako magazyn obiektowy dla plików graficznych wraz z metadanymi. Amazon DynamoDB pełni funkcję indeksu dokładnych duplikatów, przeszukiwanego za pomocą operacji \texttt{Query} i \texttt{GetItem}~\cite{aws_query_api,awsGetItem}. Komponent obliczeniowy pracuje lokalnie i komunikuje się z usługami AWS przez oficjalne SDK~\cite{aws_sdk_docs}, więc zamiast emulatora LocalStack można wskazać rzeczywiste usługi zmianą konfiguracji punktów końcowych; przeniesienie samego przetwarzania do chmury jest kierunkiem dalszego rozwoju.
+W opracowywanej bramie deduplikacyjnej wykorzystano trzy usługi tej platformy. Amazon S3 służy jako magazyn obiektowy dla plików graficznych wraz z metadanymi. Amazon DynamoDB pełni funkcję indeksu dokładnych duplikatów, przeszukiwanego za pomocą operacji \texttt{Query} i \texttt{GetItem}~\cite{aws_query_api,awsGetItem}. Komponent obliczeniowy pracuje lokalnie i komunikuje się z usługami AWS przez oficjalne SDK~\cite{aws_sdk_docs}, więc zamiast emulatora LocalStack można wskazać rzeczywiste usługi zmianą konfiguracji punktów końcowych.
 
 Rozliczenia w AWS opierają się na modelu Pay-As-You-Go: koszt usługi zależy od zajętej przestrzeni dyskowej, liczby wykonanych operacji API oraz objętości transferu danych~\cite{aws_pricing, aws_pricing_how_it_works, aws_pricing_whitepaper}. Zależność ta stanowi bezpośrednią motywację dla deduplikacji, ponieważ odrzucenie każdej kopii obrazu eliminuje koszt przechowywania i zapisu jej danych binarnych.
 
 % =========== Amazon Simple Storage Service ===========
 
 
-\subsection{Przechowywanie danych w chmurze -- Amazon S3}
+\subsection{Amazon S3}
 
 \begin{figure}[!h]
     \centering
@@ -35,33 +35,20 @@ Rozliczenia w AWS opierają się na modelu Pay-As-You-Go: koszt usługi zależy 
 Amazon Simple Storage Service (S3, rys.~\ref{fig:aws-s3-icon}) to magazyn obiektowy przeznaczony do przechowywania dużych zbiorów danych w postaci binarnej (BLOB)~\cite{aws_s3_service, aws_s3_welcome_doc}. W odróżnieniu od tradycyjnych systemów plików o strukturze drzewiastej magazyny obiektowe przechowują dane w płaskiej przestrzeni, a widoczne w interfejsie użytkownika foldery są jedynie logicznym grupowaniem. Takie podejście ułatwia rozpraszanie danych, zapewniając wysoką dostępność i łatwość skalowania.
 
 
-\subsubsection{Architektura danych: Zasobniki i Obiekty}
+\subsubsection{Obiekty i metadane}
 
 
-Struktura S3 opiera się na dwóch podstawowych pojęciach~\cite{aws_s3_service, aws_s3_welcome_doc}:
-\begin{itemize}
-    \item \textbf{Zasobniki} -- kontenery najwyższego poziomu. Nazwa zasobnika musi być unikalna w skali globalnej albo w regionalnej przestrzeni nazw konta~\cite{aws_s3_namespaces}, a sam zasobnik należy do jednego regionu AWS. Na poziomie zasobnika konfiguruje się m.in. polityki dostępu IAM oraz reguły retencji danych.
-    \item \textbf{Obiekty} -- właściwe pliki przechowywane w zasobnikach. Na obiekt składają się dane binarne (do 50 TB na pojedynczy plik~\cite{aws_s3_50tb}), metadane oraz unikalny klucz, który pełni rolę identyfikatora w ramach zasobnika.
-\end{itemize}
+Dane w S3 zapisywane są jako obiekty w zasobnikach~\cite{aws_s3_service, aws_s3_welcome_doc}. Zasobnik jest kontenerem najwyższego poziomu, należy do jednego regionu AWS i do jednej przestrzeni nazw~\cite{aws_s3_namespaces}; na jego poziomie konfiguruje się m.in. polityki dostępu IAM i reguły retencji. Obiekt składa się z danych binarnych, metadanych i klucza, który identyfikuje go w zasobniku, a rozmiar zdjęć jest o wiele rzędów wielkości mniejszy od dopuszczalnego rozmiaru obiektu~\cite{aws_s3_50tb}.
 
-
-\subsubsection{Zarządzanie metadanymi}
-
-
-Metadane w S3, zapisywane jako pary klucz--wartość, dostarczają dodatkowych informacji o obiektach i dzielą się na dwie grupy~\cite{aws_s3_service, aws_s3_welcome_doc}:
-\begin{itemize}
-    \item \textbf{Systemowe} -- generowane przez AWS (np. rozmiar pliku, data modyfikacji, znacznik \textit{ETag}). W przypadku obiektów przesłanych pojedynczym żądaniem \texttt{PUT}, bez szyfrowania kluczem SSE-KMS lub SSE-C, \textit{ETag} jest skrótem MD5 zawartości pliku~\cite{aws_s3_integrity}.
-    \item \textbf{Użytkownika} -- niestandardowe parametry nadawane przez aplikację podczas tworzenia obiektu, przesyłane w nagłówkach HTTP z prefiksem \texttt{x-amz-meta-}.
-\end{itemize}
-
+Metadane są parami klucz--wartość i dzielą się na systemowe oraz użytkownika~\cite{aws_s3_service, aws_s3_welcome_doc}. Metadane systemowe generuje AWS, np. rozmiar, datę modyfikacji i znacznik \textit{ETag}, który dla obiektu przesłanego pojedynczym żądaniem \texttt{PUT} bez szyfrowania kluczem SSE-KMS lub SSE-C jest skrótem MD5 zawartości~\cite{aws_s3_integrity}. Metadane użytkownika nadaje aplikacja przy tworzeniu obiektu w nagłówkach HTTP z prefiksem \texttt{x-amz-meta-}.
 
 W bramie deduplikacyjnej opis pliku przechowywany jest jako osobny obiekt JSON~\cite{rfc8259}. Otrzymuje on klucz \texttt{metadata/\allowbreak<file\_name>.json}, a dane obrazu zapisywane są niezależnie pod \texttt{payloads/\allowbreak<file\_name>}. Opis JSON należy odróżnić od metadanych użytkownika w nagłówkach \texttt{x-amz-meta-}, które są atrybutami dołączonymi do obiektu S3~\cite{aws_s3_object_metadata}. JSON przesyłany jest jako treść obiektu metodą \texttt{PutObject}, która zapisuje dane pod wskazanym kluczem w zasobniku~\cite{aws_s3_put_object}, także wtedy, gdy obraz zostaje odrzucony jako duplikat. Aktualizacja tego opisu nie wymaga kopiowania obrazu. Kolejność zapisu metadanych i obrazu przedstawiono w podrozdziale~\ref{subsec:similarity-grpc-pipeline}.
 
 
-\subsubsection{Model rozliczeniowy i optymalizacja kosztów (FinOps)}
+\subsubsection{Model rozliczeniowy i optymalizacja kosztów}
 
 
-Użycie usług takich jak S3 wiąże się z modelem płatności \textit{Pay-As-You-Go}, w którym koszty zależą od faktycznego zużycia zasobów. Składają się na nie trzy główne elementy~\cite{aws_s3_service, aws_s3_welcome_doc}:
+Użycie usług takich jak S3 wiąże się z modelem płatności \textit{Pay-As-You-Go}, w którym koszty zależą od faktycznego zużycia zasobów, a praktyka FinOps ocenia te koszty względem wartości dostarczanej przez system~\cite{finops_principles}. Na koszt S3 składają się trzy główne elementy~\cite{aws_s3_service, aws_s3_welcome_doc}:
 \begin{enumerate}
     \item \textbf{Wolumen danych} -- miesięczna opłata za fizycznie zajętą przestrzeń.
     \item \textbf{Transfer wychodzący} -- koszt przesyłania danych poza infrastrukturę AWS.
@@ -95,7 +82,7 @@ Dzięki temu dokładne duplikaty są odrzucane przed uruchomieniem modelu wektor
 % =========== Classing Dedup using MD5 & SHA256 ===========
 
 
-\subsection{Klasyczna deduplikacja oparta na funkcjach skrótu}
+\subsection{Deduplikacja oparta na funkcjach skrótu}
 
 
 W tradycyjnych systemach redundancję danych eliminuje się z użyciem kryptograficznych funkcji skrótu. Funkcja taka przetwarza strumień wejściowy, generując sygnaturę o stałej długości, która w praktyce służy jako unikalny identyfikator pliku. Zakłada się przy tym, że prawdopodobieństwo kolizji (wygenerowania tego samego skrótu dla dwóch różnych plików) jest pomijalnie małe.
@@ -104,43 +91,22 @@ W tradycyjnych systemach redundancję danych eliminuje się z użyciem kryptogra
 Weryfikacja polega na wyliczeniu skrótu $H_{\mathrm{new}}$ dla nowego pliku $F_{\mathrm{new}}$ i wyszukaniu go w indeksie systemu. Odczyt rekordu po kluczu należy odróżnić od kosztu obliczenia skrótu: \texttt{GetItem} odczytuje wskazany element~\cite{awsGetItem}, natomiast SHA-256 przetwarza bloki całego wejścia~\cite{shs2015}, więc czas całej detekcji rośnie z rozmiarem pliku. W rozwiązaniach produkcyjnych najczęściej opiera się to na algorytmach MD5 lub funkcjach z rodziny SHA-2.
 
 
-\subsubsection{Algorytm MD5}
+\subsubsection{Funkcje MD5 i SHA-256}
 
 
-MD5 przetwarza dane w 512-bitowych blokach i zwraca 128-bitowy skrót, a każdy blok przechodzi przez 64 kroki wykorzystujące nieliniowe funkcje logiczne na słowach 32-bitowych~\cite{rfc1321}. Ze względu na znane metody konstruowania kolizji algorytm wycofano z zastosowań kryptograficznych, choć niska złożoność obliczeniowa sprawia, że nadal bywa używany do prostej deduplikacji~\cite{wang2005md5,rfc6151}. W bramie zastosowano SHA-256, którego dłuższy skrót pozwala traktować zgodność skrótów jako kryterium tożsamości bez porównywania plików bajt po bajcie.
+MD5 zwraca skrót 128-bitowy z bloków 512-bitowych~\cite{rfc1321} i ze względu na znane metody konstruowania kolizji został wycofany z zastosowań kryptograficznych, choć nadal bywa używany do prostej deduplikacji~\cite{wang2005md5,rfc6151}.
+
+SHA-256 z rodziny SHA-2 przetwarza bloki 512-bitowe na słowach 32-bitowych i zwraca skrót 256-bitowy~\cite{shs2015}. Przy $2^{256}$ możliwych wartościach ryzyko kolizji w magazynie danych jest w praktyce pomijalne, dlatego brama traktuje zgodność skrótów SHA-256 jako kryterium tożsamości bez porównywania plików bajt po bajcie.
 
 
-\subsubsection{Algorytm SHA-256 (rodzina SHA-2)}
-
-
-Bezpieczniejszą alternatywą jest SHA-256, który po przetworzeniu 512-bitowych bloków generuje 256-bitowy wynik~\cite{shs2015}. Dwukrotnie dłuższy skrót ($2^{256}$ możliwych wartości) sprawia, że ryzyko kolizji w systemach magazynowania danych jest w praktyce pomijalne.
-
-
-Algorytm operuje na 32-bitowych słowach i wykorzystuje m.in. rotację w prawo ($\mathrm{ROTR}$) i przesunięcie logiczne w prawo ($\mathrm{SHR}$). Główne funkcje operujące na bitach to~\cite{shs2015}:
-\begin{align}
-    \mathrm{Ch}(E, F, G) & = (E \wedge F) \oplus (\neg E \wedge G) \\
-    \mathrm{Maj}(A, B, C) & = (A \wedge B) \oplus (A \wedge C) \oplus (B \wedge C)
-\end{align}
-Funkcja wyboru $\mathrm{Ch}$ wybiera bity z $F$ lub $G$ w zależności od wartości $E$, natomiast funkcja większości $\mathrm{Maj}$ zwraca wartość $1$, gdy większość argumentów jest równa $1$. Symbole oznaczają koniunkcję ($\wedge$), negację ($\neg$) i alternatywę wykluczającą ($\oplus$). Proces uzupełniają sumy rotacyjne $\Sigma_0$ i $\Sigma_1$, które zwiększają rozpraszanie (dyfuzję) bitów danych wejściowych~\cite{shs2015}:
-\begin{align}
-    \Sigma_0(A) & = \mathrm{ROTR}^{2}(A) \oplus \mathrm{ROTR}^{13}(A) \oplus \mathrm{ROTR}^{22}(A) \\
-    \Sigma_1(E) & = \mathrm{ROTR}^{6}(E) \oplus \mathrm{ROTR}^{11}(E) \oplus \mathrm{ROTR}^{25}(E)
-\end{align}
-Przesunięcie $\mathrm{SHR}$ występuje w funkcjach $\sigma_0$ i $\sigma_1$, które rozszerzają szesnaście słów bloku do 64 słów harmonogramu wiadomości $W_t = \sigma_1(W_{t-2}) + W_{t-7} + \sigma_0(W_{t-15}) + W_{t-16}$ (dodawanie modulo $2^{32}$)~\cite{shs2015}:
-\begin{align}
-    \sigma_0(x) & = \mathrm{ROTR}^{7}(x) \oplus \mathrm{ROTR}^{18}(x) \oplus \mathrm{SHR}^{3}(x) \\
-    \sigma_1(x) & = \mathrm{ROTR}^{17}(x) \oplus \mathrm{ROTR}^{19}(x) \oplus \mathrm{SHR}^{10}(x)
-\end{align}
-
-
-\subsubsection{Porcjowanie zależne od treści (CDC)}
+\subsubsection{Porcjowanie zależne od treści}
 \label{subsubsec:tech-cdc}
 
 Porcjowanie zależne od treści (CDC) wyznacza granice fragmentów na podstawie zawartości strumienia. W podziale na bloki stałej długości wstawienie danych może przesunąć granice kolejnych fragmentów; CDC ogranicza ten problem, wiążąc podział z lokalną treścią zamiast wyłącznie z pozycją bajtów~\cite{gregoriadis2024cdc}.
 
 Jednym z rozwiązań jest kroczący odcisk Rabina, aktualizowany podczas przesuwania okna po danych~\cite{muthitacharoen2001lbfs}. Wynik służy do sprawdzania warunku granicy, natomiast identyfikator wydzielonego fragmentu można obliczyć osobną funkcją kryptograficzną~\cite{gregoriadis2024cdc}. Takie rozdzielenie zastosowano w projekcie: biblioteka \texttt{restic/chunker} realizuje CDC oparte na odcisku Rabina~\cite{restic2026chunker}, a identyfikatory wyznaczane są funkcją SHA-256~\cite{shs2015}. Wykorzystanie tylko pierwszego fragmentu do filtrowania kandydatów, parametry podziału i odczyt zastępczy opisano w podrozdziale~\ref{subsubsec:potok-cdc}.
 
-\subsubsection{Wnioski dla deduplikacji obrazów}
+\subsubsection{Ograniczenia funkcji skrótu dla obrazów}
 \label{subsubsec:wnioski-deduplikacja}
 
 
@@ -149,13 +115,13 @@ Funkcje skrótu dobrze wykrywają pliki identyczne bajt po bajcie, ale nie nadaj
 Częściowym rozwiązaniem są skróty percepcyjne, np. pHash, liczone z zawartości wizualnej obrazu zamiast z jego bajtów~\cite{zauner2010}. Znoszą one zmianę rozdzielczości i kompresję JPEG. W badaniach Zaunera żaden z czterech porównanych skrótów nie był jednak odporny na obrót obrazu o 5 stopni ani na jego odbicie lustrzane~\cite{zauner2010}, a na danych tej pracy skróty pHash i dHash wypadły wyraźnie gorzej od SSCD (tabela~\ref{tab:phash-porownanie}). Ani SHA-256, ani proste skróty percepcyjne nie wiążą więc dwóch wersji tego samego obrazu odpornie na typowe przekształcenia, dlatego system porównuje obrazy za pomocą wektorów cech wyznaczanych przez sieć neuronową.
 
 
-\subsection{Reprezentacja semantyczna i wektoryzacja obrazów}
+\subsection{Reprezentacja wektorowa obrazów}
 
 
 Klasyczne metody weryfikacji oparte na funkcjach skrótu są wrażliwe na najmniejsze zmiany w strukturze pliku, dlatego w systemach widzenia komputerowego porównuje się reprezentacje opisujące to, co obraz przedstawia, zamiast porównywania pikseli.
 
 
-\subsubsection{Konwolucyjne sieci neuronowe i przestrzeń wielowymiarowa}
+\subsubsection{Konwolucyjne sieci neuronowe i wektor cech}
 
 
 Podstawą większości współczesnych modeli wizyjnych są konwolucyjne sieci neuronowe (CNN), które przetwarzają obraz za pomocą niewielkich filtrów przesuwanych po jego powierzchni~\cite{goodfellow2016}. Kolejne warstwy sieci wykrywają coraz bardziej złożone wzorce -- od krawędzi i tekstur w warstwach początkowych, aż po kształty i całe obiekty w warstwach głębszych~\cite{goodfellow2016}.
@@ -164,36 +130,17 @@ Podstawą większości współczesnych modeli wizyjnych są konwolucyjne sieci n
 Wynikiem przetworzenia obrazu jest gęsty wektor -- tablica liczb rzeczywistych, która opisuje zawartość obrazu jako punkt w wielowymiarowej przestrzeni. Popularna architektura ResNet-50, wykorzystująca połączenia rezydualne do trenowania bardzo głębokich sieci~\cite{he2016resnet}, zwraca na wyjściu ostatniej warstwy konwolucyjnej mapę cech o 2048 kanałach. W modelach przeznaczonych do wykrywania kopii obrazów, takich jak SSCD, czyli samonadzorowany deskryptor do wykrywania kopii, cechy te są następnie rzutowane na przestrzeń 512-wymiarową~\cite{pizzi2022sscd, sscd_repo}.
 
 
-Mapa cech ma jednak postać trójwymiarowego tensora, dlatego przed porównaniem musi zostać zagregowana do pojedynczego wektora. W najprostszym ujęciu jest to uśrednianie wartości każdego kanału, jednak w zadaniach wyszukiwania obrazów lepsze wyniki daje uogólnione uśrednianie potęgowe (GeM)~\cite{radenovic2018gem}:
-\begin{equation}
-\label{eq:tech-gem}
-f_k = \left( \frac{1}{|\mathcal{X}_k|} \sum_{x \in \mathcal{X}_k} x^{p} \right)^{\frac{1}{p}},
-\end{equation}
-gdzie $\mathcal{X}_k$ to zbiór aktywacji $k$-tego kanału mapy cech, a $p$ to parametr potęgi. Dla $p = 1$ otrzymuje się zwykłe uśrednianie, natomiast dla $p \to \infty$ operacja sprowadza się do wyboru wartości maksymalnej~\cite{radenovic2018gem}. Model SSCD wykorzystuje wartość $p = 3$~\cite{pizzi2022sscd}.
+Mapa cech ma jednak postać trójwymiarowego tensora, dlatego przed porównaniem musi zostać zagregowana do pojedynczego wektora. W najprostszym ujęciu jest to uśrednianie wartości każdego kanału, jednak w zadaniach wyszukiwania obrazów lepsze wyniki daje uogólnione uśrednianie potęgowe (GeM). Aktywacje kanału podnoszone są w nim do potęgi \(p\), uśredniane, a z wyniku wyciągany jest pierwiastek stopnia \(p\). Dla \(p = 1\) jest to zwykła średnia, a przy rosnącym \(p\) wynik zbliża się do wartości maksymalnej~\cite{radenovic2018gem}. Model SSCD stosuje \(p = 3\)~\cite{pizzi2022sscd}, czyli wariant pośredni między uśrednianiem a wyborem maksimum.
 
 
-\subsubsection{Matematyczny model uczenia samonadzorowanego (SimCLR i SSCD)}
+\subsubsection{Uczenie kontrastowe i model SSCD}
 
 
-Proces generowania wektorów $\mathbf{z}$ wymaga uprzedniego zebrania rozległego zbioru treningowego, na przykład zbioru DISC21, który zawiera milion obrazów treningowych i milion obrazów referencyjnych~\cite{douze2021disc, pizzi2022sscd}. W odróżnieniu od klasycznej klasyfikacji obrazów, uczenie samonadzorowane nie wymaga ręcznie przygotowanych etykiet -- sieć uczy się wyłącznie na podstawie samych obrazów~\cite{chen2020simclr}.
+Trening takiego modelu wymaga rozległego zbioru obrazów, na przykład zbioru DISC21, który zawiera milion obrazów treningowych i milion obrazów referencyjnych~\cite{douze2021disc, pizzi2022sscd}. Uczenie samonadzorowane nie wymaga przy tym ręcznie przygotowanych etykiet, bo sieć uczy się wyłącznie na podstawie samych obrazów~\cite{chen2020simclr}.
 
+W uczeniu kontrastowym, stosowanym m.in. w SimCLR, każdy obraz partii przekształcany jest dwukrotnie losowymi augmentacjami, np. przycięciem, rozmyciem lub zmianą kolorów. Dwie wersje tego samego obrazu tworzą parę pozytywną, a pozostałe obrazy partii służą jako przykłady negatywne~\cite{chen2020simclr}. Funkcja straty InfoNCE~\cite{oord2018cpc} przyciąga do siebie wektory pary pozytywnej i odpycha wektory różnych obrazów, a podobieństwo liczone jest jako iloczyn skalarny wektorów znormalizowanych, podzielony przez temperaturę \(\tau\), w SSCD równą \(0{,}05\)~\cite{chen2020simclr, pizzi2022sscd}.
 
-W każdym kroku treningu algorytm (np. SimCLR) pobiera partię $N$ obrazów i dla każdego z nich tworzy dwie augmentacje, czyli losowo zmodyfikowane wersje, np. przycięte, rozmyte lub o zmienionych kolorach~\cite{chen2020simclr}. Daje to łącznie $2N$ wektorów, przy czym dwie wersje tego samego obrazu tworzą parę pozytywną, a wszystkie pozostałe obrazy w partii traktowane są jako przykłady negatywne~\cite{chen2020simclr}. W przypadku SSCD zestaw modyfikacji rozszerzono o przekształcenia typowe dla obrazów kopiowanych w sieci: kompresję JPEG, obrót, nałożenie tekstu lub emoji, a także mieszanie dwóch obrazów (techniki MixUp i CutMix)~\cite{pizzi2022sscd,zhang2018mixup,yun2019cutmix}.
-
-
-Dysponując wektorami, sieć oblicza ich wzajemne podobieństwo jako iloczyn skalarny wektorów znormalizowanych, skalowany parametrem temperatury $\tau$ (w SSCD $\tau = 0{,}05$)~\cite{chen2020simclr, pizzi2022sscd}. Funkcja straty InfoNCE~\cite{oord2018cpc} dla pary pozytywnej $(i, j)$ przyjmuje postać~\cite{pizzi2022sscd}:
-\begin{equation}
-\label{eq:tech-infonce}
-\ell_{i,j} = -\log \frac{\exp(\mathbf{z}_i \cdot \mathbf{z}_j / \tau)}{\sum_{k \neq i} \exp(\mathbf{z}_i \cdot \mathbf{z}_k / \tau)}.
-\end{equation}
-
-
-W procesie optymalizacji opartym na stochastycznym spadku gradientu algorytm aktualizuje wagi sieci~\cite{chen2020simclr}. Celem jest zbliżenie do siebie wektorów dwóch wersji tego samego obrazu poprzez maksymalizację ich iloczynu skalarnego, przy jednoczesnym oddaleniu od siebie przykładów negatywnych. SSCD uzupełnia tę funkcję straty o regularyzację entropii KoLeo~\cite{sablayrolles2019spreading, pizzi2022sscd}, która rozkłada wektory różnych obrazów możliwie równomiernie w przestrzeni:
-\begin{equation}
-\label{eq:tech-koleo}
-\mathcal{L}_{\mathrm{KoLeo}} = -\frac{1}{N} \sum_{i=1}^{N} \log \left( \min_{j \notin \hat{P}_i} \|\mathbf{z}_i - \mathbf{z}_j\| \right),
-\end{equation}
-gdzie $\hat{P}_i$ oznacza zbiór wersji tego samego obrazu co $\mathbf{z}_i$. Wartość $\mathcal{L}_{\mathrm{InfoNCE}}$ jest średnią z $\ell_{i,j}$ z równania~\eqref{eq:tech-infonce} po wszystkich parach pozytywnych, a ostateczna funkcja straty ma postać $\mathcal{L} = \mathcal{L}_{\mathrm{InfoNCE}} + \lambda \mathcal{L}_{\mathrm{KoLeo}}$, gdzie w standardowej konfiguracji $\lambda = 30$~\cite{pizzi2022sscd}. Dzięki temu model lepiej odróżnia rzeczywiste kopie od obrazów, które są do siebie jedynie podobne tematycznie. W odróżnieniu od SimCLR, w którym warstwa rzutująca jest po treningu odrzucana~\cite{chen2020simclr}, SSCD zachowuje ją i wykorzystuje także podczas wyliczania wektorów dla nowych obrazów~\cite{pizzi2022sscd}.
+SSCD rozszerza zestaw augmentacji o przekształcenia typowe dla obrazów kopiowanych w sieci: kompresję JPEG, obrót, nałożenie tekstu lub emoji, a także mieszanie dwóch obrazów technikami MixUp i CutMix~\cite{pizzi2022sscd,zhang2018mixup,yun2019cutmix}. Do funkcji straty dodano regularyzację entropii KoLeo z wagą \(\lambda = 30\), która rozprasza wektory różnych obrazów możliwie równomiernie w przestrzeni~\cite{sablayrolles2019spreading, pizzi2022sscd}. Dzięki temu model lepiej odróżnia rzeczywiste kopie od obrazów jedynie podobnych tematycznie. W odróżnieniu od SimCLR, w którym warstwa rzutująca jest po treningu odrzucana~\cite{chen2020simclr}, SSCD zachowuje ją i wykorzystuje także podczas wyliczania wektorów dla nowych obrazów~\cite{pizzi2022sscd}.
 
 
 \subsubsection{Porównywanie obrazów i miara kosinusowa}
