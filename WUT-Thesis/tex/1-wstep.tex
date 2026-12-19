@@ -6,7 +6,7 @@ Magazyny obiektowe w chmurze rozliczają przestrzeń i operacje według rzeczywi
 
 Celem pracy jest zaprojektowanie i zaimplementowanie bramy deduplikacyjnej, która przed zapisem do Amazon S3 rozpoznaje zarówno duplikaty binarne, jak i kopie obrazów po przekształceniach, a z grupy podobnych wersji zachowuje tę o wyższej jakości. Bramę zweryfikowano w środowisku referencyjnym, a dla AWS zaprojektowano jej architekturę docelową i zaimplementowano ją w kodzie jako prototyp wdrożenia z testami. Część badawcza ma odpowiedzieć na dwa pytania: jaki próg odległości kosinusowej oddziela kopie od różnych obrazów dla zastosowanego modelu oraz przy jakim wolumenie i udziale duplikatów architektura docelowa jest opłacalna w modelu kosztów AWS.
 
-Zakres pracy obejmuje komponenty zestawione w tabeli~\ref{tab:tabela1} wraz z rozdziałami, w których je opisano: bramę CLI w Go, AI Workera z modelem SSCD~\cite{pizzi2022sscd}, narzędzia ewaluacyjne dla zbiorów Near Duplicate Dataset~\cite{kaggle_crystal0801} i DISC2021~\cite{douze2021disc} z modelem kosztów FinOps oraz prototyp wdrożenia w AWS. Usługi AWS emuluje w środowisku referencyjnym LocalStack~\cite{localstack_overview}, więc czasy przetwarzania dotyczą tego środowiska, koszty wyznaczono z cennika AWS, a prototypu nie uruchomiono na koncie AWS.
+Zakres pracy obejmuje komponenty zestawione w tabeli~\ref{tab:tabela1} wraz z rozdziałami, w których je opisano: bramę CLI w Go, AI Workera z modelem SSCD~\cite{pizzi2022sscd}, narzędzia ewaluacyjne dla zbiorów Near Duplicate Dataset~\cite{kaggle_crystal0801} i DISC2021~\cite{douze2021disc} z modelem kosztów FinOps oraz prototyp wdrożenia w AWS. Usługi AWS emuluje w środowisku referencyjnym LocalStack~\cite{localstack_overview}, więc czasy przetwarzania dotyczą tego środowiska, a koszty wyznaczono z cennika AWS. Prototypu nie uruchomiono na koncie AWS.
 
 \begin{table}[!h] \centering
     \small
@@ -35,4 +35,4 @@ Praca powstała w Instytucie Informatyki Wydziału Elektroniki i Technik Informa
     \label{fig:tradycyjne-logo-pw}
 \end{figure}
 
-Wnioski i kierunki dalszych prac zawiera rozdział~\ref{chap:podsumowanie}, a instrukcję uruchomienia środowiska referencyjnego, parametry przebiegów i konfigurację prototypu w AWS załączniki~\ref{app:uruchomienie}, \ref{app:parametry} i~\ref{app:aws}.
+Wnioski i kierunki dalszych prac zawiera rozdział~\ref{chap:podsumowanie}, a instrukcję uruchomienia środowiska referencyjnego, parametry przebiegów i konfigurację prototypu w AWS zawierają załączniki~\ref{app:uruchomienie}, \ref{app:parametry} i~\ref{app:aws}.

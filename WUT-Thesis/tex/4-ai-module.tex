@@ -107,7 +107,7 @@ Z tej samej zależności wynika, że \(d_{\cos}\) nie jest metryką, ponieważ k
 
 \subsubsection{Przechowywanie wektorów}
 
-AI Worker tworzy przy starcie rozszerzenie \texttt{vector}, tabelę \texttt{image\_embeddings} o schemacie z tabeli~\ref{tab:pg-schema} i indeks HNSW. Tabela przechowuje jeden wektor na grupę duplikatów, bo wektory obrazów odrzuconych nie są zapisywane, a przy podmianie wiersz reprezentanta jest aktualizowany w miejscu. Liczba wierszy rośnie więc tylko przy statusie \texttt{inserted} z nową nazwą pliku.
+AI Worker tworzy przy starcie rozszerzenie \texttt{vector}, tabelę \texttt{image\_embeddings} o schemacie z tabeli~\ref{tab:pg-schema} i indeks HNSW. Tabela \texttt{image\_embeddings} przechowuje jeden wektor na grupę duplikatów, bo wektory obrazów odrzuconych nie są zapisywane, a przy podmianie wiersz reprezentanta jest aktualizowany w miejscu. Liczba wierszy rośnie więc tylko przy statusie \texttt{inserted} z nową nazwą pliku.
 
 \begin{table}[!htbp]
 \centering
@@ -195,7 +195,7 @@ pikseli \(G\) w zakresie \([0,255]\) (kontrast RMS) & 80 & 0,2 \\
 \end{tabular}
 \end{table}
 
-Obrazy o liczbie pikseli równej lub większej od \(8\,294\,400\) otrzymują \(q_{\mathrm{res}}=1\), więc powyżej tej granicy rozdzielczość nie różnicuje już wersji. Wariancję laplasjanu, wyznaczanego w OpenCV jako suma drugich pochodnych cząstkowych~\cite{opencv_laplacian}, zaproponowano jako miarę ostrości do automatycznego ustawiania ostrości mikroskopu~\cite{pechpacheco2000}; w porównaniu operatorów miary ostrości operatory oparte na laplasjanie dały najlepsze wyniki w typowych warunkach, ale były najbardziej wrażliwe na szum~\cite{pertuz2013focus}, a globalny kontrast RMS nie oddaje kontrastu postrzeganego lokalnie w obrazach złożonych~\cite{peli1990contrast}, więc odróżnia głównie wersje wyblakłe od wersji o pełnym zakresie tonalnym. Pomiar ostrości na obrazie o stałym rozmiarze czyni ją porównywalną między plikami o różnej rozdzielczości; obraz mały, powiększony do 512 pikseli, nie zyskuje nowych szczegółów, więc można oczekiwać częściowej korelacji ostrości z rozdzielczością, która na próbie DISC2021 okazała się jednak słaba (podrozdział~\ref{sec:wydajonsc-potoku}). Wskaźnik jest ważoną sumą składników:
+Obrazy o liczbie pikseli równej lub większej od \(8\,294\,400\) otrzymują \(q_{\mathrm{res}}=1\), więc powyżej tej granicy rozdzielczość nie różnicuje już wersji. Wariancję laplasjanu, wyznaczanego w OpenCV jako suma drugich pochodnych cząstkowych~\cite{opencv_laplacian}, zaproponowano jako miarę ostrości do automatycznego ustawiania ostrości mikroskopu~\cite{pechpacheco2000}; w porównaniu operatorów miary ostrości operatory oparte na laplasjanie dały najlepsze wyniki w typowych warunkach, ale były najbardziej wrażliwe na szum~\cite{pertuz2013focus}, więc obraz zaszumiony może uzyskać zawyżoną ocenę ostrości. Globalny kontrast RMS nie oddaje kontrastu postrzeganego lokalnie w obrazach złożonych~\cite{peli1990contrast}, dlatego odróżnia głównie wersje wyblakłe od wersji o pełnym zakresie tonalnym. Pomiar ostrości na obrazie o stałym rozmiarze czyni ją porównywalną między plikami o różnej rozdzielczości; obraz mały, powiększony do 512 pikseli, nie zyskuje nowych szczegółów, więc można oczekiwać częściowej korelacji ostrości z rozdzielczością, która na próbie DISC2021 okazała się jednak słaba (podrozdział~\ref{sec:wydajonsc-potoku}). Wskaźnik jest ważoną sumą składników (równanie~\eqref{eq:quality-total}):
 
 \begin{equation}
 \label{eq:quality-total}

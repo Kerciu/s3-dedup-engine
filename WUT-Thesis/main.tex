@@ -322,14 +322,12 @@ tej samej grupy. \\
 \appendix{Wdrożenie w AWS}
 \label{app:aws}
 
-Kod prototypu z rozdziału~\ref{chap:aws} znajduje się w repozytorium: stos CDK \texttt{S3DedupPoc} w katalogu \texttt{deploy/}, funkcja \texttt{gateway-fn} w \texttt{services/\allowbreak gateway/\allowbreak cmd/\allowbreak gateway-lambda} i \texttt{internal/\allowbreak lambdafn}, a \texttt{ai-worker-fn} w \texttt{services/\allowbreak ai\_worker/\allowbreak lambda\_handler.py} z adapterem \texttt{data\_api.py}. Wtyczka cdk-nag przerywa syntezę przy każdym niepotwierdzonym naruszeniu reguł; jedenaście reguł potwierdzono z uzasadnieniem w \texttt{nag.py}, np. brak dzienników dostępu do zasobnika i brak rotacji sekretu. Pod emulatorem interfejsu Lambda faza inicjalizacji obrazu \texttt{ai-worker-fn} wczytała model ze sprawdzeniem sumy SHA-256, a wywołanie doszło do pierwszego żądania Data API, które bez rzeczywistego klastra zakończyło się błędem połączenia.
+Kod prototypu z rozdziału~\ref{chap:aws} znajduje się w repozytorium: stos CDK \texttt{S3DedupPoc} w katalogu \texttt{deploy/}, funkcja \texttt{gateway-fn} w \texttt{services/\allowbreak gateway/\allowbreak cmd/\allowbreak gateway-lambda} i \texttt{internal/\allowbreak lambdafn}, a \texttt{ai-worker-fn} w \texttt{services/\allowbreak ai\_worker/\allowbreak lambda\_handler.py} z adapterem \texttt{data\_api.py}. Wtyczka cdk-nag przerywa syntezę przy każdym niepotwierdzonym naruszeniu reguł; jedenaście reguł potwierdzono z uzasadnieniem w \texttt{nag.py}. Pod emulatorem interfejsu Lambda faza inicjalizacji obrazu \texttt{ai-worker-fn} wczytała model ze sprawdzeniem sumy SHA-256, a wywołanie doszło do pierwszego żądania Data API, które bez rzeczywistego klastra zakończyło się błędem połączenia.
 
-\paragraph{Synteza, wdrożenie i usunięcie.} W pracy wykonano wyłącznie syntezę szablonu w testach, a polecenia wdrożenia i usunięcia stosu z pliku \texttt{deploy/\allowbreak README.md} nie zostały uruchomione; wymagają konta AWS i Dockera. Obowiązkowe parametry kontekstu to \texttt{budgetEmail} i \texttt{budgetLimitUsd}, a pozostałe mają wartości domyślne odpowiadające tabeli~\ref{tab:aws-kolejki}, m.in. \texttt{aurora\allowbreak MaxAcu} 2, \texttt{dedup\allowbreak Threshold} 0.60 i \texttt{snapStart} równe \texttt{false}. Zasobnik nie ma automatycznego usuwania obiektów, więc przed \texttt{cdk destroy} trzeba go opróżnić.
+\paragraph{Synteza, wdrożenie i usunięcie.} W pracy wykonano wyłącznie syntezę szablonu w testach, a polecenia wdrożenia i usunięcia stosu z pliku \texttt{deploy/\allowbreak README.md} nie zostały uruchomione; wymagają konta AWS i Dockera. Obowiązkowe parametry kontekstu to \texttt{budget\allowbreak Email} i \texttt{budget\allowbreak Limit\allowbreak Usd}, a pozostałe mają wartości domyślne, m.in. \texttt{aurora\allowbreak MaxAcu} 2, \texttt{dedup\allowbreak Threshold} 0.60 i \texttt{snapStart} równe \texttt{false}, a limity współbieżności mapowań odpowiadają tabeli~\ref{tab:aws-kolejki}. Zasobnik nie ma automatycznego usuwania obiektów, więc przed \texttt{cdk destroy} trzeba go opróżnić.
 \begin{lstlisting}[language={}, basicstyle=\ttfamily\footnotesize, columns=fullflexible, keepspaces=true, breaklines=true, xleftmargin=0pt]
 # wykonane: synteza i asercje na szablonie, bez konta AWS
-cd deploy
-uv sync
-uv run pytest -q
+cd deploy && uv sync && uv run pytest -q
 # NIE WYKONYWANO
 bash scripts/build_gateway.sh
 npx aws-cdk@2 bootstrap aws://<konto>/eu-central-1
@@ -338,13 +336,12 @@ aws s3 rm s3://<zasobnik> --recursive
 npx aws-cdk@2 destroy -c budgetEmail=<adres> -c budgetLimitUsd=10
 \end{lstlisting}
 
-\paragraph{Przykładowa polityka IAM.} Listing podaje instrukcje polityki roli \texttt{gateway-fn} w skróconej formie: akcje z prefiksem usługi i zasoby opisane nazwą zamiast pełnego ARN. Każda instrukcja ma efekt \texttt{Allow}, symbol wieloznaczny występuje tylko w prefiksach kluczy obiektów, a \texttt{s3:ListBucket} pozwala rozpoznać brak obiektu jako \texttt{NoSuchKey}. Rola \texttt{ai-worker-fn} obejmuje tylko odczyt pod \texttt{incoming/}, wysyłanie do \texttt{dedup-results}, transakcje Data API na jednym klastrze i odczyt jednego sekretu.
+\paragraph{Przykładowa polityka IAM.} Listing podaje skrócone instrukcje polityki roli \texttt{gateway-fn}, z zasobami opisanymi nazwą zamiast pełnego ARN. Każda instrukcja ma efekt \texttt{Allow}, symbol wieloznaczny występuje tylko w prefiksach kluczy obiektów, a \texttt{s3:ListBucket} pozwala rozpoznać brak obiektu jako \texttt{NoSuchKey}. Rola \texttt{ai-worker-fn} obejmuje odczyt pod \texttt{incoming/} wraz z \texttt{s3:\allowbreak ListBucket}, odbiór z \texttt{dedup-\allowbreak semantic}, wysyłanie do \texttt{dedup-\allowbreak results}, transakcje Data API na jednym klastrze, odczyt jednego sekretu i zapis dzienników. Pomocnicza funkcja CDK obsługująca powiadomienie S3 ma politykę zarządzaną \texttt{AWSLambda\allowbreak Basic\allowbreak Execution\allowbreak Role}, potwierdzoną jako odstępstwo od reguły \texttt{AwsSolutions-\allowbreak IAM4}.
 \begin{lstlisting}[language={}, basicstyle=\ttfamily\footnotesize, columns=fullflexible, keepspaces=true, breaklines=true, xleftmargin=0pt]
 s3:GetObject, s3:DeleteObject           <zasobnik>/incoming/*
 s3:PutObject, s3:DeleteObject           <zasobnik>/payloads/*, <zasobnik>/metadata/*
 s3:ListBucket                           <zasobnik>
-dynamodb:GetItem, PutItem, UpdateItem,  <tabela>
-         DeleteItem, Query
+dynamodb:GetItem, PutItem, UpdateItem, DeleteItem, Query  <tabela>
 sqs:SendMessage                         dedup-semantic
 sqs:ReceiveMessage, DeleteMessage,      dedup-incoming, dedup-results
     ChangeMessageVisibility, GetQueueAttributes, GetQueueUrl
