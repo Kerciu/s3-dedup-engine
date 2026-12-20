@@ -54,7 +54,7 @@ Plik modelu w formacie TorchScript pochodzi z serwisu Hugging Face, z repozytori
 \begin{table}[!htbp]
 \centering
 \caption[Przetwarzanie obrazu przed wyznaczeniem wektora SSCD]{Przetwarzanie obrazu przed wyznaczeniem wektora SSCD.
-Opracowanie własne na podstawie implementacji.}
+Opracowanie własne.}
 \label{tab:sscd-preprocessing}
 \begin{tabular}{|p{0.27\textwidth}|p{0.63\textwidth}|}
 \hline
@@ -112,7 +112,7 @@ AI Worker tworzy przy starcie rozszerzenie \texttt{vector}, tabelę \texttt{imag
 \begin{table}[!htbp]
 \centering
 \caption[Schemat tabeli \texttt{image\_embeddings}]{Schemat tabeli \texttt{image\_embeddings}.
-Opracowanie własne na podstawie implementacji.}
+Opracowanie własne.}
 \label{tab:pg-schema}
 \begin{tabular}{|l|l|p{0.45\textwidth}|}
 \hline
@@ -175,7 +175,7 @@ Obraz dekodowany jest raz: odczytywane są wymiary oryginału \(w\times h\), a n
 \begin{table}[!htbp]
 \centering
 \caption[Składniki wskaźnika jakości]{Składniki wskaźnika jakości.
-Opracowanie własne na podstawie implementacji.}
+Opracowanie własne.}
 \label{tab:quality-factors}
 \begin{tabular}{|l|p{0.42\textwidth}|p{0.17\textwidth}|r|}
 \hline
@@ -227,7 +227,7 @@ Cała metoda działa w jednej transakcji, w której transakcyjna blokada doradcz
 \begin{table}[!htbp]
 \centering
 \caption[Mapowanie statusów AI Workera na działania bramy]{Mapowanie statusów AI Workera na działania bramy.
-Opracowanie własne na podstawie implementacji.}
+Opracowanie własne.}
 \label{tab:ai-status-mapping}
 \begin{tabular}{|p{0.25\textwidth}|p{0.25\textwidth}|p{0.38\textwidth}|}
 \hline
@@ -238,7 +238,7 @@ i wpisów DynamoDB. \\
 \hline
 \texttt{duplicate\_\allowbreak rejected} & \texttt{soft\_dedup} & Pominięcie
 zapisu obrazu; zapisywany jest JSON ze wskazaniem
-\texttt{existing\_image\_key}. \\
+zachowanego obrazu. \\
 \hline
 \texttt{replaced} & \texttt{accept\_full} z wycofaniem poprzedniej wersji
 & Zapis nowego obrazu, a następnie usunięcie poprzedniego obiektu,

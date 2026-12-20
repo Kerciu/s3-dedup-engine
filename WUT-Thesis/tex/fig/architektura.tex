@@ -12,7 +12,7 @@
   ]
   \node[box] (user) at (0,0) {Użytkownik\\{\footnotesize pliki JPEG i PNG}};
   \node[box] (gw) at (0,-2.4) {Brama CLI w Go\\{\footnotesize\texttt{-{}-image}, \texttt{-{}-dir}, \texttt{-{}-list}}};
-  \node[ai] (ai) at (0,-5.6) {AI Worker w Pythonie\\{\footnotesize\texttt{ProcessImageStream}}\\{\footnotesize SSCD, InfoGain}};
+  \node[ai] (ai) at (0,-5.6) {AI Worker w Pythonie\\{\footnotesize serwer gRPC}\\{\footnotesize SSCD, InfoGain}};
   \node[ai] (pg) at (0,-8.4) {PostgreSQL z \texttt{pgvector}\\{\footnotesize\texttt{image\_embeddings}}};
 
   \node[aws] (s3) at (9.75,-1.0) {Amazon S3\\{\scriptsize\texttt{payloads/<file\_name>}}\\{\scriptsize\texttt{metadata/<file\_name>.json}}};
