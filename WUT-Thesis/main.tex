@@ -73,13 +73,13 @@ Przy domyślnym progu odległości 0,60 model rozpoznał 61\% przekształconych 
 %----------------------------------------
 \clearpage
 \secondabstract
-Cloud object storage services such as Amazon S3 bill every stored byte. In online shops and photo archives the same image is often stored many times: in a different resolution, in a different format or after recompression. Hash functions such as SHA-256 do not detect such copies, because changing a single byte produces a completely different hash.
+Cloud object storage services such as Amazon S3 bill every stored byte. Photo archives often store the same image many times in different resolutions or formats. Hash functions such as SHA-256 miss such copies, because one changed byte changes the whole hash.
 
-This thesis presents the design and implementation of a deduplication gateway that compares the content of images. The SSCD copy detection model converts each image into a feature vector, and similarity is measured by the cosine distance in PostgreSQL with the pgvector extension. When a new image is close to a stored one, a custom InfoGain quality score decides which version to keep. The gateway recognises exact duplicates by a hash stored in Amazon DynamoDB, without running the model.
+This thesis presents a deduplication gateway that compares image content. The SSCD copy detection model maps each image to a feature vector, and similarity is the cosine distance computed in PostgreSQL with pgvector. When a new image is close to a stored one, a custom InfoGain quality score decides which version to keep. Exact duplicates are recognised by a hash stored in Amazon DynamoDB, without running the model.
 
-The solution consists of a CLI tool written in Go and an AI Worker written in Python, verified in an environment where LocalStack emulates AWS. An event-driven target architecture with AWS Lambda functions, Amazon SQS queues and Aurora PostgreSQL was also designed. It was implemented as a prototype that was not run in an AWS account.
+The solution consists of a Go CLI tool and a Python AI Worker, verified in an environment where LocalStack emulates AWS. An event-driven target architecture with AWS Lambda, Amazon SQS and Aurora PostgreSQL was implemented as a prototype that was not run in an AWS account.
 
-With the default distance threshold of 0.60 the model recognised 61\% of the transformed DISC2021 copies with no false positive among 400 hard negative pairs, and the whole pipeline wrongly matched one of 1200 files without a stored counterpart. For product photos this threshold is too loose, and a threshold of about 0.25 is recommended. In about 40\% of the detected pairs the copy replaced the original, mainly because of a higher sharpness score. According to the cost model, with half of the files being duplicates, a 1000~GB batch pays back after about two months if the vector database is paused when idle.
+With the default threshold of 0.60 the model recognised 61\% of the transformed DISC2021 copies with no false positive among 400 hard negative pairs, and the pipeline wrongly matched one of 1200 files without a stored counterpart. For product photos a threshold of about 0.25 is recommended. In about 40\% of the detected pairs the copy replaced the original, mainly because of a higher sharpness score. According to the cost model, with half of the files being duplicates, a 1000~GB batch pays back after about two months if the database is paused when idle.
 \secondkeywords Cloud Storage, Amazon S3, semantic deduplication, image deduplication, embeddings, SSCD, image quality assessment, Amazon DynamoDB, pgvector, AWS Lambda, Amazon SQS, event-driven architecture, FinOps
 
 \pagestyle{plain}
@@ -122,6 +122,13 @@ With the default distance threshold of 0.60 the model recognised 61\% of the tra
 % Makro \acronym dodaje skrót/symbol do listy,
 % zapewniając podstawowe formatowanie.
 \acronymlist
+\acronym{\(c\)}{skrót SHA-256 pierwszego fragmentu pliku wyznaczonego metodą CDC}
+\acronym{\(d_{\cos}\)}{odległość kosinusowa wektorów cech, \(1-\cos\)}
+\acronym{\(h\)}{skrót SHA-256 całego pliku}
+\acronym{\(Q\)}{wskaźnik jakości InfoGain, ważona suma składników rozdzielczości, ostrości i kontrastu}
+\acronym{\(R\)}{łączny udział duplikatów w modelu kosztów}
+\acronym{\(t\)}{próg odległości kosinusowej, domyślnie 0,60}
+\acronym{X, Y, Z}{udziały plików odrzuconych jako duplikaty percepcyjne, odrzuconych jako duplikaty binarne i zastępujących zapisaną wersję}
 \acronym{ACU}{jednostka mocy obliczeniowej Aurora, ang. \emph{Aurora Capacity Unit}}
 \acronym{API}{interfejs programistyczny aplikacji, ang. \emph{Application Programming Interface}}
 \acronym{AUC}{pole pod krzywą ROC, ang. \emph{Area Under the Curve}}
