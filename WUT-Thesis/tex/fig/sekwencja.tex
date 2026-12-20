@@ -26,14 +26,14 @@
   \node[tag] at (-1.1,-2.6) {opt: trafienie};
 
   % analiza podobieństwa
-  \draw[msg] (\xg,-3.2) -- node[above] {\texttt{ProcessImageStream}: $n\times$\texttt{ImageChunk}} (\xa,-3.2);
-  \draw[msg] (\xg,-3.8) -- node[above] {\texttt{CloseAndRecv}} (\xa,-3.8);
+  \draw[msg] (\xg,-3.2) -- node[above] {strumień gRPC: $n$ fragmentów obrazu} (\xa,-3.2);
+  \draw[msg] (\xg,-3.8) -- node[above] {koniec strumienia} (\xa,-3.8);
   \fill[blue!8, draw=black!60] (\xp-0.12,-4.3) rectangle (\xp+0.12,-5.7);
   \draw[msg] (\xa,-4.4) -- node[above] {blokada, sąsiad} (\xp-0.12,-4.4);
   \draw[msg] (\xa,-5.05) -- node[above] {zapis decyzji} (\xp-0.12,-5.05);
   \draw[msg] (\xa,-5.6) -- node[above] {\texttt{COMMIT}} (\xp-0.12,-5.6);
   \node[anchor=west, align=left] at (\xp+0.2,-5.0) {transakcja\\PostgreSQL};
-  \draw[reply] (\xa,-6.3) -- node[above] {status, \texttt{quality\_score}, \texttt{distance}} (\xg,-6.3);
+  \draw[reply] (\xa,-6.3) -- node[above] {status, ocena jakości, odległość} (\xg,-6.3);
 
   % zapisy po decyzji
   \draw[frame] (-1.1,-6.7) rectangle (12.4,-8.0);

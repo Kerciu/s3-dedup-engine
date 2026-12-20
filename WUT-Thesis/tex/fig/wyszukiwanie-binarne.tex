@@ -14,10 +14,10 @@
     lbl/.style={font=\footnotesize, text=black!85},
   ]
   \node[term] (start) {plik obrazu po odczycie nagłówka};
-  \node[box, below=of start] (c) {$c=\mathrm{SHA256}(C_1(f))$\\{\footnotesize pierwszy fragment CDC (\texttt{ChunkPipeline})}};
-  \node[decision, below=of c] (q) {\texttt{Query} \texttt{CHUNK\#}$c$,\\\texttt{Limit = 1}: trafienie?};
+  \node[box, below=of start] (c) {$c=\mathrm{SHA256}(C_1(f))$\\{\footnotesize pierwszy fragment CDC (etap fragmentu)}};
+  \node[decision, below=of c] (q) {\texttt{Query} \texttt{CHUNK\#}$c$:\\trafienie?};
   \node[ai, right=12mm of q] (sim1) {analiza podobieństwa\\{\footnotesize $h$ liczone dopiero przy zapisie}};
-  \node[box, below=of q] (h) {$h=\mathrm{SHA256}(f)$\\{\footnotesize cały plik (\texttt{FullHashPipeline})}};
+  \node[box, below=of q] (h) {$h=\mathrm{SHA256}(f)$\\{\footnotesize cały plik (etap pełnego skrótu)}};
   \node[decision, below=of h] (g) {\texttt{GetItem} \texttt{CHUNK\#}$c$ /\\\texttt{FULL\#}$h$: trafienie?};
   \node[ai, right=12mm of g] (sim2) {analiza podobieństwa\\{\footnotesize $h$ już obliczone}};
   \node[term, below=of g, fill=orange!12] (soft) {\texttt{soft\_dedup}: zapis tylko JSON};

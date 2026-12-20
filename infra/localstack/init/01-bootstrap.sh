@@ -2,8 +2,8 @@
 set -eu
 
 AWS_REGION="${AWS_DEFAULT_REGION:-eu-central-1}"
-BUCKET_NAME="${DEDUP_BUCKET:-raw-tickets-bucket}"
-TABLE_NAME="${METADATA_TABLE:-ticket-hashes}"
+BUCKET_NAME="${DEDUP_BUCKET:-dedup-bucket}"
+TABLE_NAME="${METADATA_TABLE:-dedup-index}"
 ENDPOINT_URL="${LOCALSTACK_ENDPOINT:-http://localstack:4566}"
 
 export AWS_ACCESS_KEY_ID="${AWS_ACCESS_KEY_ID:-test}"

@@ -10,7 +10,7 @@ Zakres pracy obejmuje komponenty zestawione w tabeli~\ref{tab:tabela1} wraz z ro
 
 \begin{table}[!h] \centering
     \small
-    \caption{Komponenty systemu i ich zadania. Opracowanie własne.}
+    \caption[Komponenty systemu i ich zadania]{Komponenty systemu i ich zadania. Opracowanie własne.}
     \label{tab:tabela1}
     \begin{tabular}{|>{\raggedright\arraybackslash}p{0.25\textwidth}|>{\raggedright\arraybackslash}p{0.47\textwidth}|c|} \hline
         \textbf{Komponent} & \textbf{Zadanie} & \textbf{Rozdział} \\ \hline\hline
@@ -27,12 +27,5 @@ Zakres pracy obejmuje komponenty zestawione w tabeli~\ref{tab:tabela1} wraz z ro
 
 Wkład własny autora obejmuje projekt architektury i implementację obu komponentów, w tym dwuetapowe wyszukiwanie duplikatu binarnego z odroczonym liczeniem pełnego skrótu, strumieniowe przesyłanie obrazów przez gRPC oraz transakcyjne rozstrzyganie decyzji w PostgreSQL z blokadą doradczą. Autorski jest także wskaźnik jakości InfoGain i reguła podmiany reprezentanta grupy duplikatów. W części badawczej autor przygotował procedurę oceny opartą na grupach równoważności, która poprawnie liczy wynik niezależnie od kolejności przesyłania plików, oraz analizę rozkładów odległości na wszystkich parach obrazów. Dla AWS autor zaprojektował architekturę docelową i zaimplementował jej prototyp wdrożenia: szablon CDK, obie funkcje z idempotentną obsługą powiadomień S3 i adapter Data API wykonujący tę samą regułę decyzji co AI Worker. Opracował również porównanie Aurory z blokadą doradczą z Amazon S3 Vectors bez transakcji, lokalny eksperyment wyścigu dwóch decyzji oraz model kosztów z cennikami dwóch regionów AWS i analizą wrażliwości.
 
-Praca powstała w Instytucie Informatyki Wydziału Elektroniki i Technik Informacyjnych Politechniki Warszawskiej (PW), której godło przedstawia rysunek~\ref{fig:tradycyjne-logo-pw}. Tekst złożono w systemie \LaTeX{}~\cite{goossens93} z użyciem szablonu prac dyplomowych PW, a rysunki schematów przygotowano w pakiecie TikZ~\cite{pgf_tikz}.
-
-\begin{figure}[!h]
-    \centering \includegraphics[width=0.15\linewidth]{logopw.png}
-    \caption{Tradycyjne godło Politechniki Warszawskiej. Źródło: szablon pracy dyplomowej PW.}
-    \label{fig:tradycyjne-logo-pw}
-\end{figure}
 
 Wnioski i kierunki dalszych prac zawiera rozdział~\ref{chap:podsumowanie}, a instrukcję uruchomienia środowiska referencyjnego, parametry przebiegów i konfigurację prototypu w AWS zawierają załączniki~\ref{app:uruchomienie}, \ref{app:parametry} i~\ref{app:aws}.

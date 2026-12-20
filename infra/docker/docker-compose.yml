@@ -27,8 +27,8 @@ services:
       - AWS_SECRET_ACCESS_KEY=test
       - AWS_DEFAULT_REGION=eu-central-1
       - LOCALSTACK_ENDPOINT=http://localstack:4566
-      - DEDUP_BUCKET=raw-tickets-bucket
-      - METADATA_TABLE=ticket-hashes
+      - DEDUP_BUCKET=dedup-bucket
+      - METADATA_TABLE=dedup-index
     volumes:
       - ../localstack/init/01-bootstrap.sh:/bootstrap.sh:ro
     entrypoint: ["/bin/sh", "/bootstrap.sh"]

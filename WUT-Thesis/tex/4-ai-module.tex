@@ -20,7 +20,7 @@ Tabela~\ref{tab:sscd-uap} zestawia wyniki z pracy SSCD na zbiorze DISC2021. Miar
 
 \begin{table}[!htbp]
 \centering
-\caption{Skuteczność wybranych deskryptorów w wykrywaniu kopii na
+\caption[Skuteczność wybranych deskryptorów w wykrywaniu kopii na zbiorze DISC2021]{Skuteczność wybranych deskryptorów w wykrywaniu kopii na
 zbiorze DISC2021. \(\mu\mathrm{AP}_{\mathrm{SN}}\) oznacza wynik po normalizacji
 podobieństwa zbiorem tła. Opracowanie własne na podstawie~\cite{pizzi2022sscd}.}
 \label{tab:sscd-uap}
@@ -53,7 +53,7 @@ Plik modelu w formacie TorchScript pochodzi z serwisu Hugging Face, z repozytori
 
 \begin{table}[!htbp]
 \centering
-\caption{Przetwarzanie obrazu przed wyznaczeniem wektora SSCD.
+\caption[Przetwarzanie obrazu przed wyznaczeniem wektora SSCD]{Przetwarzanie obrazu przed wyznaczeniem wektora SSCD.
 Opracowanie własne na podstawie implementacji.}
 \label{tab:sscd-preprocessing}
 \begin{tabular}{|p{0.27\textwidth}|p{0.63\textwidth}|}
@@ -101,7 +101,7 @@ Z tej samej zależności wynika, że \(d_{\cos}\) nie jest metryką, ponieważ k
 \begin{figure}[!htbp]
     \centering
     \input{tex/fig/przestrzen-progu}
-    \caption{Stożki progów \(d_{\cos}\leq0{,}25\) i \(d_{\cos}\leq0{,}60\) wokół wektora zapytania; poglądowy rzut dwuwymiarowy przestrzeni 512-wymiarowej. Opracowanie własne.}
+    \caption[Stożki progów \(d_{\cos}\leq0{,}25\) i \(d_{\cos}\leq0{,}60\) wokół wektora zapytania]{Stożki progów \(d_{\cos}\leq0{,}25\) i \(d_{\cos}\leq0{,}60\) wokół wektora zapytania; poglądowy rzut dwuwymiarowy przestrzeni 512-wymiarowej. Opracowanie własne.}
     \label{fig:przestrzen-progu}
 \end{figure}
 
@@ -111,7 +111,7 @@ AI Worker tworzy przy starcie rozszerzenie \texttt{vector}, tabelę \texttt{imag
 
 \begin{table}[!htbp]
 \centering
-\caption{Schemat tabeli \texttt{image\_embeddings}.
+\caption[Schemat tabeli \texttt{image\_embeddings}]{Schemat tabeli \texttt{image\_embeddings}.
 Opracowanie własne na podstawie implementacji.}
 \label{tab:pg-schema}
 \begin{tabular}{|l|l|p{0.45\textwidth}|}
@@ -142,7 +142,7 @@ HNSW buduje wielowarstwowy graf bliskości, w którym wyższe warstwy zawierają
 \begin{figure}[!htbp]
     \centering
     \input{tex/fig/hnsw}
-    \caption{Warstwy grafu HNSW i zachłanne zejście od punktu wejścia do najbliższego sąsiada zapytania \(\mathbf{q}\); warstwa 0 zawiera wszystkie punkty. Opracowanie własne na podstawie~\cite{malkov2020hnsw}.}
+    \caption[Warstwy grafu HNSW i zachłanne zejście od punktu wejścia do najbliższego sąsiada zapytania \(\mathbf{q}\)]{Warstwy grafu HNSW i zachłanne zejście od punktu wejścia do najbliższego sąsiada zapytania \(\mathbf{q}\); warstwa 0 zawiera wszystkie punkty. Opracowanie własne na podstawie~\cite{malkov2020hnsw}.}
     \label{fig:hnsw}
 \end{figure}
 
@@ -174,7 +174,7 @@ Obraz dekodowany jest raz: odczytywane są wymiary oryginału \(w\times h\), a n
 
 \begin{table}[!htbp]
 \centering
-\caption{Składniki wskaźnika jakości.
+\caption[Składniki wskaźnika jakości]{Składniki wskaźnika jakości.
 Opracowanie własne na podstawie implementacji.}
 \label{tab:quality-factors}
 \begin{tabular}{|l|p{0.42\textwidth}|p{0.17\textwidth}|r|}
@@ -218,7 +218,7 @@ Sąsiad o tym samym kluczu pojawia się przy ponownym przesłaniu pliku, któreg
 \begin{figure}[!htbp]
     \centering
     \input{tex/fig/decyzja-ai}
-    \caption{Rozstrzygnięcie decyzji w \texttt{EmbeddingRepository.resolve} i mapowanie statusów na decyzje bramy. Opracowanie własne na podstawie implementacji.}
+    \caption[Rozstrzygnięcie decyzji w AI Workerze i mapowanie statusów na decyzje bramy]{Rozstrzygnięcie decyzji w AI Workerze i mapowanie statusów na decyzje bramy. Opracowanie własne.}
     \label{fig:ai-resolve-algo}
 \end{figure}
 
@@ -226,7 +226,7 @@ Cała metoda działa w jednej transakcji, w której transakcyjna blokada doradcz
 
 \begin{table}[!htbp]
 \centering
-\caption{Mapowanie statusów AI Workera na działania bramy.
+\caption[Mapowanie statusów AI Workera na działania bramy]{Mapowanie statusów AI Workera na działania bramy.
 Opracowanie własne na podstawie implementacji.}
 \label{tab:ai-status-mapping}
 \begin{tabular}{|p{0.25\textwidth}|p{0.25\textwidth}|p{0.38\textwidth}|}
@@ -240,7 +240,7 @@ i wpisów DynamoDB. \\
 zapisu obrazu; zapisywany jest JSON ze wskazaniem
 \texttt{existing\_image\_key}. \\
 \hline
-\texttt{replaced} & \texttt{accept\_full} oraz flaga \texttt{Replace\allowbreak Existing}
+\texttt{replaced} & \texttt{accept\_full} z wycofaniem poprzedniej wersji
 & Zapis nowego obrazu, a następnie usunięcie poprzedniego obiektu,
 jego JSON i wpisów DynamoDB. \\
 \hline

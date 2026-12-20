@@ -46,7 +46,7 @@ CLUSTER_ARN = "arn:aws:rds:eu-central-1:123456789012:cluster:dedup"
 SECRET_ARN = "arn:aws:secretsmanager:eu-central-1:123456789012:secret:dedup-AbCdEf"
 DATABASE = "dedup"
 TRANSACTION_ID = "tx-0001"
-EVENT_KEY = "raw-tickets-bucket/incoming/new.jpg/0055AED6DCD90281E5"
+EVENT_KEY = "dedup-bucket/incoming/new.jpg/0055AED6DCD90281E5"
 THRESHOLD = 0.60
 
 Field = Dict[str, object]

@@ -33,11 +33,11 @@ System obejmuje dwa komponenty połączone interfejsem gRPC oraz trzy magazyny d
 \begin{figure}[!htbp]
     \centering
     \input{tex/fig/architektura}
-    \caption{Architektura systemu. Opracowanie własne.}
+    \caption[Architektura systemu]{Architektura systemu. Opracowanie własne.}
     \label{fig:architektura-hybrydowa}
 \end{figure}
 
-Warstwę danych podzielono według rodzaju informacji. Interfejs S3 wykorzystano do zapisu obrazów i osobnych obiektów JSON, DynamoDB do przechowywania metadanych plików i indeksu par skrótów, a PostgreSQL z rozszerzeniem \texttt{pgvector} do przechowywania i przeszukiwania reprezentacji wektorowych. Rozdzielenie tych zadań wykorzystuje odpowiednio model obiektowy, odczyty według klucza i operacje na wektorach~\cites{aws_s3_welcome_doc}[sekcja „GetItem”]{aws_dynamodb_api}{pgvector_docs}. Wektory zapisuje bezpośrednio AI Worker; do bramy wraca tylko decyzja wraz z oceną jakości i odległością.
+Warstwę danych podzielono według rodzaju informacji. Interfejs S3 wykorzystano do zapisu obrazów i osobnych obiektów JSON, DynamoDB do przechowywania metadanych plików i indeksu par skrótów, a PostgreSQL z rozszerzeniem \texttt{pgvector} do przechowywania i przeszukiwania reprezentacji wektorowych. Rozdzielenie tych zadań wykorzystuje odpowiednio model obiektowy, odczyty według klucza i operacje na wektorach~\cite{aws_s3_welcome_doc,aws_ddb_getitem,pgvector_docs}. Wektory zapisuje bezpośrednio AI Worker; do bramy wraca tylko decyzja wraz z oceną jakości i odległością.
 
 \begin{sloppypar}
 Identyfikatorem aplikacyjnym jest nazwa bazowa pliku, bez ścieżki katalogu. Obraz zapisywany jest pod kluczem \texttt{payloads/\allowbreak<file\_name>}, a jego opis pod \texttt{metadata/\allowbreak<file\_name>.json} jako osobny obiekt, a nie metadane użytkownika dołączone do obiektu obrazu. W DynamoDB zastosowano rekord metadanych pliku \texttt{PK = FILE\#<file\_name>, SK = META}, zawierający m.in. klucz obiektu, rozmiar, wymiary i skróty, oraz rekord indeksu zawartości \texttt{PK = CHUNK\#<c>, SK = FULL\#<h>}, który wiąże skrót pierwszego fragmentu i całego pliku z zapisanym obiektem. Ponieważ nazwa bazowa identyfikuje także pliki z różnych katalogów, powtarzające się nazwy w jednym przetwarzanym zbiorze obsługiwane są przed uruchomieniem zadań: zachowywane jest pierwsze wystąpienie, a kolejne zgłaszane są jako błędy wejścia.
@@ -66,12 +66,12 @@ Pierwszy fragment CDC (podrozdział~\ref{subsubsec:tech-cdc}) służy wyłączni
 
 Skrót \(c\) jest skrótem SHA-256 fragmentu zwróconego w ten sposób, czyli pierwszego fragmentu CDC albo prefiksu ze ścieżki zastępczej, a \(h\) jest skrótem SHA-256 całego pliku; funkcję SHA-256 definiuje standard FIPS~180-4~\cite{shs2015}, a oba skróty nie muszą być obliczane jednocześnie. W zwykłej ścieżce CDC plik krótszy niż \(512\,\mathrm{KiB}\) stanowi cały pierwszy fragment, więc \(c=h\); w ścieżce zastępczej taka równość zachodzi tylko dla plików nie większych niż \(64\,\mathrm{KiB}\).
 
-Po wyznaczeniu \(c\) wykonywana jest operacja \texttt{Query} dla \texttt{PK = CHUNK\#<c>} z parametrem \texttt{Limit = 1}, który ogranicza liczbę ocenianych elementów, ale nie gwarantuje ogólnie jednego dopasowania po zastosowaniu filtra~\cite[sekcja „Working with the Query operation”]{aws_dynamodb_guide}. Zapytanie nie używa \texttt{FilterExpression}, dlatego obecność zwróconego elementu wystarcza do wskazania kandydata. Obie ścieżki wyszukiwania przedstawia rysunek~\ref{fig:cdc-lookup-algo}.
+Po wyznaczeniu \(c\) wykonywana jest operacja \texttt{Query} dla \texttt{PK = CHUNK\#<c>} z parametrem \texttt{Limit = 1}, który ogranicza liczbę ocenianych elementów, ale nie gwarantuje ogólnie jednego dopasowania po zastosowaniu filtra~\cite{aws_ddb_query}. Zapytanie nie używa \texttt{FilterExpression}, dlatego obecność zwróconego elementu wystarcza do wskazania kandydata. Obie ścieżki wyszukiwania przedstawia rysunek~\ref{fig:cdc-lookup-algo}.
 
 \begin{figure}[!htbp]
     \centering
     \input{tex/fig/wyszukiwanie-binarne}
-    \caption{Dwuetapowe wyszukiwanie duplikatu binarnego i ścieżki kontynuacji do analizy podobieństwa. Opracowanie własne na podstawie implementacji.}
+    \caption[Dwuetapowe wyszukiwanie duplikatu binarnego i ścieżki kontynuacji do analizy podobieństwa]{Dwuetapowe wyszukiwanie duplikatu binarnego i ścieżki kontynuacji do analizy podobieństwa. Opracowanie własne na podstawie implementacji.}
     \label{fig:cdc-lookup-algo}
     \label{fig:full-hash-continue-algo}
 \end{figure}
@@ -79,11 +79,11 @@ Po wyznaczeniu \(c\) wykonywana jest operacja \texttt{Query} dla \texttt{PK = CH
 \subsubsection{Weryfikacja pełnego skrótu i warunki kontynuacji}
 \label{subsubsec:potok-full-hash}
 
-Trafienie dla \(c\) nie potwierdza tożsamości plików, ponieważ mogą one mieć taki sam początkowy fragment i różnić się dalszą zawartością, bez żadnej kolizji funkcji skrótu. Po trafieniu plik otwierany jest ponownie, a \(h\) obliczane jest z całej zawartości. Następnie wykonywane jest \texttt{GetItem} dla \texttt{PK = CHUNK\#<c>} i \texttt{SK = FULL\#<h>}, czyli odczyt rekordu po pełnym kluczu głównym~\cite[sekcja „GetItem”]{aws_dynamodb_api}. Trafienie kończy łańcuch decyzją \texttt{soft\_dedup}: brama nie uruchamia RPC ani nie zapisuje kolejnej kopii obrazu, ale zapisuje obiekt JSON z metadanymi przetwarzania.
+Trafienie dla \(c\) nie potwierdza tożsamości plików, ponieważ mogą one mieć taki sam początkowy fragment i różnić się dalszą zawartością, bez żadnej kolizji funkcji skrótu. Po trafieniu plik otwierany jest ponownie, a \(h\) obliczane jest z całej zawartości. Następnie wykonywane jest \texttt{GetItem} dla \texttt{PK = CHUNK\#<c>} i \texttt{SK = FULL\#<h>}, czyli odczyt rekordu po pełnym kluczu głównym~\cite{aws_ddb_getitem}. Trafienie kończy łańcuch decyzją \texttt{soft\_dedup}: brama nie uruchamia RPC ani nie zapisuje kolejnej kopii obrazu, ale zapisuje obiekt JSON z metadanymi przetwarzania.
 
 Duplikat binarny rozpoznawany jest wtedy, gdy para \((c,h)\) występuje w indeksie. Obecność pary oznacza też obecność rekordu z kluczem partycji \texttt{CHUNK\#<c>}, więc pierwsze zapytanie pozwala odroczyć obliczenie \(h\), a nie stanowi osobnego kryterium tożsamości.
 
-Plik przechodzi do analizy podobieństwa w dwóch przypadkach: gdy w indeksie nie ma żadnego rekordu z kluczem partycji \texttt{CHUNK\#<c>} albo gdy taki rekord istnieje, ale para \((c,h)\) nie. Obie ścieżki pokazuje prawa kolumna rysunku~\ref{fig:full-hash-continue-algo}. W pierwszym przypadku \(h\) nie jest obliczane na potrzeby wyszukania duplikatu; jeśli obraz zostanie zaakceptowany do zapisu, brakujący skrót oblicza się przed przesłaniem danych i utworzeniem wpisu indeksu. Zapytania nie ustawiają \texttt{ConsistentRead}, co w DynamoDB oznacza domyślnie spójność ostateczną: odczyt może nie uwzględniać niedawnego zapisu~\cite[sekcja „Read consistency”]{aws_dynamodb_guide}, więc brak trafienia oznacza niepotwierdzenie duplikatu w odczytanym stanie, bez gwarancji unikalności pliku.
+Plik przechodzi do analizy podobieństwa w dwóch przypadkach: gdy w indeksie nie ma żadnego rekordu z kluczem partycji \texttt{CHUNK\#<c>} albo gdy taki rekord istnieje, ale para \((c,h)\) nie. Obie ścieżki pokazuje prawa kolumna rysunku~\ref{fig:full-hash-continue-algo}. W pierwszym przypadku \(h\) nie jest obliczane na potrzeby wyszukania duplikatu; jeśli obraz zostanie zaakceptowany do zapisu, brakujący skrót oblicza się przed przesłaniem danych i utworzeniem wpisu indeksu. Zapytania nie ustawiają \texttt{ConsistentRead}, co w DynamoDB oznacza domyślnie spójność ostateczną: odczyt może nie uwzględniać niedawnego zapisu~\cite{aws_ddb_consistency}, więc brak trafienia oznacza niepotwierdzenie duplikatu w odczytanym stanie, bez gwarancji unikalności pliku.
 
 \subsection{Integracja z modułem analitycznym i obsługa wyników}
 \label{subsec:similarity-grpc-pipeline}
@@ -108,12 +108,12 @@ Rysunek~\ref{fig:sekwencja-obrazu} przedstawia kolejność operacji dla jednego 
 \begin{figure}[!htbp]
     \centering
     \input{tex/fig/sekwencja}
-    \caption{Sekwencja operacji przy przetwarzaniu jednego obrazu; ramki \texttt{opt} oznaczają kroki warunkowe. Opracowanie własne na podstawie implementacji.}
+    \caption[Sekwencja operacji przy przetwarzaniu jednego obrazu]{Sekwencja operacji przy przetwarzaniu jednego obrazu; ramki \texttt{opt} oznaczają kroki warunkowe. Opracowanie własne na podstawie implementacji.}
     \label{fig:sekwencja-obrazu}
 \end{figure}
 
 \begin{sloppypar}
-Przy statusie \texttt{replaced} rozmiar poprzedniego obrazu odczytany przez \texttt{HeadObject} trafia do licznika \texttt{deleted\_\allowbreak bytes}, który przy różnych kluczach przyjmuje cały rozmiar poprzedniego obiektu, a przy tym samym kluczu tylko dodatnią różnicę rozmiarów albo zero, więc nie jest jednolitą miarą oszczędności netto. Środowisko referencyjne nie włącza wersjonowania zasobnika, przy którym usunięcie bez identyfikatora wersji dodawałoby tylko znacznik usunięcia, a zachowane wersje byłyby rozliczane jako pełne obiekty~\cite[sekcja „How S3 Versioning works”]{aws_s3_welcome_doc}.
+Przy statusie \texttt{replaced} rozmiar poprzedniego obrazu odczytany przez \texttt{HeadObject} trafia do licznika \texttt{deleted\_\allowbreak bytes}, który przy różnych kluczach przyjmuje cały rozmiar poprzedniego obiektu, a przy tym samym kluczu tylko dodatnią różnicę rozmiarów albo zero, więc nie jest jednolitą miarą oszczędności netto. Środowisko referencyjne nie włącza wersjonowania zasobnika, przy którym usunięcie bez identyfikatora wersji dodawałoby tylko znacznik usunięcia, a zachowane wersje byłyby rozliczane jako pełne obiekty~\cite{aws_s3_versioning}.
 \end{sloppypar}
 
 JSON z opisem obrazu jest serializowany przed zapisem obrazu, więc obrazowi przyjętemu bez trafienia w indeksie fragmentów brakuje w nim pola \texttt{full\_hash}, a przy błędzie zapisu obrazu JSON pozostaje w zasobniku bez obiektu. Po podmianie wcześniejsze pliki JSON odrzuconych duplikatów nadal wskazują w polu \texttt{existing\_image\_key} usunięty obiekt.
@@ -134,5 +134,5 @@ Rozstrzygnięcie decyzji otwiera transakcję PostgreSQL, w której pobierana jes
 Ochrona PostgreSQL nie obejmuje późniejszych zapisów JSON, obrazu i indeksów DynamoDB, ponieważ kod nie stosuje wspólnej transakcji, zapisów warunkowych DynamoDB ani procedury kompensacji po błędzie, więc podmiana nie jest atomowa we wszystkich magazynach. Przerwanie po zatwierdzeniu w PostgreSQL może pozostawić wektor bez obrazu, co naprawia ponowne przesłanie pliku, bo jego najbliższym sąsiadem jest wtedy własny wektor o tym samym kluczu (podrozdział~\ref{sec:infogain-jakosc}). Ponowienie przerwanej podmiany zostawia jednak poprzedni obiekt w zasobniku bez wektora, ponieważ \texttt{RetireReplaced} uruchamia tylko status \texttt{replaced}. Ponawianie przetwarzania w architekturze docelowej omówiono w podrozdziale~\ref{sec:aws-idempotencja}.
 
 \begin{sloppypar}
-Zapis rekordu \texttt{FILE\#<file\_name>/\allowbreak META} zwraca poprzednią zawartość rekordu (\texttt{ReturnValues = ALL\_OLD}) bez zużycia jednostek odczytu~\cite[sekcja „PutItem”]{aws_dynamodb_api}. Jeżeli zapisane w nim skróty różnią się od nowych, brama usuwa nieaktualny rekord \texttt{CHUNK\#<c>/\allowbreak FULL\#<h>}; bez tego kroku późniejsza kopia binarna starej treści pliku o tej samej nazwie zostałaby odrzucona jako duplikat obiektu, który zawiera już nową treść.
+Zapis rekordu \texttt{FILE\#<file\_name>/\allowbreak META} zwraca poprzednią zawartość rekordu (\texttt{ReturnValues = ALL\_OLD}) bez zużycia jednostek odczytu~\cite{aws_ddb_putitem}. Jeżeli zapisane w nim skróty różnią się od nowych, brama usuwa nieaktualny rekord \texttt{CHUNK\#<c>/\allowbreak FULL\#<h>}; bez tego kroku późniejsza kopia binarna starej treści pliku o tej samej nazwie zostałaby odrzucona jako duplikat obiektu, który zawiera już nową treść.
 \end{sloppypar}

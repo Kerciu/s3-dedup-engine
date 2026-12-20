@@ -35,8 +35,8 @@ import evalkit as ek
 
 LOCALSTACK = "http://localhost:4566"
 REGION = "eu-central-1"
-BUCKET = "raw-tickets-bucket"
-TABLE = "ticket-hashes"
+BUCKET = "dedup-bucket"
+TABLE = "dedup-index"
 # Compose publishes PostgreSQL on 55432: a PostgreSQL installed on the host
 # usually holds 5432 and would answer instead of the container.
 PG_DSN = os.environ.get("EVAL_PG_DSN", "postgresql://dedup:dedup@localhost:55432/dedup")

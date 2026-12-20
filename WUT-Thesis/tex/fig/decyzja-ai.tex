@@ -13,12 +13,12 @@
     lbl/.style={font=\footnotesize, text=black!85},
   ]
   % przed transakcją: oba kroki kolejno w wątku obsługującym żądanie
-  \node[box] (score) at (-2.1,0) {ocena InfoGain $Q_n$\\{\footnotesize\texttt{score\_ms}}};
-  \node[box] (embed) at (2.1,0) {wektor SSCD $\mathbf{e}$\\{\footnotesize\texttt{embed\_ms}}};
+  \node[box] (score) at (-2.1,0) {ocena InfoGain $Q_n$};
+  \node[box] (embed) at (2.1,0) {wektor SSCD $\mathbf{e}$};
   \node[lbl, above=1mm of score.north east, anchor=south] {po odebraniu całego strumienia, kolejno; do 4 żądań obsługiwanych naraz};
 
   % transakcja
-  \node[box] (lock) at (0,-2.0) {{\scriptsize\texttt{pg\_advisory\_xact\_lock}}\\{\scriptsize\texttt{(74821001)}}};
+  \node[box] (lock) at (0,-2.0) {transakcyjna\\blokada doradcza};
   \node[box] (nn) at (0,-3.45) {najbliższy sąsiad\\{\footnotesize\texttt{ORDER BY <=> LIMIT 1}, HNSW}};
   \node[decision] (d1) at (0,-5.25) {brak sąsiada\\lub $d'>t$?};
   \node[decision] (dk) at (0,-7.15) {sąsiad ma\\ten sam klucz?};
@@ -33,7 +33,7 @@
   \node[status] (s3) at (4.3,-12.8) {\texttt{replaced}};
   \node[gw] (g1) at (-4.3,-14.25) {\texttt{accept\_full}};
   \node[gw] (g2) at (0,-14.25) {\texttt{soft\_dedup}};
-  \node[gw] (g3) at (4.3,-14.25) {\texttt{accept\_full} +\\\texttt{ReplaceExisting}};
+  \node[gw] (g3) at (4.3,-14.25) {\texttt{accept\_full} +\\wycofanie poprzedniej};
 
   \draw[edge] (score) -- (embed);
   \draw[edge] (embed.south) |- ($(lock.north)+(0,0.4)$) -- (lock.north);
