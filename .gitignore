@@ -58,3 +58,20 @@ __pycache__/
 
 .claude
 .cursor
+
+# LaTeX build artifacts (WUT-Thesis); main.pdf stays tracked
+WUT-Thesis/*.aux
+WUT-Thesis/*.bbl
+WUT-Thesis/*.bbl-SAVE-ERROR
+WUT-Thesis/*.bcf
+WUT-Thesis/*.blg
+WUT-Thesis/*.fdb_latexmk
+WUT-Thesis/*.fls
+WUT-Thesis/*.lof
+WUT-Thesis/*.log
+WUT-Thesis/*.lot
+WUT-Thesis/*.out
+WUT-Thesis/*.toc
+WUT-Thesis/*.app
+WUT-Thesis/*.run.xml
+WUT-Thesis/*.synctex.gz

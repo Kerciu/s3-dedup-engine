@@ -123,17 +123,12 @@ With the default distance threshold of 0.60 the model recognised 61\% of the tra
 \acronym{API}{interfejs programistyczny aplikacji, ang. \emph{Application Programming Interface}}
 \acronym{AUC}{pole pod krzywą ROC, ang. \emph{Area Under the Curve}}
 \acronym{AWS}{chmura obliczeniowa firmy Amazon, ang. \emph{Amazon Web Services}}
-\acronym{BLOB}{duży obiekt binarny, ang. \emph{Binary Large Object}}
 \acronym{CDC}{porcjowanie zależne od treści, ang. \emph{Content-Defined Chunking}}
 \acronym{CDK}{zestaw narzędzi do opisu infrastruktury chmurowej w kodzie, ang. \emph{Cloud Development Kit}}
 \acronym{CLI}{interfejs wiersza poleceń, ang. \emph{Command-Line Interface}}
-\acronym{CNN}{konwolucyjna sieć neuronowa, ang. \emph{Convolutional Neural Network}}
 \acronym{CPU}{procesor, ang. \emph{Central Processing Unit}}
 \acronym{DISC}{zbiór danych konkursu Image Similarity Challenge 2021, ang. \emph{Dataset for ISC 2021}}
 \acronym{DLQ}{kolejka niedostarczonych wiadomości, ang. \emph{Dead-Letter Queue}}
-\acronym{ECR}{rejestr obrazów kontenerów Amazon, ang. \emph{Elastic Container Registry}}
-\acronym{EiTI}{Wydział Elektroniki i Technik Informacyjnych}
-\acronym{ESM}{mapowanie źródła zdarzeń, ang. \emph{Event Source Mapping}}
 \acronym{FIFO}{kolejka zachowująca kolejność wiadomości, ang. \emph{First In, First Out}}
 \acronym{FPR}{odsetek fałszywych alarmów, ang. \emph{False Positive Rate}}
 \acronym{GeM}{uogólnione uśrednianie potęgowe, ang. \emph{Generalized Mean Pooling}}
@@ -141,20 +136,14 @@ With the default distance threshold of 0.60 the model recognised 61\% of the tra
 \acronym{gRPC}{szkielet zdalnego wywoływania procedur, ang. \emph{gRPC Remote Procedure Calls}}
 \acronym{HNSW}{hierarchiczny graf nawigowalnego małego świata, ang. \emph{Hierarchical Navigable Small World}}
 \acronym{HTTP}{protokół przesyłania hipertekstu, ang. \emph{Hypertext Transfer Protocol}}
-\acronym{HTTPS}{protokół HTTP szyfrowany przez TLS, ang. \emph{Hypertext Transfer Protocol Secure}}
-\acronym{IaC}{infrastruktura jako kod, ang. \emph{Infrastructure as Code}}
 \acronym{IAM}{zarządzanie tożsamością i dostępem, ang. \emph{Identity and Access Management}}
 \acronym{JSON}{tekstowy format wymiany danych, ang. \emph{JavaScript Object Notation}}
-\acronym{KMS}{usługa zarządzania kluczami kryptograficznymi AWS, ang. \emph{Key Management Service}}
 \acronym{NAT}{translacja adresów sieciowych, ang. \emph{Network Address Translation}}
-\acronym{NoSQL}{nierelacyjna baza danych, ang. \emph{Not only SQL}}
-\acronym{PoC}{prototyp potwierdzający wykonalność, ang. \emph{Proof of Concept}}
 \acronym{PW}{Politechnika Warszawska}
 \acronym{RDS}{usługa zarządzanych relacyjnych baz danych Amazon, ang. \emph{Relational Database Service}}
 \acronym{RMS}{średnia kwadratowa, ang. \emph{Root Mean Square}}
 \acronym{ROC}{charakterystyka operacyjna odbiornika, ang. \emph{Receiver Operating Characteristic}}
 \acronym{RPC}{zdalne wywołanie procedury, ang. \emph{Remote Procedure Call}}
-\acronym{RRU}{jednostka żądania odczytu, ang. \emph{Read Request Unit}}
 \acronym{S3}{usługa magazynu obiektowego Amazon, ang. \emph{Simple Storage Service}}
 \acronym{SDK}{zestaw narzędzi programistycznych, ang. \emph{Software Development Kit}}
 \acronym{SHA}{rodzina kryptograficznych funkcji skrótu, ang. \emph{Secure Hash Algorithm}}
@@ -166,7 +155,6 @@ With the default distance threshold of 0.60 the model recognised 61\% of the tra
 \acronym{TPR}{odsetek wykrytych duplikatów (czułość), ang. \emph{True Positive Rate}}
 \acronym{TTL}{czas życia rekordu, ang. \emph{Time To Live}}
 \acronym{VPC}{wirtualna sieć prywatna, ang. \emph{Virtual Private Cloud}}
-\acronym{WRU}{jednostka żądania zapisu, ang. \emph{Write Request Unit}}
 \vspace{0.8cm}
 
 %--------------------------------------
@@ -193,7 +181,7 @@ With the default distance threshold of 0.60 the model recognised 61\% of the tra
 \appendix{Instrukcja uruchomienia środowiska referencyjnego}
 \label{app:uruchomienie}
 
-Instrukcja dotyczy repozytorium \texttt{s3-dedup-engine} i odtwarza konfigurację użytą w badaniach: usługi pomocnicze działają w kontenerach Docker, a brama CLI na komputerze gospodarza. Jest to konfiguracja testowa, w której LocalStack zastępuje usługi AWS; architekturę docelową i polecenia jej wdrożenia opisuje załącznik~\ref{app:aws}. Wymagane są Docker z Docker Compose, Go w wersji 1.26 (zgodnie z \texttt{services/gateway/go.mod}), Python 3.12 oraz menedżer pakietów \texttt{uv}. Zbiory danych pobiera się ręcznie ze stron wydawców, ponieważ obie licencje wymagają akceptacji; skrypt \texttt{scripts/\allowbreak fetch\_\allowbreak dataset.py} sprawdza ich obecność i strukturę w katalogu \texttt{.datasets/}, zapisuje sumy SHA-256 archiwów w pliku \texttt{.datasets/\allowbreak MANIFEST.json} i podaje adresy stron, z których należy pobrać brakujące części.
+Instrukcja odtwarza konfigurację użytą w badaniach: usługi pomocnicze działają w kontenerach Docker, a brama CLI na komputerze gospodarza, przy czym LocalStack zastępuje usługi AWS. Wymagane są Docker z Docker Compose, Go 1.26, Python 3.12 oraz menedżer pakietów \texttt{uv}. Zbiory danych pobiera się ręcznie ze stron wydawców, bo obie licencje wymagają akceptacji, a skrypt \texttt{scripts/\allowbreak fetch\_\allowbreak dataset.py} sprawdza ich obecność i sumy SHA-256 w katalogu \texttt{.datasets/}.
 
 \paragraph{Usługi pomocnicze.} Polecenie uruchamia LocalStack (S3, DynamoDB), PostgreSQL z \texttt{pgvector} i AI Workera. Skrypt inicjalizacyjny tworzy zasobnik \texttt{raw-tickets-bucket} i tabelę \texttt{ticket-hashes}, a AI Worker przy starcie tworzy tabelę \texttt{image\_\allowbreak embeddings} z indeksem HNSW i ładuje model SSCD.
 \begin{lstlisting}[language={}, basicstyle=\ttfamily\footnotesize, columns=fullflexible, keepspaces=true, breaklines=true, xleftmargin=0pt]
@@ -226,9 +214,10 @@ python -m pytest scripts/tests scripts/finops/test_finops.py
 \appendix{Parametry przebiegów i wersje oprogramowania}
 \label{app:parametry}
 
-Tabela~\ref{tab:app-wersje} zestawia wersje oprogramowania odczytane z plików konfiguracyjnych repozytorium oraz z plików \texttt{run\_\allowbreak meta.json}. Zapisały je notatnik \texttt{tune\_\allowbreak threshold.ipynb} 28.11.2026 i notatnik \texttt{eval\_\allowbreak meta.ipynb} w trybie A 29.11.2026. Tabela~\ref{tab:app-parametry} podaje parametry przebiegów notatników, modelu kosztów oraz dwóch lokalnych eksperymentów prototypu wdrożenia z podrozdziału~\ref{sec:wyniki-poc}: regresji bramy CLI na LocalStack i wyścigu decyzji. Tabele~\ref{tab:eval-meta-params} i~\ref{tab:eval-meta-labels} opisują parametry i etykiety notatnika \texttt{eval\_\allowbreak meta.ipynb}, którego procedurę przedstawiono w podrozdziale~\ref{sec:ewaluacja-progów}.
+Tabela~\ref{tab:app-wersje} zestawia wersje oprogramowania odczytane z plików konfiguracyjnych repozytorium i z plików \texttt{run\_\allowbreak meta.json}, zapisanych przez notatniki \texttt{tune\_\allowbreak threshold.ipynb} 28.11.2026 i \texttt{eval\_\allowbreak meta.ipynb} w trybie A 29.11.2026. Tabela~\ref{tab:app-parametry} podaje parametry przebiegów notatników, modelu kosztów i eksperymentów z podrozdziału~\ref{sec:wyniki-poc}, a tabele~\ref{tab:eval-meta-params} i~\ref{tab:eval-meta-labels} parametry i etykiety notatnika \texttt{eval\_\allowbreak meta.ipynb}.
 
 \begin{table}[!h] \centering
+    \footnotesize
     \caption{Wersje oprogramowania i sprzęt. Opracowanie własne na podstawie plików \texttt{docker-compose.yml}, \texttt{Dockerfile}, \texttt{Dockerfile.lambda}, \texttt{go.mod}, \texttt{deploy/\allowbreak pyproject.toml} i \texttt{run\_meta.json}.}
     \label{tab:app-wersje}
     \begin{tabular}{|p{0.36\textwidth}|p{0.54\textwidth}|} \hline
@@ -245,24 +234,8 @@ Tabela~\ref{tab:app-wersje} zestawia wersje oprogramowania odczytane z plików k
     \end{tabular}
 \end{table}
 
-\begin{table}[!htbp] \centering
-    \small
-    \caption{Parametry przebiegów. Opracowanie własne na podstawie notatników \texttt{tune\_threshold.ipynb}, \texttt{eval\_meta.ipynb}, skryptów \texttt{finops.py} i \texttt{race\_local.py} oraz plików \texttt{results/\allowbreak poc/\allowbreak race\_2026-12-18\_01-42-25/\allowbreak summary.json} i \texttt{results/\allowbreak poc/\allowbreak localstack\_\allowbreak regression/\allowbreak summary.json}.}
-    \label{tab:app-parametry}
-    \begin{tabular}{|p{0.36\textwidth}|p{0.54\textwidth}|} \hline
-        \textbf{Przebieg} & \textbf{Parametry} \\ \hline
-        \texttt{tune\_threshold}, Near Duplicate & wszystkie pary: 2113 pozytywnych, 101\,627 negatywnych; progi 0,10, 0,25, 0,40, 0,60; siatka progów od 0 do 1,5 co 0,01; wariant porównawczy 200 + 200 par, ziarno 7; bootstrap po grupach: 2000 losowań, ziarno 7; walidacja krzyżowa: 5 części \\ \hline
-        \texttt{tune\_threshold}, DISC2021 & próba \texttt{eval\_meta} z ziarnem 7; 200 par pozytywnych, 400 par negatywnych (najbliższa referencja) \\ \hline
-        \texttt{baseline\_phash.py} & pHash i dHash, 64 bity, \texttt{imagehash} 4.3.2; te same obrazy i definicje par co \texttt{tune\_threshold} \\ \hline
-        \texttt{embed\_parity.py} & 20 zdjęć Near Duplicate Dataset (ziarno 7); tolerancja \(10^{-5}\) na współrzędnej \\ \hline
-        \texttt{eval\_meta}, tryb A & \texttt{N\_POS} = 200, \texttt{N\_REF\_EXTRA} = 800, \texttt{N\_DISTRACT} = 200, \texttt{DUP\_FRACTION} = 0,20, \texttt{BATCH\_SIZE} = 400, ziarna 7, 11, 13 i powtórzenie ziarna 7, \texttt{-{}-threshold 0.60}, \texttt{-{}-workers 10} \\ \hline
-        \texttt{finops.py} & region \texttt{eu-central-1} (w analizie wrażliwości także \texttt{us-east-1}), cennik z plików ofert AWS Price List odczytanych 18.12.2026; scenariusz X = Y = 0,25, Z = 0, plik 2,5~MB; udziały zmierzone w trybie A (\texttt{-{}-from-eval}) z plikiem 2,5~MB (\texttt{-{}-size-mb 2.5}); wariant A 1000~GB, wariant B 100~GB/mies., horyzont B 120 mies.; \texttt{gateway-fn} 512~MB arm64, \texttt{ai-worker-fn} 3008~MB x86\_64; czasy wywołań z median trybu A; 3600 plików na godzinę pracy klastra przy 1~ACU \\ \hline
-        Regresja bramy CLI (LocalStack) & 16 plików z katalogu \texttt{Pair/} zbioru Near Duplicate Dataset, wybranych jako pierwsze według nazw w porządku leksykograficznym; \texttt{-{}-workers 1}, \texttt{-{}-threshold 0.60}; LocalStack 3.7.2, \texttt{pgvector} 0.8.7; stan zerowany (\texttt{docker compose down -v}) przed każdym przebiegiem; commity \texttt{af68023}, \texttt{e5fd7f1}, \texttt{a22acf5} i \texttt{bb28a20}; 18.12.2026 \\ \hline
-        \texttt{race\_local.py} (wyścig decyzji) & 200 par DISC2021 (referencja i przekształcone zapytanie) z \texttt{build\_sample}, ziarno 7; próg 0,60, odrzucone 78 par, użyte 122; dwa wątki z \texttt{threading.Barrier(2)}; blokada \texttt{pg\_\allowbreak advisory\_\allowbreak xact\_\allowbreak lock(74821001)}, izolacja READ COMMITTED; \texttt{pgvector} 0.8.7, \texttt{torch 2.14.1+cpu} z sześcioma wątkami, Python 3.12.6; commit \texttt{234a261}, przebieg z 18.12.2026 \\ \hline
-    \end{tabular}
-\end{table}
-
-\begin{table}[!htbp]
+\begin{table}[!h]
+\footnotesize
 \centering
 \caption{Parametry notatnika \texttt{eval\_meta.ipynb}.
 Opracowanie własne na podstawie implementacji.}
@@ -295,7 +268,25 @@ wywołaniu bramy w trybie A. \\
 \end{tabular}
 \end{table}
 
-\begin{table}[!htbp]
+\begin{table}[!h] \centering
+    \footnotesize
+    \caption{Parametry przebiegów. Opracowanie własne na podstawie notatników \texttt{tune\_threshold.ipynb}, \texttt{eval\_meta.ipynb}, skryptów \texttt{finops.py} i \texttt{race\_local.py} oraz plików \texttt{results/\allowbreak poc/\allowbreak race\_2026-12-18\_01-42-25/\allowbreak summary.json} i \texttt{results/\allowbreak poc/\allowbreak localstack\_\allowbreak regression/\allowbreak summary.json}.}
+    \label{tab:app-parametry}
+    \begin{tabular}{|p{0.36\textwidth}|p{0.54\textwidth}|} \hline
+        \textbf{Przebieg} & \textbf{Parametry} \\ \hline
+        \texttt{tune\_threshold}, Near Duplicate & wszystkie pary (tabela~\ref{tab:zbiory}); progi 0,10, 0,25, 0,40, 0,60; siatka progów od 0 do 1,5 co 0,01; wariant porównawczy 200 + 200 par, ziarno 7; bootstrap po grupach: 2000 losowań, ziarno 7; walidacja krzyżowa: 5 części \\ \hline
+        \texttt{tune\_threshold}, DISC2021 & pary z próby \texttt{eval\_meta} z ziarnem 7 (tabela~\ref{tab:zbiory}) \\ \hline
+        \texttt{baseline\_phash.py} & pHash i dHash, 64 bity, \texttt{imagehash} 4.3.2; te same obrazy i definicje par co \texttt{tune\_threshold} \\ \hline
+        \texttt{embed\_parity.py} & 20 zdjęć Near Duplicate Dataset (ziarno 7); tolerancja \(10^{-5}\) na współrzędnej \\ \hline
+        \texttt{eval\_meta}, tryb A & parametry z tabeli~\ref{tab:eval-meta-params}; ziarna 7, 11, 13 i powtórzenie ziarna 7 \\ \hline
+        \texttt{finops.py} & region \texttt{eu-central-1} (w analizie wrażliwości także \texttt{us-east-1}), cennik z plików ofert AWS Price List odczytanych 18.12.2026; scenariusz X = Y = 0,25, Z = 0, plik 2,5~MB; udziały zmierzone w trybie A (\texttt{-{}-from-eval}) z plikiem 2,5~MB (\texttt{-{}-size-mb 2.5}); wariant A 1000~GB, wariant B 100~GB/mies., horyzont B 120 mies.; \texttt{gateway-fn} 512~MB arm64, \texttt{ai-worker-fn} 3008~MB x86\_64; czasy wywołań z median trybu A; 3600 plików na godzinę pracy klastra przy 1~ACU \\ \hline
+        Regresja bramy CLI (LocalStack) & 16 plików z katalogu \texttt{Pair/} zbioru Near Duplicate Dataset, wybranych jako pierwsze według nazw w porządku leksykograficznym; \texttt{-{}-workers 1}, \texttt{-{}-threshold 0.60}; LocalStack 3.7.2, \texttt{pgvector} 0.8.7; stan zerowany (\texttt{docker compose down -v}) przed każdym przebiegiem; commity \texttt{af68023}, \texttt{e5fd7f1}, \texttt{a22acf5} i \texttt{bb28a20}; 18.12.2026 \\ \hline
+        \texttt{race\_local.py} (wyścig decyzji) & 200 par DISC2021 (referencja i przekształcone zapytanie) z \texttt{build\_sample}, ziarno 7; próg 0,60, odrzucone 78 par, użyte 122; dwa wątki z \texttt{threading.Barrier(2)}; blokada \texttt{pg\_\allowbreak advisory\_\allowbreak xact\_\allowbreak lock(74821001)}, izolacja READ COMMITTED; \texttt{pgvector} 0.8.7, \texttt{torch 2.14.1+cpu} z sześcioma wątkami, Python 3.12.6; commit \texttt{234a261}, przebieg z 18.12.2026 \\ \hline
+    \end{tabular}
+\end{table}
+
+\begin{table}[!h]
+\footnotesize
 \centering
 \caption{Etykiety oceny w notatniku \texttt{eval\_meta.ipynb}.
 Opracowanie własne na podstawie implementacji.}
@@ -331,14 +322,12 @@ tej samej grupy. \\
 \appendix{Wdrożenie w AWS}
 \label{app:aws}
 
-Załącznik zestawia konfigurację prototypu wdrożenia z rozdziału~\ref{chap:aws}, czyli stosu CDK \texttt{S3DedupPoc} z katalogu \texttt{deploy/}. Wartości odczytano z szablonu CloudFormation, który syntetyzowano z parametrami domyślnymi tak samo jak w testach z podrozdziału~\ref{sec:aws-prototyp}: lokalnie, bez poświadczeń i bez połączenia z kontem AWS. Szablon liczy 50 zasobów. Nazwy kolejek i funkcji są nazwami logicznymi.
+Kod prototypu z rozdziału~\ref{chap:aws} znajduje się w repozytorium: stos CDK \texttt{S3DedupPoc} w katalogu \texttt{deploy/}, funkcja \texttt{gateway-fn} w \texttt{services/\allowbreak gateway/\allowbreak cmd/\allowbreak gateway-lambda} i \texttt{internal/\allowbreak lambdafn}, a \texttt{ai-worker-fn} w \texttt{services/\allowbreak ai\_worker/\allowbreak lambda\_handler.py} z adapterem \texttt{data\_api.py}. Wtyczka cdk-nag przerywa syntezę przy każdym niepotwierdzonym naruszeniu reguł; jedenaście reguł potwierdzono z uzasadnieniem w \texttt{nag.py}. Pod emulatorem interfejsu Lambda faza inicjalizacji obrazu \texttt{ai-worker-fn} wczytała model ze sprawdzeniem sumy SHA-256, a wywołanie doszło do pierwszego żądania Data API, które bez rzeczywistego klastra zakończyło się błędem połączenia.
 
-\paragraph{Synteza, wdrożenie i usunięcie.} W pracy wykonano wyłącznie syntezę szablonu w testach. Polecenia wdrożenia i usunięcia stosu, przepisane z pliku \texttt{deploy/\allowbreak README.md}, nie zostały uruchomione. Wymagają konta AWS, Dockera do budowy obrazu \texttt{ai-worker-fn} i pliku \texttt{bootstrap} zbudowanego skryptem \texttt{build\_\allowbreak gateway.sh}. Obowiązkowe parametry kontekstu to \texttt{budgetEmail} i \texttt{budgetLimitUsd}. Pozostałe mają wartości domyślne: \texttt{aurora\allowbreak MaxAcu} 2, \texttt{ai\allowbreak Worker\allowbreak MemoryMb} 3008, \texttt{incoming\allowbreak Max\allowbreak Concurrency} i \texttt{results\allowbreak Max\allowbreak Concurrency} po 10, \texttt{semantic\allowbreak Max\allowbreak Concurrency} 2, \texttt{dedup\allowbreak Threshold} 0.60, \texttt{snapStart} równe \texttt{false} oraz \texttt{gateway\allowbreak Asset\allowbreak Path} równe \texttt{build/\allowbreak gateway-fn}. Zasobnik nie ma automatycznego usuwania obiektów, więc przed \texttt{cdk destroy} trzeba go opróżnić.
+\paragraph{Synteza, wdrożenie i usunięcie.} W pracy wykonano wyłącznie syntezę szablonu w testach, a polecenia wdrożenia i usunięcia stosu z pliku \texttt{deploy/\allowbreak README.md} nie zostały uruchomione; wymagają konta AWS i Dockera. Obowiązkowe parametry kontekstu to \texttt{budget\allowbreak Email} i \texttt{budget\allowbreak Limit\allowbreak Usd}, a pozostałe mają wartości domyślne, m.in. \texttt{aurora\allowbreak MaxAcu} 2, \texttt{dedup\allowbreak Threshold} 0.60 i \texttt{snapStart} równe \texttt{false}, a limity współbieżności mapowań odpowiadają tabeli~\ref{tab:aws-kolejki}. Zasobnik nie ma automatycznego usuwania obiektów, więc przed \texttt{cdk destroy} trzeba go opróżnić.
 \begin{lstlisting}[language={}, basicstyle=\ttfamily\footnotesize, columns=fullflexible, keepspaces=true, breaklines=true, xleftmargin=0pt]
 # wykonane: synteza i asercje na szablonie, bez konta AWS
-cd deploy
-uv sync
-uv run pytest -q
+cd deploy && uv sync && uv run pytest -q
 # NIE WYKONYWANO
 bash scripts/build_gateway.sh
 npx aws-cdk@2 bootstrap aws://<konto>/eu-central-1
@@ -347,101 +336,16 @@ aws s3 rm s3://<zasobnik> --recursive
 npx aws-cdk@2 destroy -c budgetEmail=<adres> -c budgetLimitUsd=10
 \end{lstlisting}
 
-\paragraph{Kolejki i mapowania źródła zdarzeń.} Tabela~\ref{tab:app-aws-kolejki} podaje właściwości kolejek, mapowań i funkcji w postaci, w jakiej zapisuje je szablon. Te same wartości w jednostkach z rozdziału~\ref{chap:aws} zawiera tabela~\ref{tab:aws-kolejki}.
-
-\begin{table}[!htbp]
-\centering
-\caption{Właściwości kolejek SQS, mapowań źródła zdarzeń i funkcji w szablonie stosu \texttt{S3DedupPoc}. Opracowanie własne na podstawie szablonu CloudFormation syntetyzowanego z \texttt{deploy/\allowbreak dedup\_stack}.}
-\label{tab:app-aws-kolejki}
-\footnotesize
-\begin{tabular}{|>{\raggedright\arraybackslash}p{0.33\textwidth}|>{\raggedright\arraybackslash}p{0.18\textwidth}|>{\raggedright\arraybackslash}p{0.18\textwidth}|>{\raggedright\arraybackslash}p{0.18\textwidth}|}
-\hline
-\textbf{Właściwość} & \texttt{dedup-incoming} & \texttt{dedup-semantic} & \texttt{dedup-results} \\
-\hline
-\texttt{VisibilityTimeout} [s] & 360 & 1080 & 360 \\
-\hline
-\texttt{MessageRetentionPeriod} kolejki / DLQ [s] & \multicolumn{3}{c|}{345\,600 / 1\,209\,600} \\
-\hline
-\texttt{RedrivePolicy.\allowbreak maxReceiveCount} & \multicolumn{3}{c|}{5} \\
-\hline
-\texttt{SqsManagedSseEnabled} & \multicolumn{3}{c|}{\texttt{true} (kolejki i DLQ)} \\
-\hline
-Polityka kolejki & odmowa \texttt{sqs:*} bez TLS; zezwolenie dla \texttt{s3.\allowbreak amazonaws.\allowbreak com} & odmowa \texttt{sqs:*} bez TLS & odmowa \texttt{sqs:*} bez TLS \\
-\hline
-Mapowanie: funkcja & \texttt{gateway-fn} & \texttt{ai-worker-fn} & \texttt{gateway-fn} \\
-\hline
-Mapowanie: \texttt{BatchSize} & 10 & 1 & 10 \\
-\hline
-Mapowanie: \texttt{MaximumConcurrency} & 10 & 2 & 10 \\
-\hline
-Mapowanie: \texttt{FunctionResponseTypes} & \multicolumn{3}{c|}{\texttt{ReportBatchItemFailures}} \\
-\hline
-Funkcja: \texttt{MemorySize}, \texttt{Timeout}, \texttt{Architectures} & 512~MB, 60~s, \texttt{arm64} & 3008~MB, 180~s, \texttt{x86\_64} & jak dla \texttt{dedup-incoming} \\
-\hline
-\end{tabular}
-\end{table}
-
-\paragraph{Powiadomienie S3 i zasobnik.} Konfigurację powiadomienia i reguły cyklu życia zestawia tabela~\ref{tab:app-aws-s3}. Powiadomienie ustawia zasób \texttt{Custom::\allowbreak S3BucketNotifications}, dla którego \texttt{aws-cdk-lib} tworzy funkcję pomocniczą \texttt{BucketNotifications\allowbreak Handler}. Jest to trzecia funkcja Lambda w szablonie, wykonywana tylko podczas tworzenia i aktualizacji stosu.
-
-\begin{table}[!htbp]
-\centering
-\caption{Powiadomienie S3, reguła cyklu życia i zabezpieczenia zasobnika w stosie \texttt{S3DedupPoc}. Opracowanie własne na podstawie szablonu CloudFormation syntetyzowanego z \texttt{deploy/\allowbreak dedup\_stack}.}
-\label{tab:app-aws-s3}
-\footnotesize
-\begin{tabular}{|>{\raggedright\arraybackslash}p{0.27\textwidth}|>{\raggedright\arraybackslash}p{0.63\textwidth}|}
-\hline
-\textbf{Element} & \textbf{Wartość} \\
-\hline
-Zdarzenie & \texttt{s3:ObjectCreated:*} \\
-\hline
-Filtr klucza & \texttt{prefix} = \texttt{incoming/} \\
-\hline
-Cel & kolejka \texttt{dedup-incoming} (\texttt{QueueConfigurations}) \\
-\hline
-Uprawnienie celu & polityka kolejki: \texttt{s3.amazonaws.com} może wykonać \texttt{sqs:SendMessage}, \texttt{sqs:GetQueueAttributes} i \texttt{sqs:GetQueueUrl}, gdy \texttt{aws:SourceArn} wskazuje zasobnik \\
-\hline
-Reguła \texttt{expire-incoming} & prefiks \texttt{incoming/}: wygaśnięcie obiektów po 15 dniach, przerwanie nieukończonego przesyłania wieloczęściowego po 1 dniu \\
-\hline
-Zabezpieczenia zasobnika & blokada dostępu publicznego, SSE-S3 (\texttt{AES256}), polityka odrzucająca \texttt{s3:*} bez TLS, \texttt{ObjectOwnership} = \texttt{BucketOwnerEnforced} \\
-\hline
-\end{tabular}
-\end{table}
-
-\paragraph{Uprawnienia IAM.} Listingi podają instrukcje polityk obu ról w skróconej formie: akcje z prefiksem usługi i zasoby opisane nazwą zamiast pełnego ARN. Każda instrukcja ma efekt \texttt{Allow}, a żadna nie zawiera akcji ani zasobu \texttt{*}; symbol wieloznaczny występuje tylko w prefiksach kluczy obiektów. Uprawnienia do odbioru komunikatów z kolejki źródłowej dodaje do roli mapowanie źródła zdarzeń. Rola \texttt{gateway-fn}:
+\paragraph{Przykładowa polityka IAM.} Listing podaje skrócone instrukcje polityki roli \texttt{gateway-fn}, z zasobami opisanymi nazwą zamiast pełnego ARN. Każda instrukcja ma efekt \texttt{Allow}, symbol wieloznaczny występuje tylko w prefiksach kluczy obiektów, a \texttt{s3:ListBucket} pozwala rozpoznać brak obiektu jako \texttt{NoSuchKey}. Rola \texttt{ai-worker-fn} obejmuje odczyt pod \texttt{incoming/} wraz z \texttt{s3:\allowbreak ListBucket}, odbiór z \texttt{dedup-\allowbreak semantic}, wysyłanie do \texttt{dedup-\allowbreak results}, transakcje Data API na jednym klastrze, odczyt jednego sekretu i zapis dzienników. Pomocnicza funkcja CDK obsługująca powiadomienie S3 ma politykę zarządzaną \texttt{AWSLambda\allowbreak Basic\allowbreak Execution\allowbreak Role}, potwierdzoną jako odstępstwo od reguły \texttt{AwsSolutions-\allowbreak IAM4}.
 \begin{lstlisting}[language={}, basicstyle=\ttfamily\footnotesize, columns=fullflexible, keepspaces=true, breaklines=true, xleftmargin=0pt]
 s3:GetObject, s3:DeleteObject           <zasobnik>/incoming/*
-s3:PutObject                            <zasobnik>/payloads/*
-                                        <zasobnik>/metadata/*
-s3:DeleteObject                         <zasobnik>/payloads/*
-                                        <zasobnik>/metadata/*
+s3:PutObject, s3:DeleteObject           <zasobnik>/payloads/*, <zasobnik>/metadata/*
 s3:ListBucket                           <zasobnik>
-dynamodb:GetItem, PutItem, UpdateItem,  <tabela>
-         DeleteItem, Query
+dynamodb:GetItem, PutItem, UpdateItem, DeleteItem, Query  <tabela>
 sqs:SendMessage                         dedup-semantic
 sqs:ReceiveMessage, DeleteMessage,      dedup-incoming, dedup-results
-    ChangeMessageVisibility,
-    GetQueueAttributes, GetQueueUrl
+    ChangeMessageVisibility, GetQueueAttributes, GetQueueUrl
 logs:CreateLogStream, PutLogEvents      log-group:gateway-fn
 \end{lstlisting}
-Rola \texttt{ai-worker-fn}:
-\begin{lstlisting}[language={}, basicstyle=\ttfamily\footnotesize, columns=fullflexible, keepspaces=true, breaklines=true, xleftmargin=0pt]
-s3:GetObject                            <zasobnik>/incoming/*
-s3:ListBucket                           <zasobnik>
-sqs:SendMessage                         dedup-results
-rds-data:BeginTransaction,              <klaster Aurora>
-    ExecuteStatement,
-    BatchExecuteStatement,
-    CommitTransaction,
-    RollbackTransaction
-secretsmanager:GetSecretValue,          <sekret klastra>
-    DescribeSecret
-sqs:ReceiveMessage, DeleteMessage,      dedup-semantic
-    ChangeMessageVisibility,
-    GetQueueAttributes, GetQueueUrl
-logs:CreateLogStream, PutLogEvents      log-group:ai-worker-fn
-\end{lstlisting}
-\begin{sloppypar}
-Rola \texttt{gateway-fn} nie ma \texttt{s3:GetObject} poza \texttt{incoming/}: pod \texttt{payloads/} i \texttt{metadata/} może tylko zapisywać i usuwać obiekty. Funkcja pomocnicza \texttt{Bucket\allowbreak Notifications\allowbreak Handler} ma własną rolę z uprawnieniem \texttt{s3:\allowbreak Put\allowbreak Bucket\allowbreak Notification} do zasobnika. Do tej roli dołączono politykę zarządzaną przez AWS o nazwie \texttt{AWSLambdaBasicExecutionRole}, co jest odstępstwem od reguły \texttt{AwsSolutions-IAM4} potwierdzonym w pliku \texttt{nag.py}.
-\end{sloppypar}
 
 \end{document} % Dobranoc.
