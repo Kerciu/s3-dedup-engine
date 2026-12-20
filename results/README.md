@@ -14,6 +14,7 @@ Katalog zawiera wyniki, z których pochodzą liczby, tabele i rysunki rozdziału
 | Porównanie SSCD z pHash i dHash (`tab:phash-porownanie`) | `baseline_phash/comparison.csv`, `baseline_phash/metrics.json` | 28.11.2026 |
 | TPR, FPR i precyzja systemu (`tab:potok-tpr-fpr`) | `eval_meta/A/tables/rates_per_seed.csv` | 29.11.2026 |
 | Wynik potoku dla ziarna 7 (tekst podrozdziału 6.3) | `eval_meta/A/2026-11-29_01-10-27_s7/events_labeled.csv`, `eval_meta/A/tables/funnel_2026-11-29_01-10-27_s7.csv`, `eval_meta/A/tables/label_matrix_2026-11-29_01-10-27_s7.csv` | 29.11.2026 |
+| Kierunek podmian i składniki InfoGain (tekst podrozdziału `subsec:kierunek-podmian`) | `eval_meta/A/tables/substitutions_summary.json`, `eval_meta/A/tables/substitutions_quality.csv` (skrypt `scripts/analyze_substitutions.py` na przebiegach ziaren 7, 11 i 13) | 20.12.2026 |
 | Czas etapów bramy i kroków AI Workera (`tab:czasy-etapow`) | `eval_meta/A/tables/stage_times_all_seeds.csv`, `eval_meta/A/tables/ai_times_all_seeds.csv`, `bench_ai/summary.json` | 29.11.2026 i 22.11.2026 |
 | Zgodność wektorów gospodarza i kontenera (tekst podrozdziału 6.1) | `x4_embed_parity/host_vs_container.json` | 22.11.2026 |
 | Testy prototypu (`tab:testy-poc`) | `poc/tests_2026-12-18_final.json` | 18.12.2026 |

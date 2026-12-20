@@ -10,7 +10,9 @@ Model SSCD oddziela kopie od różnych obrazów: na trudnych parach ze zbioru DI
 
 Sprzęt i wersje oprogramowania zestawia tabela~\ref{tab:app-wersje}; notatniki i skrypty pomiarowe wyznaczały wektory SSCD na CPU tym samym kodem i tymi samymi wagami co AI Worker. Dla 20 zdjęć wylosowanych z ziarnem 7 wektory policzone na komputerze gospodarza i w kontenerze różnią się co najwyżej o \(1{,}8\cdot10^{-7}\) na współrzędnej, a ich odległość kosinusowa nie przekracza \(7{,}1\cdot10^{-13}\), więc progi wyznaczone poza kontenerem odpowiadają decyzjom AI Workera. Wszystkie liczby w rozdziale pochodzą z plików wyników zapisanych w repozytorium, a parametry przebiegów zestawia tabela~\ref{tab:app-parametry}.
 
-Zbiory danych opisane w podrozdziale~\ref{sec:ewaluacja-progów} i wylosowane z nich kohorty zestawia tabela~\ref{tab:zbiory}. Ocenę całego potoku w trybie A wykonano dla ziaren 7, 11 i 13, każdą od czystego stanu magazynów, a przebieg z ziarnem 7 powtórzono, aby sprawdzić powtarzalność. Brama działała na komputerze gospodarza, a AI Worker, PostgreSQL i LocalStack w kontenerach maszyny wirtualnej Docker. Przebiegi deterministyczne, czyli analiza par i model kosztów, nie wymagały powtórzeń.
+Zbiory danych opisane w podrozdziale~\ref{sec:ewaluacja-progów} i wylosowane z nich kohorty zestawia tabela~\ref{tab:zbiory}. Ocenę całego potoku wykonano w kolejności fazowej, nazywanej dalej trybem A. Brama przetwarza najpierw wszystkie referencje, potem kopie binarne, a na końcu przekształcone zapytania wymieszane z obrazami rozpraszającymi. W każdej fazie kolejność plików jest losowa. Tryb A gwarantuje, że oryginał każdej grupy jest zapisany przed jej kopiami, więc mierzy skuteczność wykrywania przy znanym reprezentancie. Tryb B, w którym cała próba jest przetwarzana w jednej losowej kolejności, zaimplementowano w skryptach oceny, ale go nie uruchomiono. W trybie B kopia może dotrzeć przed oryginałem, a wynik zależy też od reguły podmiany.
+% TODO(recenzja): uruchomić tryb B (evalrun.py, mode B, ziarna 7/11/13) i dodać jego TPR/FPR oraz udział podmian do tab:potok-tpr-fpr i podrozdziału o podmianach.
+Ocenę w trybie A wykonano dla ziaren 7, 11 i 13, każdą od czystego stanu magazynów, a przebieg z ziarnem 7 powtórzono, aby sprawdzić powtarzalność. Brama działała na komputerze gospodarza, a AI Worker, PostgreSQL i LocalStack w kontenerach maszyny wirtualnej Docker. Przebiegi deterministyczne, czyli analiza par i model kosztów, nie wymagały powtórzeń.
 
 \begin{table}[!htbp]
 \centering
@@ -24,7 +26,7 @@ Near Duplicate Dataset & 456 zdjęć w 64 grupach; 2113 par pozytywnych (ta sama
 \hline
 DISC2021, plik odpowiedzi & 10\,000 par zapytanie--referencja, zapytania od \texttt{Q00003} do \texttt{Q49996}; 529 zapytań z referencją w archiwum \texttt{refs\_50k\_0} \\
 \hline
-DISC2021, próba (ziarno 7) & kohorty: \texttt{ref} 1000 (200 oryginałów i 800 referencji tła), \texttt{exact\_dup} 200, \texttt{augmented} 200, \texttt{distractor} 200 \\
+DISC2021, próba (ziarno 7) & kohorty: 1000 referencji (200 oryginałów i 800 referencji tła), 200 kopii binarnych, 200 przekształconych zapytań i 200 obrazów rozpraszających \\
 \hline
 DISC2021, pary do analizy progu & 200 par pozytywnych (zapytanie i jego referencja) oraz 400 par negatywnych: 200 obrazów rozpraszających i 200 zapytań, każde z najbliższą niewłaściwą referencją w próbie \\
 \hline
@@ -34,6 +36,8 @@ DISC2021, pary do analizy progu & 200 par pozytywnych (zapytanie i jego referenc
 % -------------------------------------------------------------------------
 \subsection{Wyniki strojenia progu podobieństwa}
 \label{sec:threshold-tuning}
+
+Wartość domyślną \(0{,}60\) przyjęto na etapie implementacji, przed analizą opisaną w tym podrozdziale, a pierwotna wersja AI Workera używała progu \(0{,}10\). Przyczyny wyboru tej wartości nie udokumentowano. Analiza ocenia ją więc po fakcie i wskazuje, dla jakich danych jest odpowiednia.
 
 Rozkłady odległości kosinusowej par pozytywnych i negatywnych przedstawia rysunek~\ref{fig:rozklad-odleglosci}, a ich statystyki tabela~\ref{tab:tune-threshold}. Na zbiorze \textit{Near Duplicate Dataset} oba rozkłady są wyraźnie rozdzielone: mediana odległości par z jednej grupy wynosi 0,3414, a par różnych grup 0,8864. Lewy ogon rozkładu par negatywnych sięga jednak 0,1062, więc niektóre pary różnych produktów model uznaje za bliższe niż typowe pary jednego produktu. Próba 200 losowych par każdej klasy ma statystyki bliskie pełnemu zbiorowi.
 
@@ -167,6 +171,13 @@ Ocena w trybie A sprawdza decyzje działającego systemu przy progu \(0{,}60\) i
 
 W próbie z ziarnem 7 brama odrzuciła wszystkie 200 kopii binarnych już na etapie skrótów, bez udziału AI Workera, a z 200 przekształconych zapytań z zapisaną referencją dopasowała do właściwej 122: 69 odrzuciła, a 53 podmieniły referencję na wersję o wyższej ocenie jakości. Pozostałe 78 zapisano jako nowe obrazy. Udział wykrytych zapytań, 61\%, jest równy TPR par DISC2021 przy tym samym progu (tabela~\ref{tab:progi-metryki}), bo obie analizy korzystają z tej samej próby, więc potok nie traci skuteczności względem samego modelu, a wyższy TPR systemu wynika z duplikatów binarnych, wykrywanych zawsze. Żaden z 200 obrazów rozpraszających nie został dopasowany. Jedynym fałszywym alarmem w każdej próbie było dopasowanie jednej referencji tła do innej, a w próbie z ziarnem 13 dodatkowo jedno zapytanie trafiło do niewłaściwej referencji.
 
+\subsubsection{Kierunek podmian}
+\label{subsec:kierunek-podmian}
+
+W trybie A każdy status \texttt{replaced} dla przekształconego zapytania oznacza, że kopia zastąpiła swój oryginał. Zdarzyło się to w 53 ze 122 wykrytych par przy ziarnie 7, w 47 ze 124 przy ziarnie 11 i w 47 ze 117 przy ziarnie 13, czyli łącznie w 147 z 363 par (40,5\%). Aby ustalić przyczynę, trzy składniki wskaźnika InfoGain policzono ponownie dla obu obrazów każdej pary tym samym kodem co w AI Workerze. Za składnik rozstrzygający uznano ten o największej bezwzględnej różnicy ważonej.
+
+W 97 ze 147 podmian rozstrzygnęła ostrość, w 38 kontrast, a w 12 rozdzielczość. Kopia miała wyższą ostrość w 105 podmianach, a więcej pikseli tylko w 22. W parach odrzuconych kopia była ostrzejsza od oryginału tylko w 15 z 216 przypadków. Wskaźnik ostrości mierzy wariancję laplasjanu, więc rośnie także wtedy, gdy przekształcenie dodaje krawędzie, np. nałożony tekst albo ramkę. Wskaźnik nie odróżnia takich krawędzi od szczegółów oryginału. Na danych DISC2021 reguła podmiany zachowuje więc w około 40\% grup przekształconą kopię zamiast oryginału, co jest główną słabością wskaźnika InfoGain wykazaną w pracy.
+
 \subsubsection{Czas przetwarzania}
 
 Etap \texttt{full\_hash} oblicza pełny skrót tylko dla plików z kandydatem w indeksie fragmentów. W próbie z ziarnem 7 jest ich 200 i są to dokładnie duplikaty binarne, więc pozostałe 1400 plików, czyli 87,5\%, trafia do AI Workera; ten udział wynika z konstrukcji próby, w której duplikaty binarne stanowią 12,5\% plików. Tylko 10 z 1600 plików ma co najmniej 512~KiB. Dla pozostałych pierwszy fragment CDC obejmuje cały plik, więc etap \texttt{full\_hash} liczy ten sam SHA-256 po raz drugi.
@@ -181,16 +192,16 @@ Czasy etapów bramy i kroków AI Workera zestawia tabela~\ref{tab:czasy-etapow}.
 \hline
 \textbf{Etap lub krok} & \textbf{Liczba pomiarów} & \textbf{Mediana [ms]} & \textbf{Perc.~95 [ms]} \\
 \hline
-\multicolumn{4}{|l|}{\textit{Tryb A, brama i AI Worker w kontenerze}} \\
+\multicolumn{4}{|l|}{\textit{Ocena potoku (tryb A), AI Worker w kontenerze}} \\
 \hline
-\texttt{chunk} & 4800 & 53,8 & 297,9 \\
-\texttt{full\_hash} (z obliczeniem skrótu) & 600 & 267,7 & 607,8 \\
-\texttt{similarity} & 4200 & 570,9 & 1188,7 \\
+Etap fragmentu & 4800 & 53,8 & 297,9 \\
+Etap pełnego skrótu (z obliczeniem skrótu) & 600 & 267,7 & 607,8 \\
+Etap podobieństwa & 4200 & 570,9 & 1188,7 \\
 \quad w tym ocena jakości & 4200 & 6,4 & 14,4 \\
 \quad w tym wektor SSCD & 4200 & 211,6 & 482,5 \\
 \quad w tym decyzja w PostgreSQL & 4200 & 24,3 & 46,1 \\
-\texttt{upload} & 3982 & 188,4 & 370,0 \\
-\texttt{retire} & 149 & 460,0 & 786,6 \\
+Zapis obrazu, opisu i rekordów & 3982 & 188,4 & 370,0 \\
+Wycofanie poprzedniej wersji & 149 & 460,0 & 786,6 \\
 \hline
 \multicolumn{4}{|l|}{\textit{Pomiar izolowany, CPU gospodarza, sześć wątków}} \\
 \hline
@@ -203,7 +214,7 @@ Suma obu kroków & 1395 & 162,5 & 234,8 \\
 
 Czas oceny jakości rośnie z rozdzielczością oryginału (współczynnik korelacji rang Spearmana~\cite{spearman1904} z liczbą pikseli równy 0,62), bo od rozmiaru pliku zależy dekodowanie, a czas wyznaczenia wektora praktycznie od niej nie zależy (\(\rho=-0{,}17\)), bo model przetwarza obraz o krótszym boku 288 pikseli. Składniki ostrości i rozdzielczości wskaźnika InfoGain są na tej próbie prawie nieskorelowane (0,06), choć obrazy DISC2021 mają co najwyżej około miliona pikseli i obejmują tylko dolny zakres składnika \(q_{\mathrm{res}}\).
 
-W działającym systemie najdłużej trwa etap \texttt{similarity}, w medianie 570,9~ms. Składa się na niego przesłanie strumienia, oczekiwanie na wolny wątek AI Workera, bo dziesięć zadań bramy dzieli cztery wątki, oraz kroki samego AI Workera, których mediany sumują się do około 240~ms. Wektor liczony w kontenerze powstaje dłużej niż na gospodarzu, ponieważ każde żądanie korzysta z trzech wątków, a równoległe żądania konkurują o rdzenie. Mediana rozstrzygnięcia w PostgreSQL obejmuje blokadę i wyszukiwanie w indeksie HNSW. Etapy \texttt{chunk} i \texttt{upload} zależą głównie od czasu odpowiedzi LocalStack, więc nie opisują opóźnień chmury. Łączny czas etapów nie zależy wyraźnie od rozmiaru pliku w zakresie od 6,7 do 812~KiB, a wydłuża go podmiana, która dodaje wycofanie poprzedniej wersji.
+W działającym systemie najdłużej trwa etap podobieństwa, w medianie 570,9~ms. Składa się na niego przesłanie strumienia, oczekiwanie na wolny wątek AI Workera, bo dziesięć zadań bramy dzieli cztery wątki, oraz kroki samego AI Workera, których mediany sumują się do około 240~ms. Wektor liczony w kontenerze powstaje dłużej niż na gospodarzu, ponieważ każde żądanie korzysta z trzech wątków, a równoległe żądania konkurują o rdzenie. Mediana rozstrzygnięcia w PostgreSQL obejmuje blokadę i wyszukiwanie w indeksie HNSW. Etap fragmentu i zapis wyników zależą głównie od czasu odpowiedzi LocalStack, więc nie opisują opóźnień chmury. Łączny czas etapów nie zależy wyraźnie od rozmiaru pliku w zakresie od 6,7 do 812~KiB, a wydłuża go podmiana, która dodaje wycofanie poprzedniej wersji.
 
 % -------------------------------------------------------------------------
 \subsection{Weryfikacja prototypu wdrożenia}
@@ -306,9 +317,10 @@ Każdy plik, także odrzucony, wymaga dwóch żądań \texttt{PutObject}: zapisu
 
 Stawki regionu \texttt{eu-central-1} odczytano 18.12.2026 z plików ofert AWS Price List, opublikowanych między 10 a 17 grudnia 2026~\cite{aws_price_list_api}. Stawki czasu i wywołań funkcji Lambda podano w podrozdziale~\ref{sec:bezserwerowe}~\cite{aws_lambda_pricing}; na arm64 GB-s kosztuje 0,0000133334~USD. Milion żądań SQS kosztuje 0,40~USD. Milion żądań Data API, liczonych w jednostkach po 32~KB, kosztuje 0,42~USD, a godzina pracy jednej jednostki ACU Aurora Serverless v2 0,14~USD~\cite{aws_aurora_pricing}. W S3 tysiąc żądań \texttt{PutObject} lub \texttt{CopyObject} kosztuje 0,0054~USD, tysiąc żądań \texttt{GetObject} lub \texttt{HeadObject} 0,00043~USD, przechowywanie w klasie S3 Standard 0,0245~USD za GB-miesiąc, a usunięcia są bezpłatne~\cite{aws_s3_pricing}. DynamoDB w trybie na żądanie kosztuje 0,7625~USD za milion jednostek zapisu i 0,1525~USD za milion jednostek odczytu~\cite{aws_dynamodb_pricing}.
 
-Pamięć i architekturę funkcji przyjęto z szablonu CDK: 512~MB i arm64 dla \texttt{gateway-fn} oraz 3008~MB i x86\_64 dla \texttt{ai-worker-fn}. Czasy wywołań \texttt{gateway-fn} to mediany etapów \texttt{chunk}, \texttt{full\_hash}, \texttt{upload} i \texttt{retire} z trybu A (tabela~\ref{tab:czasy-etapow}), a wywołanie \texttt{ai-worker-fn} trwa 242,3~ms, czyli tyle, ile suma median oceny jakości, wektora SSCD i decyzji. Są to dolne granice czasu w Lambdzie: mediany nie obejmują pobrania obrazu z S3, lokalna decyzja była jedną transakcją na otwartym połączeniu zamiast siedmiu lub ośmiu szyfrowanych żądań HTTP do Data API, a model pomija zimne starty. Skutek tego zaniżenia ocenia analiza wrażliwości w podrozdziale~\ref{subsec:finops-wrazliwosc}. Drugie założenie, którego nie da się sprawdzić bez wdrożenia, dotyczy bazy: każdy plik zajmuje klaster Aurora przez jedną sekundę przy 1~ACU, co odpowiada 3600 plikom na godzinę pracy klastra.
+Pamięć i architekturę funkcji przyjęto z szablonu CDK: 512~MB i arm64 dla \texttt{gateway-fn} oraz 3008~MB i x86\_64 dla \texttt{ai-worker-fn}. Czasy wywołań \texttt{gateway-fn} to mediany etapów fragmentu i pełnego skrótu, zapisu wyników i wycofania poprzedniej wersji z trybu A (tabela~\ref{tab:czasy-etapow}), a wywołanie \texttt{ai-worker-fn} trwa 242,3~ms, czyli tyle, ile suma median oceny jakości, wektora SSCD i decyzji. Są to dolne granice czasu w Lambdzie: mediany nie obejmują pobrania obrazu z S3, lokalna decyzja była jedną transakcją na otwartym połączeniu zamiast siedmiu lub ośmiu szyfrowanych żądań HTTP do Data API, a model pomija zimne starty. Skutek tego zaniżenia ocenia analiza wrażliwości w podrozdziale~\ref{subsec:finops-wrazliwosc}. Drugie założenie, którego nie da się sprawdzić bez wdrożenia, dotyczy bazy: każdy plik zajmuje klaster Aurora przez jedną sekundę przy 1~ACU, co odpowiada 3600 plikom na godzinę pracy klastra.
 
-W scenariuszu bazowym koszt jednorazowy tysiąca plików wynosi od 0,0484~USD dla S3 Vectors do 0,0649~USD dla Aurory z minimum 0~ACU, wobec 0,0054~USD bez potoku. Duplikat binarny kosztuje około 3,2 raza więcej niż sam zapis, a plik, który dociera do \texttt{ai-worker-fn}, od 14 do 16 razy więcej. W wariancie z minimum 0~ACU największe pozycje to aktywność Aurory, 0,0292~USD na tysiąc plików, żądania S3, 0,0146~USD, i czas \texttt{ai-worker-fn}, 0,0090~USD.
+W scenariuszu bazowym koszt jednorazowy tysiąca plików wynosi od 0,0484~USD dla S3 Vectors do 0,0649~USD dla Aurory z minimum 0~ACU, wobec 0,0054~USD bez potoku. Duplikat binarny kosztuje około 3,2 raza więcej niż sam zapis, a plik, który dociera do \texttt{ai-worker-fn}, od 14 do 16 razy więcej. Model nie obejmuje wariantu z samą deduplikacją binarną, bez \texttt{ai-worker-fn} i bazy wektorowej, który byłby naturalnym punktem odniesienia dla analizy semantycznej.
+% TODO(recenzja): dodać do scripts/finops/finops.py wariant bez indeksu wektorowego (tylko gateway-fn i DynamoDB, R = Y) i podać jego F, I oraz V_min obok tab:finops-zwrot. W wariancie z minimum 0~ACU największe pozycje to aktywność Aurory, 0,0292~USD na tysiąc plików, żądania S3, 0,0146~USD, i czas \texttt{ai-worker-fn}, 0,0090~USD.
 
 \subsubsection{Warianty indeksu i opłacalność}
 \label{subsec:finops-warianty}
@@ -334,7 +346,7 @@ Amazon S3 Vectors & 0,36 & 0,0484 & 30 & 34 & 1,49 & 2,70 \\
 \end{tabular}
 \end{table}
 
-Po 12 miesiącach warianty bez opłaty za minimalną pojemność bazy dają 124,23~USD (S3 Vectors) i 111,62~USD (Aurora z minimum 0~ACU) nadwyżki. Oszczędność na przechowywaniu wsadu 1000~GB przy R = 0,5 wynosi 12,10~USD miesięcznie, więc nie pokrywa kosztu stałego wariantów z minimum 0,5~ACU, których bilans po roku to \(-495{,}61\)~USD bez proxy i \(-994{,}80\)~USD z proxy. Przy napływie 100~GB miesięcznie wariant z RDS Proxy nie zwraca się w horyzoncie 120 miesięcy. Przebieg wyniku skumulowanego w obu wariantach napływu przedstawia rysunek~\ref{fig:finops-wynik}.
+Po 12 miesiącach warianty bez opłaty za minimalną pojemność bazy dają 124,23~USD (S3 Vectors) i 111,62~USD (Aurora z minimum 0~ACU) nadwyżki. Oszczędność na przechowywaniu wsadu 1000~GB przy R = 0,5 wynosi 12,10~USD miesięcznie i rośnie liniowo z wolumenem. Nie pokrywa więc kosztu stałego wariantów z minimum 0,5~ACU, który bez proxy wynosi 51,86~USD miesięcznie i zrównuje się z oszczędnością dopiero przy około 4288~GB przechowywanych danych (tabela~\ref{tab:finops-zwrot}). Bilans tych wariantów po roku wynosi \(-495{,}61\)~USD bez proxy i \(-994{,}80\)~USD z proxy. Przy napływie 100~GB miesięcznie wariant z RDS Proxy nie zwraca się w horyzoncie 120 miesięcy. Przebieg wyniku skumulowanego w obu wariantach napływu przedstawia rysunek~\ref{fig:finops-wynik}.
 
 \begin{figure}[!htbp]
     \centering

@@ -100,6 +100,15 @@ d_{\cos}(\mathbf{x},\mathbf{y})
 \end{equation}
 Większe podobieństwo odpowiada mniejszej odległości; przy niezerowych wektorach przedziałowi podobieństwa \([-1,1]\) odpowiada przedział odległości \([0,2]\)~\cite{jm3,pgvector_docs}. W programie parametr \texttt{-{}-threshold} określa maksymalną odległość, domyślnie \(0{,}60\). Warunek \(d_{\cos}\leq0{,}60\) jest więc równoważny podobieństwu co najmniej \(0{,}40\), a nie \(0{,}60\). Przykładowemu warunkowi podobieństwa większego niż \(0{,}75\) odpowiada odległość mniejsza niż \(0{,}25\); wartości tych dwóch miar nie należy stosować zamiennie. Dobór progu dla danych projektu omówiono w podrozdziale~\ref{sec:ewaluacja-progów}.
 
+\subsection{Istniejące podejścia do wykrywania bliskich duplikatów}
+\label{subsec:istniejace-podejscia}
+
+Wcześniejsze metody wykrywania bliskich duplikatów obrazów opierały się na cechach lokalnych. Chum, Philbin i Zisserman łączyli je w opis zbioru słów wizualnych i wyszukiwali duplikaty techniką min-Hash z ważeniem tf-idf~\cite{chum2008minhash}. Morra i Lamberti porównali metody wykrywania bliskich duplikatów bez uczenia nadzorowanego na wspólnym zestawie danych~\cite{morra2019benchmark}. Zbiór DISC2021 i konkurs Image Similarity Challenge wyznaczyły punkt odniesienia dla metod opartych na wektorach cech~\cite{douze2021disc}. Oprócz SSCD powstały na nim m.in. metoda Yokoo z uczeniem kontrastowym i dużym bankiem przykładów negatywnych~\cite{yokoo2021copy} oraz metoda D\(^2\)LV z dodatkową weryfikacją lokalną~\cite{wang2021d2lv}.
+
+Deduplikację na podstawie wektorów cech stosuje się też przy przygotowaniu zbiorów treningowych. SemDeDup usuwa semantyczne duplikaty z dużych zbiorów obrazów według odległości wektorów wstępnie wytrenowanego modelu~\cite{abbas2023semdedup}. Autorzy DINOv2 zastosowali model SSCD do usunięcia bliskich duplikatów z nieuporządkowanych danych~\cite{oquab2023dinov2}. Wyszukiwanie najbliższych sąsiadów w miliardach wektorów umożliwiają biblioteki takie jak FAISS~\cite{johnson2017faiss}.
+
+Te prace oceniają jakość wykrywania albo deduplikują zbiór jednorazowo, przed treningiem. Niniejsza praca stosuje model SSCD w ścieżce zapisu do magazynu obiektowego. Decyzja zapada przy każdym przesłaniu pliku, wybór zachowanej wersji zależy od oceny jakości, a opłacalność rozwiązania ocenia model kosztów chmury.
+
 \subsection{PostgreSQL z rozszerzeniem pgvector}
 \label{subsec:tech-pgvector}
 

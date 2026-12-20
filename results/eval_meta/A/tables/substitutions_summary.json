@@ -1,0 +1,98 @@
+{
+  "seed_7": {
+    "matched": 122,
+    "replaced": 53,
+    "rejected": 69,
+    "replaced_query_sharper": 40,
+    "replaced_query_more_pixels": 7,
+    "replaced_query_more_contrast": 34,
+    "replaced_dominant": {
+      "res": 3,
+      "sharp": 38,
+      "con": 12
+    },
+    "replaced_median_weighted_delta": {
+      "res": -0.0061,
+      "sharp": 0.0691,
+      "con": 0.0041
+    },
+    "rejected_query_sharper": 4,
+    "rejected_query_more_pixels": 5,
+    "rejected_query_more_contrast": 16,
+    "rejected_dominant": {
+      "res": 21,
+      "sharp": 29,
+      "con": 19
+    },
+    "rejected_median_weighted_delta": {
+      "res": -0.0089,
+      "sharp": -0.0076,
+      "con": -0.0126
+    },
+    "share_copy_kept": 0.4344
+  },
+  "seed_11": {
+    "matched": 124,
+    "replaced": 47,
+    "rejected": 77,
+    "replaced_query_sharper": 32,
+    "replaced_query_more_pixels": 7,
+    "replaced_query_more_contrast": 30,
+    "replaced_dominant": {
+      "res": 4,
+      "sharp": 28,
+      "con": 15
+    },
+    "replaced_median_weighted_delta": {
+      "res": -0.0004,
+      "sharp": 0.0344,
+      "con": 0.0061
+    },
+    "rejected_query_sharper": 8,
+    "rejected_query_more_pixels": 4,
+    "rejected_query_more_contrast": 8,
+    "rejected_dominant": {
+      "res": 11,
+      "sharp": 41,
+      "con": 25
+    },
+    "rejected_median_weighted_delta": {
+      "res": -0.0054,
+      "sharp": -0.0215,
+      "con": -0.0179
+    },
+    "share_copy_kept": 0.379
+  },
+  "seed_13": {
+    "matched": 117,
+    "replaced": 47,
+    "rejected": 70,
+    "replaced_query_sharper": 33,
+    "replaced_query_more_pixels": 8,
+    "replaced_query_more_contrast": 28,
+    "replaced_dominant": {
+      "res": 5,
+      "sharp": 31,
+      "con": 11
+    },
+    "replaced_median_weighted_delta": {
+      "res": -0.0005,
+      "sharp": 0.0366,
+      "con": 0.0035
+    },
+    "rejected_query_sharper": 3,
+    "rejected_query_more_pixels": 4,
+    "rejected_query_more_contrast": 9,
+    "rejected_dominant": {
+      "res": 14,
+      "sharp": 38,
+      "con": 18
+    },
+    "rejected_median_weighted_delta": {
+      "res": -0.0024,
+      "sharp": -0.037,
+      "con": -0.0084
+    },
+    "share_copy_kept": 0.4017
+  }
+}
