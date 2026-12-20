@@ -2,33 +2,24 @@
 \section{Architektura środowiska referencyjnego}
 \label{sec:architektura-systemu}
 
-Opisana w tym rozdziale konfiguracja służy do weryfikacji algorytmu deduplikacji i do pomiarów jakości oraz czasu przetwarzania, a wdrożenie w AWS opisuje rozdział~\ref{chap:aws}. System dzieli pracę między bramę CLI w Go, która wykrywa duplikaty binarne i zarządza zapisem do magazynów, oraz AI Workera w Pythonie, który rozstrzyga o duplikatach percepcyjnych w jednej transakcji PostgreSQL. Zapisy do S3 i DynamoDB następują po tej decyzji jako niezależne operacje bez wspólnej transakcji. Sposób wyznaczania reprezentacji obrazów i oceny jakości omówiono w podrozdziałach~\ref{sec:model-sscd} i~\ref{sec:infogain-jakosc}, a w tym rozdziale uwzględniono jedynie ich miejsce w potoku.
+Rozdział opisuje system, na którym zweryfikowano algorytm deduplikacji i zmierzono jego jakość. Przedstawia podział na komponenty, potok decyzji dla jednego obrazu, kolejność zapisów i zakres gwarancji spójności. Wdrożenie tego samego algorytmu w AWS opisuje rozdział~\ref{chap:aws}, a model SSCD i ocenę jakości podrozdziały~\ref{sec:model-sscd} i~\ref{sec:infogain-jakosc}.
 
 \subsection{Założenia projektowe i wymagania}
 
-Przy projektowaniu uwzględniono wolumen przechowywanych danych, liczbę operacji na indeksach i koszt analizy obrazów, co odpowiada zasadom FinOps, w których optymalizację rozpatruje się w odniesieniu do wartości dostarczanej przez system~\cite{finops_principles}. Przyjęto następujące wymagania:
+Projekt kieruje się zasadą FinOps, według której koszt chmury ocenia się względem wartości dostarczanej przez system~\cite{finops_principles}. Każdy etap ma więc uzasadnienie kosztowe: tani test pozwala pominąć drogi. Przyjęto następujące wymagania:
 
 \begin{itemize}
-    \item \textbf{Detekcja duplikatów binarnych:}
-    rozpoznawanie identycznej zawartości przed analizą obrazu.
-    \item \textbf{Detekcja kopii po przekształceniach:}
-    porównywanie obrazów także po kompresji, skalowaniu lub innych
-    modyfikacjach, do czego opracowano reprezentację
-    SSCD~\cite{pizzi2022sscd,sscd_repo}.
-    \item \textbf{Wybór przechowywanej wersji:}
-    umożliwienie podmiany podobnego obrazu na podstawie oceny jakości.
-    \item \textbf{Ograniczona współbieżność:}
-    kontrolowanie liczby jednocześnie przetwarzanych plików
-    i buforowanych strumieni.
-    \item \textbf{Kontrola spójności:}
-    określenie zakresu ochrony przed współbieżnymi zapisami
-    i skutków przerwania operacji obejmującej kilka magazynów.
+    \item \textbf{Detekcja duplikatów binarnych:} rozpoznanie identycznej zawartości bez uruchamiania modelu.
+    \item \textbf{Detekcja duplikatów percepcyjnych:} rozpoznanie tego samego obrazu po kompresji, skalowaniu lub innych przekształceniach~\cite{pizzi2022sscd,sscd_repo}.
+    \item \textbf{Wybór przechowywanej wersji:} zachowanie z grupy duplikatów wersji o wyższej ocenie jakości.
+    \item \textbf{Ograniczona współbieżność:} kontrola liczby jednocześnie przetwarzanych plików.
+    \item \textbf{Spójność decyzji:} dwa równolegle przetwarzane podobne obrazy nie mogą zostać zapisane jako dwa nowe.
 \end{itemize}
 
 \subsection{Podział na komponenty i warstwę danych}
 \label{subsec:architektura-hybrydowa}
 
-System obejmuje dwa komponenty połączone interfejsem gRPC oraz trzy magazyny danych, jak przedstawia rysunek~\ref{fig:architektura-hybrydowa}. W konfiguracji użytej w badaniach AI Worker, PostgreSQL 16 z rozszerzeniem \texttt{pgvector} 0.8.7 i LocalStack 3.7.2 działają w kontenerach Docker Compose~\cite{docker_compose_docs} o przypiętych wersjach obrazów, a brama CLI, wymagająca Go 1.26, jest uruchamiana na komputerze gospodarza i łączy się z nimi przez \texttt{localhost:4566} oraz \texttt{localhost:50051}. Obraz AI Workera instaluje biblioteki dokładnie w wersjach z pliku blokady, tych samych co środowisko notatników ewaluacyjnych, w tym \texttt{torch} 2.14.1 w wersji na CPU~\cite{paszke2019pytorch}. LocalStack udostępnia lokalną emulację usług AWS, w tym S3 i DynamoDB, przeznaczoną do prac rozwojowych i testów~\cite{localstack_overview}, dlatego opóźnienia operacji S3 i DynamoDB mierzone w rozdziale~\ref{chap:ewaluacja-i-finops} nie są reprezentatywne dla chmury.
+System tworzą dwa komponenty i trzy magazyny danych (rys.~\ref{fig:architektura-hybrydowa}). Brama w Go odczytuje pliki, wykrywa duplikaty binarne i zapisuje wyniki do magazynów. AI Worker w Pythonie wyznacza wektor cech i ocenę jakości, a następnie rozstrzyga o duplikacie percepcyjnym. Oba komponenty łączy interfejs gRPC.
 
 \begin{figure}[!htbp]
     \centering
@@ -37,41 +28,35 @@ System obejmuje dwa komponenty połączone interfejsem gRPC oraz trzy magazyny d
     \label{fig:architektura-hybrydowa}
 \end{figure}
 
-Warstwę danych podzielono według rodzaju informacji. Interfejs S3 wykorzystano do zapisu obrazów i osobnych obiektów JSON, DynamoDB do przechowywania metadanych plików i indeksu par skrótów, a PostgreSQL z rozszerzeniem \texttt{pgvector} do przechowywania i przeszukiwania reprezentacji wektorowych. Rozdzielenie tych zadań wykorzystuje odpowiednio model obiektowy, odczyty według klucza i operacje na wektorach~\cite{aws_s3_welcome_doc,aws_ddb_getitem,pgvector_docs}. Wektory zapisuje bezpośrednio AI Worker; do bramy wraca tylko decyzja wraz z oceną jakości i odległością.
+Warstwę danych podzielono według rodzaju informacji. Obrazy i ich opisy JSON trafiają do S3, indeks skrótów i metadane plików do DynamoDB, a wektory cech do PostgreSQL z rozszerzeniem \texttt{pgvector}. Każdy magazyn obsługuje ten rodzaj dostępu, do którego jest przeznaczony: zapis obiektów, odczyt po kluczu i wyszukiwanie najbliższego sąsiada~\cite{aws_s3_welcome_doc,aws_ddb_getitem,pgvector_docs}. Wektory zapisuje bezpośrednio AI Worker. Do bramy wraca tylko decyzja z oceną jakości i odległością.
+
+W środowisku referencyjnym AI Worker, PostgreSQL i LocalStack działają w kontenerach Docker Compose~\cite{docker_compose_docs}, a brama na komputerze gospodarza. Wersje oprogramowania podaje tabela~\ref{tab:app-wersje}. LocalStack emuluje S3 i DynamoDB na potrzeby prac rozwojowych~\cite{localstack_overview}, więc czasy operacji na tych usługach nie są reprezentatywne dla chmury.
 
 \begin{sloppypar}
-Identyfikatorem aplikacyjnym jest nazwa bazowa pliku, bez ścieżki katalogu. Obraz zapisywany jest pod kluczem \texttt{payloads/\allowbreak<file\_name>}, a jego opis pod \texttt{metadata/\allowbreak<file\_name>.json} jako osobny obiekt, a nie metadane użytkownika dołączone do obiektu obrazu. W DynamoDB zastosowano rekord metadanych pliku \texttt{PK = FILE\#<file\_name>, SK = META}, zawierający m.in. klucz obiektu, rozmiar, wymiary i skróty, oraz rekord indeksu zawartości \texttt{PK = CHUNK\#<c>, SK = FULL\#<h>}, który wiąże skrót pierwszego fragmentu i całego pliku z zapisanym obiektem. Ponieważ nazwa bazowa identyfikuje także pliki z różnych katalogów, powtarzające się nazwy w jednym przetwarzanym zbiorze obsługiwane są przed uruchomieniem zadań: zachowywane jest pierwsze wystąpienie, a kolejne zgłaszane są jako błędy wejścia.
+Identyfikatorem obrazu jest nazwa bazowa pliku. Obraz trafia pod klucz \texttt{payloads/\allowbreak<file\_name>}, a jego opis pod \texttt{metadata/\allowbreak<file\_name>.json}. DynamoDB przechowuje dwa rodzaje rekordów. Rekord \texttt{FILE\#<file\_name>} opisuje zapisany plik: klucz obiektu, rozmiar, wymiary i skróty. Rekord \texttt{CHUNK\#<c>, FULL\#<h>} wiąże skrót pierwszego fragmentu \(c\) i skrót całego pliku \(h\) z zapisanym obiektem. Oba skróty definiuje podrozdział~\ref{subsec:logiczny-potok}.
 \end{sloppypar}
 
-\subsubsection{Dobór technologii: Go oraz Python}
+Bramę napisano w Go, ponieważ środowisko wykonawcze tego języka rozdziela lekkie wątki (gorutyny) między wątki systemowe, a blokująca operacja wejścia-wyjścia nie zatrzymuje pozostałych~\cite{go_effective}. AI Worker korzysta z Pythona i PyTorch, bo w tym środowisku autorzy SSCD udostępniają model i przykłady inferencji~\cite{sscd_repo,paszke2019pytorch}. Rozdzielenie usług pozwala zmieniać model bez zmian w kodzie obsługującym magazyny.
 
-Go wykorzystano do obsługi I/O i organizacji współbieżnego przetwarzania, ponieważ środowisko wykonawcze rozdziela gorutyny między wątki systemowe, a blokowanie podczas operacji wejścia-wyjścia nie musi zatrzymywać pozostałych gorutyn~\cite{go_effective}. Mechanizm ten nie zastępuje synchronizacji współdzielonego stanu, dlatego równoległość bramy ograniczono jawnie, jak opisano w podrozdziale~\ref{subsec:wspolbieznosc}. Python wykorzystano w części analitycznej z biblioteką PyTorch, ponieważ oficjalne repozytorium SSCD udostępnia modele TorchScript i przykłady inferencji w tym środowisku~\cite{sscd_repo,paszke2019pytorch,pytorch_torchscript}. Rozdzielenie usług pozwala zmieniać przygotowanie obrazu i inferencję bez przenoszenia tej logiki do kodu obsługującego magazyny danych.
-
-\subsubsection{Komunikacja za pomocą gRPC}
 \label{subsubsec:grpc-komunikacja}
-
-Kontrakt usługi \texttt{ImageDedupService} zdefiniowano w języku Protocol Buffers i na jego podstawie wygenerowano kod dla obu języków, zgodnie z modelem pracy gRPC~\cite{grpc_core_concepts}. Wykorzystany transport HTTP/2 obsługuje wiele strumieni w jednym połączeniu, przy czym obiekt klienta nie musi utrzymywać dokładnie jednego połączenia TCP~\cite{rfc9113,grpc_go_client}. Jedyna metoda, \texttt{ProcessImageStream}, jest wywołaniem ze strumieniowaniem po stronie klienta: brama przesyła sekwencję wiadomości \texttt{ImageChunk} z polami \texttt{image\_key}, \texttt{total\_size}, \texttt{data} i \texttt{threshold}, po której odbiera pojedynczą odpowiedź z polami \texttt{status}, \texttt{image\_key}, \texttt{quality\_score}, \texttt{distance} i \texttt{existing\_image\_key}, a gRPC zachowuje kolejność wiadomości w obrębie wywołania~\cite{grpc_core_concepts}.
-
-Brama korzysta z jednego współdzielonego kanału klienta. Połączenie nie używa TLS, a wywołania nie mają osobnego limitu czasu, więc samo gRPC nie narzuca terminu zakończenia RPC~\cite{grpc_deadlines}. Stan transportu oddzielono od pola aplikacyjnego \texttt{status}: błędy RPC przekazywane są kodami gRPC, a pole wiadomości opisuje wynik deduplikacji~\cite{grpc_status_codes}. AI Worker zwraca \texttt{INVALID\_ARGUMENT}, gdy nie otrzyma klucza obrazu albo danych, natomiast zadeklarowany rozmiar i zakres wartości progu nie są walidowane.
+Kontrakt między komponentami opisano w języku Protocol Buffers~\cite{grpc_core_concepts}. Transport HTTP/2 przenosi wiele wywołań w jednym połączeniu~\cite{rfc9113,grpc_go_client}. Jedyna metoda usługi jest wywołaniem ze strumieniowaniem po stronie klienta: brama wysyła obraz w kolejnych wiadomościach i odbiera jedną odpowiedź. Odpowiedź zawiera status decyzji, ocenę jakości, odległość i klucz istniejącego obrazu. Błędy transportu przenoszą kody gRPC, a pole statusu opisuje wyłącznie wynik deduplikacji~\cite{grpc_status_codes}.
 
 \subsection{Logiczny potok deduplikacyjny}
 \label{subsec:logiczny-potok}
 
-Przed uruchomieniem potoku odczytywane są rozmiar pliku i nagłówek obrazu, a niepowodzenie dekodowania, w tym próba odczytu pustego pliku, kończy przetwarzanie przed CDC i RPC. Potok składa się z trzech etapów wykonywanych w kolejności \texttt{ChunkPipeline}, \texttt{FullHashPipeline} i \texttt{SimilarityPipeline}. Każdy etap zwraca decyzję \texttt{continue}, \texttt{accept\_full} albo \texttt{soft\_dedup}, a pierwsza decyzja inna niż \texttt{continue}, podobnie jak błąd, kończy wykonanie łańcucha. Etapy jednego pliku wykonywane są sekwencyjnie, a różne pliki przetwarzane są współbieżnie; nie zbudowano oddzielnych grup gorutyn połączonych kanałami dla każdego etapu, jak w klasycznym wzorcu potoków Go~\cite{go_pipelines}.
+Potok sprawdza każdy obraz coraz droższymi testami. Najpierw brama odczytuje nagłówek obrazu, a pliku, którego nie da się zdekodować, nie przetwarza dalej. Następnie działają kolejno trzy etapy: etap fragmentu, etap pełnego skrótu i etap podobieństwa. Każdy etap zwraca decyzję \texttt{continue}, \texttt{accept\_full} albo \texttt{soft\_dedup}, a pierwsza decyzja inna niż \texttt{continue} kończy potok. Etapy jednego pliku wykonywane są po kolei, a różne pliki przetwarzane są współbieżnie. Etapy nie tworzą osobnych grup gorutyn połączonych kanałami, typowych dla potoków w Go~\cite{go_pipelines}.
 
 \subsubsection{Wstępne wyszukiwanie z wykorzystaniem CDC}
 \label{subsubsec:potok-cdc}
 
-Pierwszy fragment CDC (podrozdział~\ref{subsubsec:tech-cdc}) służy wyłącznie jako filtr kandydatów; przechowywanie i deduplikowanie wszystkich fragmentów pliku nie zostało zaimplementowane. Zastosowano bibliotekę \texttt{restic/chunker} w wersji \texttt{v0.5.0}, wykorzystującą kroczący odcisk Rabina~\cite{restic2026chunker}. W użytej wersji okno ma \(64\) bajty, domyślny warunek podziału sprawdza \(20\) najmłodszych bitów odcisku~\cite{restic2026code}, a aplikacja ustawia stały wielomian \texttt{0x3DA3358B4DC173} stopnia \(53\). Domyślne progi biblioteki wynoszą \(512\,\mathrm{KiB}\) i \(8\,\mathrm{MiB}\), a parametr nominalnego średniego rozmiaru odpowiada \(1\,\mathrm{MiB}\)~\cite{restic2026chunker,restic2026code}. Dolny próg ogranicza poszukiwanie granicy, górny wymusza zakończenie fragmentu, a koniec pliku pozwala zwrócić również krótszy fragment~\cite{restic2026code}; nominalny parametr nie gwarantuje takiej samej średniej w badanym zbiorze danych~\cite{gregoriadis2024cdc}. Gdy sprawdzenie stopnia wielomianu nie przejdzie albo biblioteka nie zwróci poprawnego, niepustego fragmentu, plik jest przewijany do początku i jako fragment przyjmowany jest prefiks o długości do \(64\,\mathrm{KiB}\).
+Etap fragmentu wyznacza pierwszy fragment pliku metodą porcjowania zależnego od treści (CDC, podrozdział~\ref{subsubsec:tech-cdc}). Użyta biblioteka stosuje kroczący odcisk Rabina z oknem 64 bajtów i stałym wielomianem stopnia 53. Fragment ma domyślnie od 512~KiB do 8~MiB~\cite{restic2026chunker,restic2026code}. Skrót \(c\) jest skrótem SHA-256 tego fragmentu, a \(h\) skrótem SHA-256 całego pliku~\cite{shs2015}. Brama wyszukuje w DynamoDB rekordy o kluczu partycji \texttt{CHUNK\#<c>}~\cite{aws_ddb_query}. Brak rekordu oznacza, że w indeksie nie ma pliku o tym samym początku, i plik przechodzi do etapu podobieństwa.
 
-Skrót \(c\) jest skrótem SHA-256 fragmentu zwróconego w ten sposób, czyli pierwszego fragmentu CDC albo prefiksu ze ścieżki zastępczej, a \(h\) jest skrótem SHA-256 całego pliku; funkcję SHA-256 definiuje standard FIPS~180-4~\cite{shs2015}, a oba skróty nie muszą być obliczane jednocześnie. W zwykłej ścieżce CDC plik krótszy niż \(512\,\mathrm{KiB}\) stanowi cały pierwszy fragment, więc \(c=h\); w ścieżce zastępczej taka równość zachodzi tylko dla plików nie większych niż \(64\,\mathrm{KiB}\).
-
-Po wyznaczeniu \(c\) wykonywana jest operacja \texttt{Query} dla \texttt{PK = CHUNK\#<c>} z parametrem \texttt{Limit = 1}, który ogranicza liczbę ocenianych elementów, ale nie gwarantuje ogólnie jednego dopasowania po zastosowaniu filtra~\cite{aws_ddb_query}. Zapytanie nie używa \texttt{FilterExpression}, dlatego obecność zwróconego elementu wystarcza do wskazania kandydata. Obie ścieżki wyszukiwania przedstawia rysunek~\ref{fig:cdc-lookup-algo}.
+Pierwszy fragment działa w tym projekcie jak filtr prefiksowy. Pozostałe fragmenty nie są indeksowane, więc odporność CDC na przesunięcie granic nie jest tu wykorzystywana. Plik mniejszy od dolnego progu stanowi cały pierwszy fragment, a wtedy \(c=h\). Zysk z filtra pojawia się dopiero dla plików większych od 512~KiB: brak trafienia pozwala nie czytać całego pliku przed analizą podobieństwa. Wybór CDC przygotowuje też indeks do deduplikacji wszystkich fragmentów, której nie zaimplementowano. Obie ścieżki wyszukiwania przedstawia rysunek~\ref{fig:cdc-lookup-algo}.
 
 \begin{figure}[!htbp]
     \centering
     \input{tex/fig/wyszukiwanie-binarne}
-    \caption[Dwuetapowe wyszukiwanie duplikatu binarnego i ścieżki kontynuacji do analizy podobieństwa]{Dwuetapowe wyszukiwanie duplikatu binarnego i ścieżki kontynuacji do analizy podobieństwa. Opracowanie własne na podstawie implementacji.}
+    \caption[Dwuetapowe wyszukiwanie duplikatu binarnego i ścieżki kontynuacji do analizy podobieństwa]{Dwuetapowe wyszukiwanie duplikatu binarnego i ścieżki kontynuacji do analizy podobieństwa. Opracowanie własne.}
     \label{fig:cdc-lookup-algo}
     \label{fig:full-hash-continue-algo}
 \end{figure}
@@ -79,60 +64,93 @@ Po wyznaczeniu \(c\) wykonywana jest operacja \texttt{Query} dla \texttt{PK = CH
 \subsubsection{Weryfikacja pełnego skrótu i warunki kontynuacji}
 \label{subsubsec:potok-full-hash}
 
-Trafienie dla \(c\) nie potwierdza tożsamości plików, ponieważ mogą one mieć taki sam początkowy fragment i różnić się dalszą zawartością, bez żadnej kolizji funkcji skrótu. Po trafieniu plik otwierany jest ponownie, a \(h\) obliczane jest z całej zawartości. Następnie wykonywane jest \texttt{GetItem} dla \texttt{PK = CHUNK\#<c>} i \texttt{SK = FULL\#<h>}, czyli odczyt rekordu po pełnym kluczu głównym~\cite{aws_ddb_getitem}. Trafienie kończy łańcuch decyzją \texttt{soft\_dedup}: brama nie uruchamia RPC ani nie zapisuje kolejnej kopii obrazu, ale zapisuje obiekt JSON z metadanymi przetwarzania.
+Trafienie dla \(c\) nie potwierdza tożsamości, bo dwa pliki mogą mieć ten sam początek i różną dalszą treść. Etap pełnego skrótu liczy więc \(h\) z całego pliku i odczytuje rekord \texttt{CHUNK\#<c>, FULL\#<h>} po pełnym kluczu~\cite{aws_ddb_getitem}. Trafienie oznacza duplikat binarny i kończy potok decyzją \texttt{soft\_dedup}. Brama nie wywołuje wtedy AI Workera i nie zapisuje kopii obrazu, a zapisuje tylko opis JSON.
 
-Duplikat binarny rozpoznawany jest wtedy, gdy para \((c,h)\) występuje w indeksie. Obecność pary oznacza też obecność rekordu z kluczem partycji \texttt{CHUNK\#<c>}, więc pierwsze zapytanie pozwala odroczyć obliczenie \(h\), a nie stanowi osobnego kryterium tożsamości.
-
-Plik przechodzi do analizy podobieństwa w dwóch przypadkach: gdy w indeksie nie ma żadnego rekordu z kluczem partycji \texttt{CHUNK\#<c>} albo gdy taki rekord istnieje, ale para \((c,h)\) nie. Obie ścieżki pokazuje prawa kolumna rysunku~\ref{fig:full-hash-continue-algo}. W pierwszym przypadku \(h\) nie jest obliczane na potrzeby wyszukania duplikatu; jeśli obraz zostanie zaakceptowany do zapisu, brakujący skrót oblicza się przed przesłaniem danych i utworzeniem wpisu indeksu. Zapytania nie ustawiają \texttt{ConsistentRead}, co w DynamoDB oznacza domyślnie spójność ostateczną: odczyt może nie uwzględniać niedawnego zapisu~\cite{aws_ddb_consistency}, więc brak trafienia oznacza niepotwierdzenie duplikatu w odczytanym stanie, bez gwarancji unikalności pliku.
+Plik przechodzi do etapu podobieństwa w dwóch przypadkach: gdy w indeksie nie ma rekordu dla \(c\) albo gdy rekord dla \(c\) istnieje, ale para \((c,h)\) nie. Obie ścieżki pokazuje prawa kolumna rysunku~\ref{fig:full-hash-continue-algo}. W pierwszym przypadku \(h\) liczone jest dopiero wtedy, gdy obraz zostaje przyjęty do zapisu. Implementacja nie wykorzystuje równości \(c=h\) dla małych plików, więc po trafieniu liczy ten sam skrót drugi raz.
 
 \subsection{Integracja z modułem analitycznym i obsługa wyników}
 \label{subsec:similarity-grpc-pipeline}
 
-\subsubsection{Przesłanie i buforowanie obrazu}
-
-Po niepotwierdzeniu duplikatu binarnego plik otwierany jest ponownie i przesyłany od początku metodą \texttt{ProcessImageStream}, przy czym podział transportowy jest niezależny od CDC. Klient używa bufora o pojemności \(B=2\,\mathrm{MiB}=2\cdot2^{20}\) bajtów i każdy dodatni wynik wywołania \texttt{Read} wysyła w osobnej wiadomości. Interfejs \texttt{io.Reader} dopuszcza odczyt krótszy od pojemności bufora, także przed końcem danych~\cite{go_io_reader}. Krótkie odczyty nie są dopełniane funkcją \texttt{io.ReadFull}, więc plik o rozmiarze \(s\) może zostać wysłany w większej liczbie wiadomości niż \(\lceil s/B\rceil\).
-
-W pierwszej wiadomości oprócz danych obrazu wypełnione są pola \texttt{image\_\allowbreak key}, \texttt{total\_\allowbreak size} oraz \texttt{threshold}, a w kolejnych tylko pole \texttt{data}. Limit odbioru i wysyłania po stronie AI Workera ustawiono na \(8\,\mathrm{MiB}\) na wiadomość; nie ogranicza on łącznego rozmiaru strumienia~\cite{grpc_core_limits,protobuf_encoding}. Po stronie odbiorcy użyto \texttt{SpooledTemporaryFile} z progiem \(20\,\mathrm{MiB}\), po którego przekroczeniu bufor przechodzi z pamięci operacyjnej do pliku tymczasowego~\cite{python_tempfile}. AI Worker uruchamia ocenę jakości i inferencję dopiero po odebraniu całego strumienia. Jeżeli \texttt{Send} zwróci \texttt{io.EOF}, klient kończy wysyłanie i odbiera wynik lub końcowy status RPC, bo serwer może zakończyć wywołanie przed odebraniem wszystkich wiadomości klienta~\cite{grpc_core_concepts}.
-
-\subsubsection{Decyzja AI Workera}
+\subsubsection{Przesłanie obrazu i decyzja AI Workera}
 \label{subsec:logika-decyzyjna}
 
-Pole \texttt{threshold} przenosi maksymalną dopuszczalną odległość kosinusową zwracaną przez operator \texttt{<=>}~\cite{pgvector_docs}, domyślnie \(0{,}60\), a nie minimalne podobieństwo; reprezentację i dobór progu przedstawiono w podrozdziałach~\ref{sec:reprezentacja-wektorowa} i~\ref{sec:ewaluacja-progów}.
+Plik, który nie jest duplikatem binarnym, trafia do AI Workera strumieniem gRPC w wiadomościach do 2~MiB. Każdy odczyt z pliku tworzy osobną wiadomość, więc wiadomości bywają krótsze~\cite{go_io_reader}. Pierwsza wiadomość niesie też nazwę pliku i próg odległości. Podział na wiadomości sprawia, że limit rozmiaru wiadomości gRPC nie ogranicza rozmiaru obrazu~\cite{grpc_core_limits}. AI Worker buforuje cały strumień, do 20~MiB w pamięci, a powyżej w pliku tymczasowym~\cite{python_tempfile}. Ocenę jakości i wektor cech liczy dopiero po odebraniu całego obrazu.
 
-Ocenę podobieństwa oddzielono od wyboru przechowywanej wersji: pierwsza wskazuje kandydata, druga rozstrzyga decyzję, i obie wykonuje AI Worker przed zwróceniem odpowiedzi RPC, aktualizując w razie potrzeby PostgreSQL. Brama nie ma osobnego etapu oceny jakości, bo \texttt{SimilarityPipeline} odbiera gotowy status i mapuje go na decyzję zapisu zgodnie z tabelą~\ref{tab:ai-status-mapping}. Status \texttt{inserted} nie gwarantuje utworzenia nowego wiersza, bo przy ponownym użyciu tego samego \texttt{image\_key} PostgreSQL wykonuje \texttt{INSERT ... ON CONFLICT}, a przy statusie \texttt{replaced} rekord jest aktualizowany w miejscu przez \texttt{UPDATE}, bez poprzedzającego \texttt{DELETE}. Pole \texttt{existing\_image\_key} wskazuje obiekt podlegający ewentualnemu wycofaniu.
+Próg \(t\) oznacza maksymalną odległość kosinusową \(d_{\cos}\) (wzór~\eqref{eq:tech-cosine-distance}), domyślnie \(0{,}60\). Rozróżnienie odległości i podobieństwa wyjaśnia podrozdział~\ref{subsec:tech-pgvector}, a dobór progu podrozdział~\ref{sec:ewaluacja-progów}. AI Worker wyszukuje najbliższego sąsiada nowego wektora (podrozdział~\ref{sec:reprezentacja-wektorowa}) i zwraca jeden z trzech statusów: \texttt{inserted}, \texttt{duplicate\_rejected} albo \texttt{replaced}. Regułę decyzji opisuje podrozdział~\ref{sec:infogain-jakosc}. Brama nie ocenia jakości sama. Etap podobieństwa zamienia otrzymany status na decyzję zapisu zgodnie z tabelą~\ref{tab:ai-status-mapping}.
 
 \subsubsection{Kolejność zapisu i wycofanie poprzedniej wersji}
 
-Rysunek~\ref{fig:sekwencja-obrazu} przedstawia kolejność operacji dla jednego obrazu. Po poprawnym zakończeniu łańcucha brama najpierw zapisuje opis \texttt{metadata/\allowbreak<file\_name>.json}; opis duplikatu binarnego wskazuje w polu \texttt{existing\_s3\_key} klucz zachowanego obiektu, a przy decyzji \texttt{soft\_dedup} przetwarzanie kończy się na tym kroku. Następnie brama uzupełnia brakujący pełny skrót, zapisuje obraz pod \texttt{payloads/\allowbreak<file\_name>} oraz rekordy \texttt{FILE\#\allowbreak<file\_name>/\allowbreak META} i \texttt{CHUNK\#<c>/\allowbreak FULL\#<h>}, usuwając parę poprzedniej treści, jeśli nadpisany rekord metadanych miał inne skróty. Przy statusie \texttt{replaced} i kluczu \texttt{existing\_image\_key} innym niż nowa nazwa funkcja \texttt{RetireReplaced} usuwa poprzedni obraz, jego JSON, rekord metadanych i, jeśli odczytano potrzebne skróty, rekord zawartości. Operacje te nie tworzą transakcji, a żadna ze ścieżek nie usuwa lokalnego pliku źródłowego.
+Kolejność operacji dla jednego obrazu przedstawia rysunek~\ref{fig:sekwencja-obrazu}. Diagram czyta się od góry do dołu, a ramki \texttt{opt} obejmują kroki warunkowe:
+\begin{enumerate}
+    \item Brama wyszukuje rekordy dla \(c\), a po trafieniu odczytuje rekord pary \((c,h)\).
+    \item Gdy duplikat binarny nie zostanie potwierdzony, brama przesyła obraz do AI Workera. AI Worker zatwierdza decyzję w PostgreSQL i odsyła status.
+    \item Przy statusie \texttt{replaced} brama odczytuje rozmiar zastępowanego obiektu.
+    \item Brama zapisuje opis JSON. Przy decyzji \texttt{soft\_dedup} przetwarzanie kończy się na tym kroku.
+    \item Przy decyzji \texttt{accept\_full} brama zapisuje obraz oraz rekordy \texttt{FILE\#} i \texttt{CHUNK\#}.
+    \item Przy statusie \texttt{replaced}, gdy poprzednia wersja ma inną nazwę niż nowy plik, brama wycofuje ją: usuwa jej obraz, opis JSON i rekordy w DynamoDB.
+\end{enumerate}
+Operacje na różnych magazynach nie tworzą wspólnej transakcji. Skutki przerwania między nimi zestawia tabela~\ref{tab:ograniczenia-ref}.
 
 \begin{figure}[!htbp]
     \centering
     \input{tex/fig/sekwencja}
-    \caption[Sekwencja operacji przy przetwarzaniu jednego obrazu]{Sekwencja operacji przy przetwarzaniu jednego obrazu; ramki \texttt{opt} oznaczają kroki warunkowe. Opracowanie własne na podstawie implementacji.}
+    \caption[Sekwencja operacji przy przetwarzaniu jednego obrazu]{Sekwencja operacji przy przetwarzaniu jednego obrazu; ramki \texttt{opt} oznaczają kroki warunkowe. Opracowanie własne.}
     \label{fig:sekwencja-obrazu}
 \end{figure}
 
-\begin{sloppypar}
-Przy statusie \texttt{replaced} rozmiar poprzedniego obrazu odczytany przez \texttt{HeadObject} trafia do licznika \texttt{deleted\_\allowbreak bytes}, który przy różnych kluczach przyjmuje cały rozmiar poprzedniego obiektu, a przy tym samym kluczu tylko dodatnią różnicę rozmiarów albo zero, więc nie jest jednolitą miarą oszczędności netto. Środowisko referencyjne nie włącza wersjonowania zasobnika, przy którym usunięcie bez identyfikatora wersji dodawałoby tylko znacznik usunięcia, a zachowane wersje byłyby rozliczane jako pełne obiekty~\cite{aws_s3_versioning}.
-\end{sloppypar}
+\subsubsection{Ścieżka odczytu}
+\label{subsec:sciezka-odczytu}
 
-JSON z opisem obrazu jest serializowany przed zapisem obrazu, więc obrazowi przyjętemu bez trafienia w indeksie fragmentów brakuje w nim pola \texttt{full\_hash}, a przy błędzie zapisu obrazu JSON pozostaje w zasobniku bez obiektu. Po podmianie wcześniejsze pliki JSON odrzuconych duplikatów nadal wskazują w polu \texttt{existing\_image\_key} usunięty obiekt.
+Brama obsługuje wyłącznie zapis. Klient, który chce pobrać obraz, odczytuje najpierw jego opis JSON. Jeżeli obraz został odrzucony jako duplikat, opis wskazuje klucz zachowanego obrazu i klient pobiera ten obiekt. Po podmianie zachowanego obrazu opisy wcześniej odrzuconych duplikatów nadal wskazują usunięty obiekt, więc klient otrzymuje błąd braku obiektu.
+
+Fałszywe dopasowanie oznacza utratę danych: odrzucony obraz nie jest nigdzie zapisany, a jego opis wskazuje inny obraz. Przy progu \(0{,}60\) dla zdjęć produktów dotyczy to około połowy pierwszych zdjęć nowego produktu (podrozdział~\ref{sec:threshold-tuning}). Usługi odczytu nie zaimplementowano.
 
 \subsection{Współbieżność i zakres gwarancji spójności}
 \label{subsec:wspolbieznosc}
 
-\subsubsection{Limity i anulowanie pracy}
+Brama ogranicza liczbę jednocześnie przetwarzanych plików parametrem \texttt{-{}-workers}, domyślnie 10~\cite{go_errgroup}. Błąd jednego pliku jest rejestrowany i nie przerywa przetwarzania pozostałych. AI Worker obsługuje cztery wywołania naraz~\cite{python_concurrent_futures}. Każde wywołanie korzysta z jednej czwartej rdzeni procesora, bo PyTorch domyślnie zajmuje wszystkie~\cite{pytorch_set_num_threads}.
 
-Do ograniczenia współbieżności użyto pakietu \texttt{errgroup}, którego metoda \texttt{SetLimit} ogranicza liczbę aktywnych gorutyn grupy według parametru \texttt{-{}-workers}, domyślnie \(10\), a dodanie następnej może oczekiwać na zwolnienie miejsca~\cite{go_errgroup}. Błędy pojedynczych obrazów są rejestrowane, a zadanie kończy się bez błędu, więc grupa nie anuluje kontekstu~\cite{go_errgroup} i niepowodzenie jednego pliku nie przerywa całego zbioru; kontekst obsługuje natomiast przerwanie sygnałem \texttt{SIGINT} lub \texttt{SIGTERM}.
+Ocena jakości i wektor cech liczone są równolegle, przed wejściem do sekcji decyzji. Sekcję decyzji szereguje transakcja PostgreSQL z transakcyjną blokadą doradczą o stałym identyfikatorze \(74821001\)~\cite{postgres16_locking}. Blokada jest zwalniana na końcu transakcji i działa tylko między aplikacjami używającymi tego samego identyfikatora. Wspólny identyfikator szereguje decyzje wszystkich obrazów w bazie, więc druga z dwóch równoległych decyzji widzi już wektor pierwszej. Dodatkowo odczyt z blokadą wiersza (\texttt{SELECT ... FOR UPDATE}) chroni rekord zachowanego obrazu przed równoległą modyfikacją~\cite{postgres16_locking}. Transakcja zostaje zatwierdzona przed wysłaniem odpowiedzi do bramy~\cite{psycopg_transactions}. Skuteczność tego szeregowania sprawdza eksperyment z podrozdziału~\ref{subsec:poc-wyscig}.
 
-AI Worker obsługuje wywołania gRPC w puli czterech wątków~\cite{python_concurrent_futures}, a przed przyjęciem pierwszego wywołania inicjalizuje schemat bazy i ładuje model. PyTorch domyślnie zrównolegla obliczenia jednego wywołania na wszystkie rdzenie, dlatego przy starcie serwera liczba wątków PyTorch ustawiana jest na liczbę dostępnych procesorów podzieloną przez cztery~\cite{pytorch_set_num_threads}. Próg buforowania \(20\,\mathrm{MiB}\) dotyczy pojedynczego strumienia, nie sumy danych wszystkich żądań.
+Ochrona transakcyjna obejmuje tylko PostgreSQL. Zapisy do S3 i DynamoDB następują po decyzji jako niezależne operacje, bez zapisów warunkowych i bez kompensacji po błędzie. Podmiana nie jest więc atomowa we wszystkich magazynach. Przy zapisie rekordu \texttt{FILE\#} brama odczytuje jego poprzednią wersję~\cite{aws_ddb_putitem}. Jeśli poprzednie skróty różnią się od nowych, brama usuwa nieaktualny rekord \texttt{CHUNK\#}. Bez tego kroku kopia binarna starej treści zostałaby odrzucona jako duplikat obiektu, który zawiera już nową treść.
 
-\subsubsection{Transakcja decyzji i operacje między magazynami}
+\subsection{Znane ograniczenia środowiska referencyjnego}
+\label{subsec:ograniczenia-ref}
 
-Rozstrzygnięcie decyzji otwiera transakcję PostgreSQL, w której pobierana jest blokada \texttt{pg\_\allowbreak advisory\_\allowbreak xact\_\allowbreak lock} ze stałym identyfikatorem \(74821001\). Transakcyjne blokady doradcze są zwalniane na końcu transakcji i wymagają współpracy aplikacji używających tej samej konwencji~\cite{postgres16_locking}. Wspólny identyfikator szereguje całe sekcje rozstrzygania decyzji w tej samej bazie, również dla różnych obrazów, ale nie obejmuje wcześniejszego obliczania reprezentacji i jakości. Przy odczycie jakości istniejącego obrazu stosowane jest także \texttt{SELECT ... FOR UPDATE}, które chroni wskazany wiersz przed konkurencyjną modyfikacją do końca transakcji~\cite{postgres16_locking}. Wyjście z kontekstu transakcji Psycopg kończy się zatwierdzeniem albo wycofaniem zmian zależnie od wystąpienia wyjątku~\cite{psycopg_transactions}, a zatwierdzenie następuje przed zwróceniem odpowiedzi do bramy.
+Środowisko referencyjne służy do weryfikacji algorytmu i pomiarów, więc pominięto w nim część mechanizmów potrzebnych w produkcji. Tabela~\ref{tab:ograniczenia-ref} zestawia znane ograniczenia ze skutkiem i możliwą poprawką. Ograniczenia te nie wpływają na wyniki z rozdziału~\ref{chap:ewaluacja-i-finops}: każdy przebieg zaczynał się od pustych magazynów, nie był przerywany i używał unikalnych nazw plików.
 
-Ochrona PostgreSQL nie obejmuje późniejszych zapisów JSON, obrazu i indeksów DynamoDB, ponieważ kod nie stosuje wspólnej transakcji, zapisów warunkowych DynamoDB ani procedury kompensacji po błędzie, więc podmiana nie jest atomowa we wszystkich magazynach. Przerwanie po zatwierdzeniu w PostgreSQL może pozostawić wektor bez obrazu, co naprawia ponowne przesłanie pliku, bo jego najbliższym sąsiadem jest wtedy własny wektor o tym samym kluczu (podrozdział~\ref{sec:infogain-jakosc}). Ponowienie przerwanej podmiany zostawia jednak poprzedni obiekt w zasobniku bez wektora, ponieważ \texttt{RetireReplaced} uruchamia tylko status \texttt{replaced}. Ponawianie przetwarzania w architekturze docelowej omówiono w podrozdziale~\ref{sec:aws-idempotencja}.
+\begin{table}[!htbp]
+\centering
+\caption[Znane ograniczenia środowiska referencyjnego]{Znane ograniczenia środowiska referencyjnego. Opracowanie własne.}
+\label{tab:ograniczenia-ref}
+\footnotesize
+\begin{tabular}{|>{\raggedright\arraybackslash}p{0.30\textwidth}|>{\raggedright\arraybackslash}p{0.34\textwidth}|>{\raggedright\arraybackslash}p{0.26\textwidth}|}
+\hline
+\textbf{Ograniczenie} & \textbf{Skutek} & \textbf{Możliwa poprawka} \\
+\hline
+Połączenie gRPC bez TLS i bez terminu wywołania~\cite{grpc_deadlines} & ruch nieszyfrowany; zawieszone wywołanie blokuje zadanie bez końca & TLS i termin wywołania \\
+\hline
+Brak walidacji zadeklarowanego rozmiaru i zakresu progu & błędny próg zmienia decyzje bez ostrzeżenia & walidacja w AI Workerze \\
+\hline
+Odczyty DynamoDB ostatecznie spójne~\cite{aws_ddb_consistency} & brak trafienia nie gwarantuje unikalności pliku przy równoległym zapisie & odczyt silnie spójny albo zapis warunkowy \\
+\hline
+Brak wspólnej transakcji PostgreSQL, S3 i DynamoDB & przerwanie po decyzji zostawia wektor bez obrazu; ponowienie przerwanej podmiany zostawia poprzedni obraz bez wektora & kompensacja albo kolejka zadań z ponowieniami \\
+\hline
+Wektor pliku o tej samej nazwie jest nadpisywany bez porównania jakości & nowa treść pod starą nazwą zastępuje wektor poprzedniego pliku & identyfikator wyznaczany z treści \\
+\hline
+Podmiana nadaje rekordowi zachowanego obrazu nazwę nowego pliku & gdy inny rekord ma już tę nazwę, transakcja jest wycofywana, a plik kończy się błędem & rozstrzygnięcie konfliktu nazw przed aktualizacją \\
+\hline
+Opis JSON zapisywany przed obrazem & przy błędzie zapisu obrazu opis zostaje bez obiektu; opis obrazu bez trafienia w indeksie nie zawiera pełnego skrótu & zapis opisu po obrazie \\
+\hline
+Opisy odrzuconych duplikatów nie są aktualizowane po podmianie & wskazują usunięty obiekt (podrozdział~\ref{subsec:sciezka-odczytu}) & wskazanie grupy zamiast obiektu \\
+\hline
+Licznik usuniętych bajtów przy tej samej nazwie liczy tylko dodatnią różnicę rozmiarów & licznik nie jest miarą oszczędności netto & osobne liczniki dla obu przypadków \\
+\hline
+Wersjonowanie zasobnika wyłączone~\cite{aws_s3_versioning} & po jego włączeniu usunięcie dodaje tylko znacznik, a poprzednie wersje są płatne jak pełne obiekty & reguła cyklu życia dla wersji nieaktualnych \\
+\hline
+Nazwa bazowa pliku jako identyfikator & powtórzona nazwa w jednym zbiorze jest odrzucana jako błąd wejścia & identyfikator niezależny od nazwy \\
+\hline
+\end{tabular}
+\end{table}
 
-\begin{sloppypar}
-Zapis rekordu \texttt{FILE\#<file\_name>/\allowbreak META} zwraca poprzednią zawartość rekordu (\texttt{ReturnValues = ALL\_OLD}) bez zużycia jednostek odczytu~\cite{aws_ddb_putitem}. Jeżeli zapisane w nim skróty różnią się od nowych, brama usuwa nieaktualny rekord \texttt{CHUNK\#<c>/\allowbreak FULL\#<h>}; bez tego kroku późniejsza kopia binarna starej treści pliku o tej samej nazwie zostałaby odrzucona jako duplikat obiektu, który zawiera już nową treść.
-\end{sloppypar}
+Środowisko referencyjne jest więc potokiem coraz droższych testów: dwóch odczytów indeksu skrótów, inferencji modelu i jednej transakcji decyzji. Kolejny rozdział omawia elementy tego potoku działające w AI Workerze: model SSCD, wyszukiwanie najbliższego sąsiada i wskaźnik jakości.

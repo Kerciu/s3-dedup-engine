@@ -182,10 +182,32 @@ Obie funkcje zapisują dzienniki w formacie JSON z czasami etapów, przechowywan
 
 Prototyp składa się z trzech części. Infrastrukturę opisuje jeden stos AWS Cloud Development Kit (CDK) w Pythonie, podzielony na moduły kolejek, magazynów, bazy, funkcji i monitorowania, z 50 zasobami w szablonie wygenerowanym z parametrami domyślnymi; adres e-mail i limit budżetu przekazuje się jako wartości kontekstu, więc żaden adres ani identyfikator konta nie jest zapisany w kodzie. Funkcja \texttt{gateway-fn} jest statycznie konsolidowanym programem w Go dla architektury arm64 i środowiska \texttt{provided.al2023}~\cite{aws_lambda_go}, który nie kopiuje algorytmu: etapy skrótów, mapowanie statusów i zapisy indeksu wywołuje z tych samych pakietów co brama CLI, a nowy kod obejmuje tylko parser powiadomień, obsługę kolejek i rekord idempotencji. Funkcja \texttt{ai-worker-fn} używa tych samych klas oceny jakości i modelu SSCD co serwer gRPC, a logikę decyzji z rysunku~\ref{fig:ai-resolve-algo} wydzielono do jednej funkcji, którą obsługują dwa adaptery bazy: dotychczasowy, oparty na psycopg, i adapter Data API, więc reguła decyzji, próg i obsługa remisu są jednym kodem w obu środowiskach. Prototyp sprawdzono testami niewymagającymi konta AWS (tabela~\ref{tab:testy-poc}): asercjami na szablonie syntetyzowanym bez poświadczeń~\cite{aws_cdk_testing,aws_cdk_context}, regułami cdk-nag~\cite{cdk_nag} oraz uruchomieniem obrazu pod emulatorem interfejsu Lambda, który nie emuluje orkiestracji, sieci ani zabezpieczeń~\cite{aws_lambda_rie}. Polecenia wdrożenia i usunięcia stosu, których nie wykonano, podaje załącznik~\ref{app:aws}.
 
-Prototyp ma trzy znane ograniczenia logiki. Pierwsze dotyczy wygaśnięcia \texttt{incoming/}: komunikaty kolejek \texttt{dedup-semantic} i \texttt{dedup-results} powstają później niż powiadomienie o zapisie, więc po pobycie w kolejce i w DLQ mogą przeżyć obiekt. Jeśli decyzja została już zatwierdzona, wektor w Aurorze zostaje wtedy bez obrazu w \texttt{payloads/}, a kolejne duplikaty są odrzucane względem obrazu, którego nie zapisano; zaradziłby temu okres wygasania obejmujący retencję wszystkich kolejek i ich DLQ.
+Znane ograniczenia prototypu zestawia tabela~\ref{tab:ograniczenia-aws}. Trzy pierwsze dotyczą logiki potoku i ujawniają się dopiero przy ponowieniach albo przy długim pobycie komunikatów w kolejkach. Pozostałe wynikają z zakresu prototypu.
 
-Drugie ograniczenie wynika z dzierżawy rekordu idempotencji, która trwa 300~s, krócej niż etap semantyczny z limitem widoczności 1080~s. Powtórzone powiadomienie, które przyjdzie po jej wygaśnięciu, tworzy drugi komunikat do \texttt{dedup-semantic}; tabela decyzji zapewnia ten sam wynik, ale gdy pierwszy łańcuch usunie już obiekt, komunikat kończy się w DLQ i uruchamia alarm, choć zdarzenie obsłużono poprawnie. Wystarczyłaby dzierżawa obejmująca etap semantyczny albo sprawdzenie tabeli decyzji przed pobraniem obrazu.
+\begin{table}[!htbp]
+\centering
+\caption[Znane ograniczenia prototypu wdrożenia w AWS]{Znane ograniczenia prototypu wdrożenia w AWS. Opracowanie własne.}
+\label{tab:ograniczenia-aws}
+\footnotesize
+\begin{tabular}{|>{\raggedright\arraybackslash}p{0.27\textwidth}|>{\raggedright\arraybackslash}p{0.38\textwidth}|>{\raggedright\arraybackslash}p{0.25\textwidth}|}
+\hline
+\textbf{Ograniczenie} & \textbf{Skutek} & \textbf{Możliwa poprawka} \\
+\hline
+Komunikaty \texttt{dedup-semantic} i \texttt{dedup-results} powstają później niż powiadomienie o zapisie & po pobycie w kolejce i w DLQ mogą przeżyć obiekt w \texttt{incoming/}; wektor zostaje wtedy bez obrazu, a kolejne duplikaty są odrzucane względem obrazu, którego nie zapisano & okres wygasania obejmujący retencję wszystkich kolejek i ich DLQ \\
+\hline
+Dzierżawa rekordu idempotencji (300~s) krótsza niż etap semantyczny (limit widoczności 1080~s) & powtórzone powiadomienie po wygaśnięciu dzierżawy tworzy drugi komunikat; tabela decyzji daje ten sam wynik, ale gdy obiekt usunięto, komunikat trafia do DLQ i uruchamia zbędny alarm & dzierżawa obejmująca etap semantyczny albo sprawdzenie tabeli decyzji przed pobraniem obrazu \\
+\hline
+Standardowa kolejka \texttt{dedup-results} nie gwarantuje kolejności~\cite{aws_sqs_standard} & gdy B zastąpił A, a C zastąpił B, obsłużenie wyniku C przed wynikiem B zostawia w zasobniku dwa obrazy jednej grupy, a w Aurorze tylko wektor C & kolejka FIFO wyników z grupą wyznaczaną przez zachowany obraz~\cite{aws_lambda_sqs} albo okresowe uzgadnianie \texttt{payloads/} z tabelą wektorów \\
+\hline
+Brak kontroli powtórzonych nazw plików & dwa obiekty o tej samej nazwie w różnych podkatalogach \texttt{incoming/} współdzielą klucz w \texttt{payloads/} & identyfikator niezależny od nazwy \\
+\hline
+Trwały błąd w \texttt{ai-worker-fn}, np. obraz niemożliwy do zdekodowania & komunikat trafia do DLQ, a rekord idempotencji pozostaje w stanie \texttt{IN\_PROGRESS} do usunięcia przez TTL po 14 dniach & osobny stan błędu trwałego w rekordzie idempotencji \\
+\hline
+Brak rotacji sekretu bazy & hasło administratora nie zmienia się & funkcja rotująca z dostępem do podsieci bazy \\
+\hline
+Brak oddzielnych środowisk, potoku CI/CD, testów obciążeniowych, polityk retencji danych i dzienników dostępu & prototyp nie jest gotowy do użycia produkcyjnego & uzupełnienie przed wdrożeniem produkcyjnym \\
+\hline
+\end{tabular}
+\end{table}
 
-Trzecie dotyczy kolejności zapisów końcowych przy łańcuchu podmian. Blokada szereguje decyzje, ale standardowa kolejka \texttt{dedup-results} nie gwarantuje kolejności komunikatów~\cite{aws_sqs_standard}. Jeśli obraz B zastąpił A, a C zastąpił B, i wynik C zostanie obsłużony przed wynikiem B, w zasobniku pozostaną dwa obrazy jednej grupy, a w Aurorze tylko wektor C. Zaradziłaby temu kolejka FIFO wyników z grupami wyznaczanymi przez reprezentanta grupy duplikatów~\cite{aws_lambda_sqs} albo okresowe uzgadnianie zawartości \texttt{payloads/} z tabelą wektorów.
-
-Dokumentacja Lambda zaznacza, że atrapy i emulatory nie wykrywają problemów z uprawnieniami IAM, limitami usług i połączeniami między usługami~\cite{aws_lambda_testing}, dlatego listę pomiarów i testów wymagających konta AWS podaje rozdział~\ref{chap:podsumowanie}. Funkcja nie kontroluje też powtórzonych nazw plików, więc dwa obiekty o tej samej nazwie w różnych podkatalogach \texttt{incoming/} współdzielą klucz w \texttt{payloads/}, a trwały błąd w \texttt{ai-worker-fn}, np. obraz niemożliwy do zdekodowania, kończy się w DLQ i pozostawia rekord idempotencji w stanie \texttt{IN\_PROGRESS} do usunięcia przez TTL po 14 dniach. Do użycia produkcyjnego brakuje oddzielnych środowisk testowych i produkcyjnych, potoku CI/CD, testów obciążeniowych, polityk retencji danych, rotacji sekretu i dzienników dostępu.
+Dokumentacja Lambda zaznacza, że atrapy i emulatory w ograniczonym stopniu pozwalają wykryć problemy z uprawnieniami IAM, limitami usług i połączeniami między usługami~\cite{aws_lambda_testing}. Pomiary i testy wymagające konta AWS wymienia rozdział~\ref{chap:podsumowanie}.
